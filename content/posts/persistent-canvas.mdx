@@ -1,0 +1,45 @@
+---
+title: "라우트가 바뀌어도 꺼지지 않는 3D 캔버스"
+date: 2026-11-05
+tags: [nextjs, r3f, architecture]
+summary: "3D 장면을 페이지가 아니라 루트 레이아웃에 두면, 글을 열고 닫아도 GPU 컨텍스트와 카메라 상태가 그대로 남습니다."
+featuredMonitorId: mon-blog
+---
+
+이 사이트에서 글을 열면 주소가 `/posts/...`로 바뀌지만 뒤의 모니터들은 깜빡이지 않습니다. 3D 장면이 페이지가 아니라 레이아웃에 있기 때문입니다.
+
+## 페이지에 캔버스를 두면 생기는 일
+
+App Router에서 `page.tsx`는 라우트가 바뀔 때마다 교체됩니다. 캔버스를 페이지 안에 두면 이동할 때마다 다음이 반복됩니다.
+
+- WebGL/WebGPU 컨텍스트를 버리고 다시 만든다
+- 지오메트리와 환경맵을 다시 올린다
+- 카메라가 처음 위치로 돌아간다
+
+## 레이아웃은 다시 마운트되지 않는다
+
+루트 레이아웃은 하위 라우트가 바뀌어도 유지됩니다. 그래서 캔버스와 HUD를 레이아웃에 두고, 페이지는 그 위에 얹는 내용만 책임지게 했습니다.
+
+```tsx title="app/layout.tsx"
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html lang="ko">
+      <body>
+        <SceneLoader posts={posts} />
+        <HudOverlay posts={posts} />
+        {children}
+      </body>
+    </html>
+  );
+}
+```
+
+`/`의 `children`은 거의 비어 있고, `/posts/[slug]`의 `children`은 글 패널입니다. 장면 입장에서는 아무 일도 일어나지 않습니다.
+
+## 3D 번들은 나중에 받는다
+
+three.js 관련 코드는 `next/dynamic`과 `ssr: false`로 분리했습니다. 배경 그라데이션과 HUD, 글 본문은 서버에서 그려진 HTML이라 3D 번들을 기다리지 않습니다. 검색 엔진과 스크린 리더가 읽는 것도 이 HTML입니다.
+
+## 패널이 열렸는지 누가 아는가
+
+레이아웃에 있는 HUD와 카메라는 "지금 글이 열려 있는가"를 알아야 합니다. 주소를 읽는 훅 대신, 패널 컴포넌트가 화면에 나타날 때 스토어에 직접 알리게 했습니다. 패널이 사라지면 effect 정리 함수가 다시 알립니다.

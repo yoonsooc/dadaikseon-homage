@@ -1,0 +1,530 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-display: var(--font-michroma), "Eurostile", "Arial Black", sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans:
+    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Malgun Gothic", "Segoe UI", sans-serif;
+  --color-studio-100: #d6d9de;
+  --color-studio-300: #a4a8b0;
+  --color-studio-500: #6b6f78;
+  --color-studio-700: #3b3d44;
+  --color-studio-900: #1a1b1f;
+  --color-ink: #0b0b0d;
+  --color-signal: #ef4444;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+html {
+  color-scheme: dark; /* 스크롤바와 폼 컨트롤도 어두운 UI에 맞춥니다 */
+}
+
+body {
+  overflow: hidden;
+  background: var(--color-studio-900);
+  color: var(--color-studio-100);
+}
+
+/* 메탈릭 그레이 스튜디오: 캔버스는 투명하고 이 방사형 그라데이션이 배경이 됩니다. */
+.studio-backdrop {
+  background:
+    radial-gradient(120% 90% at 50% 42%, #c8cbd1 0%, #a0a4ac 32%, #686c75 64%, #2c2e34 100%);
+}
+
+/* ---------- CRT 화면(DOM) ---------- */
+/* drei <Html transform>이 3D 화면 개구부에 맞춰 변환하는 4:3 표면입니다. */
+.crt-screen {
+  position: relative;
+  overflow: hidden;
+  background: #000;
+  border-radius: 14px;
+  font-family: var(--font-mono);
+  color: #f4f5f7;
+  user-select: none;
+}
+
+.crt-screen > * {
+  position: absolute;
+  inset: 0;
+}
+
+.crt-test-pattern {
+  background:
+    linear-gradient(transparent 0 calc(100% - 1px), rgb(255 255 255 / 0.1) 0) 0 0 / 100% 40px,
+    linear-gradient(90deg, transparent 0 calc(100% - 1px), rgb(255 255 255 / 0.1) 0) 0 0 / 40px 100%,
+    radial-gradient(90% 90% at 30% 35%, var(--accent) 0%, color-mix(in srgb, var(--accent) 35%, #000) 55%, #050506 100%);
+}
+
+.crt-scanlines {
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px);
+}
+
+.crt-osd {
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 22px 26px;
+  /* 포스터 위에서도 글자가 읽히도록 위아래에 어두운 띠를 깝니다. */
+  background: linear-gradient(rgb(0 0 0 / 0.55), transparent 22%, transparent 45%, rgb(0 0 0 / 0.86) 82%);
+  text-shadow: 0 0 12px rgb(0 0 0 / 0.75);
+}
+
+.crt-osd-label {
+  display: block;
+  font-size: 34px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.06em;
+}
+
+/* 블로그·프로젝트·소개 모니터의 글 목록(블로그 미리보기) */
+.crt-index {
+  margin-top: 14px;
+  border-top: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  font-size: 17px;
+  line-height: 1.3;
+}
+
+.crt-index a {
+  pointer-events: auto;
+  display: flex;
+  gap: 14px;
+  overflow: hidden;
+  padding: 7px 4px;
+  border-bottom: 1px solid rgb(255 255 255 / 0.16);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.crt-index a:hover,
+.crt-index a:focus-visible {
+  background: var(--accent);
+  color: #000;
+  text-shadow: none;
+  outline: none;
+}
+
+.crt-index time {
+  flex: none;
+  color: var(--accent);
+}
+
+.crt-index a:hover time,
+.crt-index a:focus-visible time {
+  color: #000;
+}
+
+/* 시야각에 따라 useFrame이 opacity를 직접 갱신하는 두 레이어 */
+.crt-dim {
+  pointer-events: none;
+  background: #000;
+  opacity: 0;
+}
+
+.crt-glare {
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    118deg,
+    transparent 28%,
+    rgb(255 255 255 / 0.1) 38%,
+    rgb(255 255 255 / 0.62) 47%,
+    rgb(255 255 255 / 0.16) 53%,
+    transparent 66%
+  );
+  background-size: 240% 240%;
+  background-position: 50% 50%;
+}
+
+.crt-poster,
+.crt-player {
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+.crt-poster {
+  object-fit: cover;
+  filter: saturate(1.15) contrast(1.05);
+}
+
+/* 초점 화면에서는 영상이 잘 보이도록 주사선을 옅게 합니다. */
+.crt-screen[data-interactive="true"] .crt-scanlines {
+  opacity: 0.4;
+}
+
+/* ---------- HUD ---------- */
+.hud-plate {
+  border: 1px solid rgb(255 255 255 / 0.14);
+  background: rgb(11 11 13 / 0.8);
+  backdrop-filter: blur(10px);
+  color: var(--color-studio-100);
+  font-family: var(--font-mono);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.hud-button {
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.hud-button:hover {
+  border-color: rgb(255 255 255 / 0.5);
+  background: rgb(30 31 35 / 0.92);
+}
+
+.hud-button:focus-visible,
+.hud-field:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.hud-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.4;
+}
+
+.hud-dialog {
+  margin: auto auto 5.5rem;
+  width: min(30rem, calc(100vw - 2rem));
+  padding: 0;
+  text-transform: none;
+  letter-spacing: 0.02em;
+}
+
+.hud-dialog::backdrop {
+  background: rgb(11 11 13 / 0.28);
+}
+
+.hud-field {
+  width: 100%;
+  border: 1px solid rgb(255 255 255 / 0.22);
+  background: rgb(0 0 0 / 0.55);
+  padding: 0.55rem 0.7rem;
+  color: #fff;
+  font: inherit;
+}
+
+.hud-wordmark {
+  font-family: var(--font-display);
+  font-size: clamp(1.15rem, 2.6vw, 1.9rem);
+  line-height: 1;
+  letter-spacing: 0.14em;
+  color: #fff;
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
+}
+
+.hud-wordmark:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+
+/* 부제 아래의 눈금자 장식 */
+.hud-rule {
+  padding-bottom: 0.55rem;
+  background:
+    linear-gradient(90deg, #fff 0 1px, transparent 1px) left bottom / 8px 5px repeat-x,
+    linear-gradient(#fff, #fff) left bottom / 100% 1px no-repeat;
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.5);
+}
+
+.hud-menu {
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: calc(100dvh - 15rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.9rem 1rem 1rem;
+  text-align: left;
+}
+
+.hud-menu h2 {
+  margin: 0.4rem 0 0.35rem;
+  font-size: 0.62rem;
+  letter-spacing: 0.3em;
+  color: var(--color-studio-300);
+}
+
+.hud-menu section + section {
+  margin-top: 0.8rem;
+}
+
+.hud-menu-item {
+  display: flex;
+  width: 100%;
+  cursor: pointer;
+  align-items: baseline;
+  gap: 0.8rem;
+  border-left: 2px solid var(--accent, rgb(255 255 255 / 0.3));
+  padding: 0.5rem 0.6rem;
+  text-align: left;
+  color: var(--color-studio-300);
+}
+
+.hud-menu-item:hover,
+.hud-menu-item:focus-visible,
+.hud-menu-item[aria-current="true"] {
+  background: rgb(255 255 255 / 0.1);
+  outline: none;
+}
+
+.hud-menu-item time {
+  flex: none;
+}
+
+/* ---------- 글 패널 ---------- */
+.post-drawer {
+  position: fixed;
+  inset-block: 0;
+  right: 0;
+  z-index: 20;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-left: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(11 11 13 / 0.95);
+  backdrop-filter: blur(14px);
+  color: #f1f2f4;
+  font-family: var(--font-sans);
+  outline: none;
+  animation: drawer-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* 화면 밖(translateX(100%))에서 끌어오면 패널이 열리는 순간 프레임 생성이 약 1초 멈추는 것을
+   측정으로 확인했습니다. 짧은 이동과 페이드로 여는 쪽은 멈춤이 없습니다. */
+@keyframes drawer-in {
+  from {
+    transform: translateX(48px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .post-drawer {
+    animation: none;
+  }
+}
+
+.post-drawer-bar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.12);
+  background: rgb(11 11 13 / 0.94);
+  padding: 0.8rem 1.25rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.22em;
+  color: var(--color-studio-300);
+}
+
+.post-article,
+.post-index,
+.post-loading {
+  padding-inline: clamp(1.25rem, 5vw, 2.5rem);
+}
+
+.post-loading {
+  padding-block: 3rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.3em;
+  color: var(--color-studio-300);
+}
+
+.post-article {
+  padding-top: 2.2rem;
+}
+
+.post-meta,
+.post-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.9rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  color: var(--color-studio-300);
+}
+
+.post-article h1 {
+  margin-top: 0.9rem;
+  font-size: clamp(1.6rem, 4.5vw, 2.05rem);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  word-break: keep-all;
+  text-wrap: balance;
+  color: #fff;
+}
+
+.post-summary {
+  margin-top: 0.9rem;
+  font-size: 1.05rem;
+  line-height: 1.75;
+  word-break: keep-all;
+  color: #c9ccd2;
+}
+
+.post-tags {
+  margin-top: 1.1rem;
+  letter-spacing: 0.06em;
+}
+
+.post-body {
+  margin-top: 2rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  padding-top: 0.6rem;
+  font-size: 1rem;
+  line-height: 1.85;
+  word-break: keep-all;
+}
+
+.post-body > * {
+  margin-top: 1.15rem;
+}
+
+.post-body h2 {
+  margin-top: 2.6rem;
+  font-size: 1.28rem;
+  font-weight: 700;
+  line-height: 1.4;
+  color: #fff;
+}
+
+.post-body ul,
+.post-body ol {
+  padding-left: 1.35rem;
+}
+
+.post-body ul {
+  list-style: square;
+}
+
+.post-body ol {
+  list-style: decimal;
+}
+
+.post-body li + li {
+  margin-top: 0.35rem;
+}
+
+.post-body li::marker {
+  color: var(--color-studio-300);
+}
+
+.post-body a {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.post-body strong {
+  color: #fff;
+}
+
+.post-body :not(pre) > code {
+  border-radius: 3px;
+  background: rgb(255 255 255 / 0.12);
+  padding: 0.12em 0.38em;
+  font-family: var(--font-mono);
+  font-size: 0.86em;
+}
+
+/* rehype-pretty-code(Shiki)가 빌드 때 색을 인라인 스타일로 넣어 둡니다. */
+.post-body pre {
+  overflow-x: auto;
+  border: 1px solid rgb(255 255 255 / 0.18);
+  padding: 1rem 1.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  line-height: 1.7;
+}
+
+.post-body pre:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.post-body figcaption {
+  border: 1px solid rgb(255 255 255 / 0.18);
+  border-bottom: 0;
+  background: rgb(255 255 255 / 0.06);
+  padding: 0.4rem 1.1rem;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--color-studio-300);
+}
+
+.post-body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+  line-height: 1.6;
+}
+
+.post-body th,
+.post-body td {
+  border: 1px solid rgb(255 255 255 / 0.18);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.post-body th {
+  background: rgb(255 255 255 / 0.06);
+  font-weight: 600;
+  color: #fff;
+}
+
+.post-index {
+  margin-top: 3rem;
+  border-top: 1px solid rgb(255 255 255 / 0.14);
+  padding-block: 1.6rem 3rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+}
+
+.post-index h2 {
+  font-size: 0.65rem;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: var(--color-studio-300);
+}
+
+.post-index a {
+  display: flex;
+  gap: 1rem;
+  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  padding: 0.7rem 0.25rem;
+  font-family: var(--font-sans);
+  font-size: 0.92rem;
+}
+
+.post-index a:hover,
+.post-index a:focus-visible {
+  background: rgb(255 255 255 / 0.08);
+  outline: none;
+}
+
+.post-index time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.9;
+  color: var(--color-studio-300);
+}
