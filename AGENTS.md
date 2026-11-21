@@ -1,29 +1,80 @@
-# AGENT.md - 코딩 지침 및 아키텍처 규칙
+# AGENTS.md
 
-## 1. 프로젝트 맥락
-- **목표**: Y2K 사이버네틱 미학(비스듬히 쌓인 무광 검정 CRT 큐브 모니터와 화면 유리의 반사광)을 담은 인터랙티브 3D 개발자 포트폴리오 및 MDX 블로그를 만듭니다.
-- **핵심 기술**: Next.js(App Router), TypeScript, React Three Fiber(`@react-three/fiber`), Drei(`@react-three/drei`), Three.js, Tailwind CSS, GSAP 또는 Drei `CameraControls`, MDX(`next-mdx-remote` 또는 `@next/mdx`).
+GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three.js) 학습 샘플의 코딩 에이전트용 규칙입니다. 지금 사양은 [PRD.md](PRD.md), 실행과 설정은 [README.md](README.md)에 있습니다. 문서와 주석은 한국어로 씁니다.
 
-## 2. 렌더링 및 성능 규칙
-- **WebGPU와 대체 경로**: 가능한 환경에서는 Three.js `WebGPURenderer`를 지원하고, 그렇지 않으면 WebGL2로 매끄럽게 대체합니다. 커스텀 재질은 WebGPU에서 동작하지 않는 순수 GLSL을 피하고 `meshStandardMaterial` 또는 TSL 노드를 우선합니다.
-- **유지되는 3D 캔버스**: 라우트 이동 때 WebGL/WebGPU 컨텍스트가 해제·재생성되지 않도록 `app/layout.tsx` 루트에 `<Canvas>`를 둡니다.
-- **무거운 계산과 메모리**: 무거운 파싱이나 백그라운드 작업을 추가하면 Web Worker로 옮깁니다. 컴포넌트 해제 시 사용하지 않는 지오메트리, 재질, 텍스처를 정리합니다. 초기 번들과 3D 에셋은 5MB 미만을 목표로 하며 60~120 FPS 성능을 고려합니다.
+## 아키텍처와 폴더 책임
 
-## 3. 3D 모니터 및 미디어 통합 규칙
-- **CRT 모니터 형상**: 깊이감 있는 무광 검정 베젤(`#111113`~`#18181b`, 거칠기 `0.3`~`0.35`, 금속성 `0.7`)을 만들고 화면을 프레임 안쪽으로 넣습니다.
-- **YouTube 및 인터랙티브 DOM**: 움푹 들어간 화면 안에 YouTube `<iframe>` 또는 인터랙티브 UI를 넣을 때 Drei의 `<Html transform occlude="blending">`을 사용합니다.
-- **가림 처리**: 앞쪽 모니터는 `occlude="blending"`을 사용해 뒤쪽 모니터의 HTML 화면을 물리적으로 가려야 합니다.
-- **포인터 이벤트 안전성**: 자유 회전 개요 모드에서는 삽입된 `<iframe>`의 `pointer-events`를 꺼서 OrbitControls/CameraControls 드래그가 막히지 않게 합니다. 특정 모니터에 초점을 맞춘 경우에만 해당 화면의 포인터 이벤트를 켭니다.
-- **시야각에 따른 반사광**: `useFrame`에서 모니터의 월드 전면 벡터와 카메라 방향 벡터의 내적을 계산합니다. 시야각에 따라 화면 밝기와 CSS 대각선 그라데이션 반사광의 불투명도를 조절합니다. 정면에서는 화면을 선명하게, 비스듬한 각도에서는 반사광을 강하게, 뒤쪽에서는 화면을 어둡게 처리합니다(`dot < 0`).
+루트 레이아웃(`app/layout.tsx`)에 3D 캔버스와 HUD가 한 번만 놓이고 페이지를 옮겨도 유지됩니다. 페이지(`/`, `/posts/[slug]`)는 같은 장면 위에서 글 패널만 열고 닫습니다. gradient 10종, Trend 목록, 글은 빌드 때 읽어 props로 내려줍니다.
 
-## 4. 블로그 및 SEO 규칙
-- **혼합 UX**: 3D 공간 탐색은 유지하되, 블로그 글은 작은 3D 면 안에서 읽게 하지 않습니다. 읽기 쉬운 2D HTML/MDX 오버레이(슬라이드 패널 또는 모달)로 제공하여 접근성과 SEO를 확보합니다.
-- **접근성 대체 경로**: 3D 조작 없이도 모든 프로젝트와 블로그 글에 접근할 수 있는 2D 탐색 메뉴나 버튼을 제공합니다.
+| 폴더 | 책임 |
+| --- | --- |
+| `app/` | 레이아웃(캔버스 + HUD + 하늘 부트 스크립트), 메인, `/posts/[slug]`, `not-found`, `globals.css` |
+| `components/canvas/` | 3D 장면: 렌더러·조명(`SceneRoot`), 바닥(`World`), 필드 TV(`CrtMonitor`, `MonitorCluster`), 타워(`TvTower`), DOM 화면(`TvScreen`), 하늘(`Sky`, `cyberPattern`), 캐릭터·NPC, 카메라(`CameraRig`), gradient 그리는 `gradientAtlas` |
+| `components/ui/` | HUD(`HudOverlay`), 글 패널(`PostDrawer`), 터치 조작, 부하 수집(`LoadMonitor`), 낮·밤 시계, 주소 입력 대화상자 |
+| `lib/` | **순수 계산**(이동·충돌, 카메라, 타워 배치·계단, 부하 판정, NPC 행동, 하늘 색, TV별 모습, 입력 상태). 같은 폴더의 `*.test.ts`를 `node --test`로 돌립니다. 그래서 테스트하는 모듈은 React·three에 의존하지 않고 상대 경로에 `.ts` 확장자를 붙여 가져옵니다(`@/` 별칭을 쓰는 `trends.ts`, `tvs.ts`, `useGridNavigation.ts` 같은 모듈은 테스트하는 모듈에서 가져오지 않습니다). 브라우저·React에 묶인 것(`store.ts`, `useGridNavigation.ts`, `useSky.ts`)도 있으나 판정 로직은 순수 함수로 따로 뺍니다 |
+| `config/` | 값만 있는 설정(세계·캐릭터·카메라, 타워, 필드 TV, 하늘, 부하, NPC, Trend, 레이아웃). 코드에 숫자를 박지 말고 여기에 둡니다 |
+| `content/` | `posts/*.mdx`(글, frontmatter의 `featuredMonitorId`로 필드 TV에 연결), `gradients/gradient_<이름>.html` |
+| `scripts/` | 미리보기 서버 `preview.mjs`와 테스트(Node 내장 모듈만) |
+| `docs/` | 배포(`deploy.md`), Phase 보고서(`report/`), 문제 기록(`troubleshoot/`) |
 
-## 5. 코드 스타일 및 실행
-- 엄격한 TypeScript를 사용하고 모니터 설정, 카메라 프리셋, MDX frontmatter에 명시적 인터페이스를 둡니다.
-- `components/canvas/`, `components/ui/`, `lib/youtube.ts`, `content/posts/`로 책임을 나눕니다.
-- 마무리 전에 `npm run build`와 `npx tsc --noEmit`으로 빌드와 타입을 확인합니다.
+## 렌더링 규칙
+
+- **두 렌더러**: WebGPU(`WebGPURenderer`)와 WebGL2(`?renderer=webgl`로 강제)에서 같은 장면이 나와야 합니다. 화면이 바뀌는 변경은 두 렌더러 모두 브라우저로 확인합니다.
+- **내장 재질만**: 장면의 재질은 `meshBasicMaterial`, `meshStandardMaterial` 같은 three 내장 재질이나 노드 재질만 씁니다. `ShaderMaterial`·`onBeforeCompile`·GLSL은 WebGPU에서 동작하지 않습니다.
+  - **예외**: gradient 화면의 GLSL은 `components/canvas/gradientAtlas.ts`가 만드는 **숨긴 WebGL 캔버스 하나 안에서만** 돕니다. 그 결과를 `CanvasTexture`(타워·하늘)나 줌인 화면의 캔버스로 넘기므로 장면 쪽은 내장 재질만 남습니다. 다른 곳에 GLSL을 늘리지 않습니다.
+- **인스턴싱 우선**: 같은 모양은 `InstancedMesh`로 묶고 TV마다 다른 값(반전, 색조·밝기)은 인스턴스 행렬·색으로 줍니다. 드로 콜과 텍스처를 늘리는 변경은 비용을 재고 기록합니다(측정 방법은 PRD 4.1).
+- **DOM 화면**: 줌인했거나 재생 중인 TV, 글 목록 TV에만 `components/canvas/TvScreen.tsx`에서 `<Html transform occlude="blending">`을 붙입니다. 640×480 DOM을 화면 구멍(개구부 폭)에 맞게 `distanceFactor`로 환산하고, 구멍 재질은 drei 기본(GLSL `ShaderMaterial`)이 아니라 `material` 속성으로 넘긴 `meshBasicMaterial`(알파 0, `NoBlending`, 안개·톤 매핑 끔)입니다. 텍스처로 충분한 TV에는 `<Html>`을 붙이지 않습니다.
+- **카메라 계산**은 `lib/camera.ts`의 순수 함수에서 합니다(추적 시점, 줌인 위치, 글 패널을 피하는 비켜 서기). 컴포넌트는 그 값을 적용만 하고, 값이 바뀌면 `lib/camera.test.ts`가 먼저 압니다.
+- 키 배치는 `lib/input.ts`(`event.code` 기준), 이동·점프 상수는 `config/world.ts`.
+- 동작 줄이기(`prefers-reduced-motion`)를 지킵니다. 움직이는 것을 더하면 그 설정에서 멈추거나 즉시 전환되게 합니다.
+
+## Next.js와 정적 내보내기
+
+- 사이트는 `next.config.ts`의 `output: "export"`로 빌드합니다. 이 모드에서 **쓰지 않는 것**: `"use cache"`와 `cacheLife`, Cache Components(`cacheComponents`, `partialPrefetching`), 요청 시점 API(`cookies()`, `headers()`, `searchParams` 서버 읽기), 서버 액션, 프록시, `dynamicParams: true`, `next start`.
+- 주소 인자(`?debug` 등)는 **클라이언트에서만**(`window.location.search`) 읽습니다.
+- `/posts/[slug]`는 `generateStaticParams`로 빌드 때 만들고 `dynamicParams = false`입니다. 없는 주소는 `404.html`입니다.
+- 빌드 결과는 `npm run preview`(`scripts/preview.mjs`)로 봅니다. `next start`는 이 모드에서 동작하지 않습니다.
+- 서버 배포로 되돌리는 법과 배포 절차는 [docs/deploy.md](docs/deploy.md)의 6절과 전체를 따릅니다. 두 모드를 코드에 함께 두지 않습니다.
+- Next 16은 학습 데이터와 다를 수 있습니다. 아래 블록의 안내대로 `node_modules/next/dist/docs/`를 먼저 읽습니다.
+
+## 검증 규칙
+
+마무리 전에 모두 통과해야 합니다.
+
+```bash
+npx tsc --noEmit
+npx eslint .
+npm test          # lib/*.test.ts, scripts/*.test.mjs
+npm run build     # 정적 내보내기, out/ 생성
+```
+
+- 화면이나 장면이 바뀌면 `npm run build && npm run preview` 뒤 `/`와 `/?renderer=webgl` 두 곳을 브라우저로 확인하고 콘솔 오류를 봅니다. 하늘이 걸리면 `?time=night`·`?time=14`도 봅니다.
+- 설정값(`config/*.ts`)을 바꾸면 테스트가 지키는 불변식이 **먼저 깨집니다**: 타워(단 높이가 더블점프보다 높음, 디딤돌 높이 여유, 이웃 단 반지름 차이 0.55m 이상, 필드 TV·시작 지점·NPC 자리), 계단(구간·겹침·높이 차·설 자리), 카메라(시작 화면, 끝까지 올려다봤을 때 첨탑 끝). 테스트를 고쳐서 통과시키지 말고 값이 사양에 맞는지 먼저 따집니다.
+- 새 판정 로직은 순수 함수로 `lib/`에 두고 테스트를 함께 씁니다.
+- 숨긴 창이나 가려진 창은 프레임을 느리게 줘서 부하·성능 측정이 틀립니다. 측정은 화면이 보이는 창에서 합니다. 검증용 인자는 README의 "주소 인자" 표를 씁니다.
+
+## 보안
+
+- `YOUTUBE_API_KEY` 값을 출력·기록·커밋하지 않습니다. 보고서와 문서에도 값을 적지 않습니다(`.env.local`을 열어 값을 보여 주지 않음).
+- 키는 빌드 때 서버 쪽 코드(`lib/trends.ts`)에서만 읽고 **요청 헤더**(`X-Goog-Api-Key`)로만 보냅니다. 주소의 쿼리에 넣으면 `.next/cache`에 남습니다. 클라이언트 코드·`NEXT_PUBLIC_*`로 내보내지 않습니다.
+- 빌드 뒤 `out/`과 `.next/`에 키 문자열이 없는지 `grep -rlF`로 확인할 수 있습니다(값을 출력하지 않고 파일 수만 봅니다).
+
+## 문서 운영
+
+| 문서 | 역할 | 규칙 |
+| --- | --- | --- |
+| `PRD.md` | 지금 사양 | 동작이 바뀌면 같이 갱신. 이전 사양은 git 기록 |
+| `README.md` | 처음 보는 사람용: 실행, 조작, 인자, 설정 | 설정값이나 인자가 바뀌면 갱신 |
+| `AGENTS.md` | 이 파일 | 규칙이 바뀌면 갱신 |
+| `UPDATE-<MMDD>.md` | **사용자의 변경 요청서** | **고치지 않습니다.** 해석과 결정은 Phase 보고서에 |
+| `docs/report/<MMDD>/phase-N.md` | Phase 기록(만든 것, 결정, 확인한 것과 못 한 것, 남은 일) | 새 Phase마다 새 파일. 지난 Phase는 고치지 않고 이어 쓸 때만 장을 더함 |
+| `docs/report/assets/` | 보고서 이미지 | 이름은 `<MMDD>-phase-N-….jpg` |
+| `docs/troubleshoot/` | 문제와 원인, 해결 기록 | 파일명 앞에 날짜(`MMDD-…`) |
+| `docs/deploy.md` | 배포, 예약 재빌드, 서버 배포로 되돌리기 | 배포 방식이 바뀌면 갱신 |
+
+- 저장소 안 문서에는 볼트 위키링크(대괄호 두 겹으로 감싸는 링크)를 쓰지 않습니다. 볼트 노트를 가리킬 때는 노트 제목을 「제목」으로 적습니다.
+- 문서에 적는 사실은 코드와 설정에서 확인한 것만 씁니다. 확인하지 못한 것은 그렇다고 적습니다.
+- 코드와 문서가 어긋난 것을 찾으면 조용히 맞추지 말고 보고서에 남깁니다.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

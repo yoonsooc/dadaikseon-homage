@@ -1,0 +1,157 @@
+# 배포: Cloudflare Pages에 정적 내보내기로 올리기
+
+이 사이트는 정적 내보내기(`next.config.ts`의 `output: "export"`)로 빌드합니다. `npm run build`가 `out/` 폴더에 페이지마다 HTML과 JS·CSS·글꼴을 쓰고, 그 폴더를 그대로 정적 호스팅에 올립니다. 실행 중인 서버는 없습니다.
+
+- 빌드 때 정해지는 것: 글 6편(`content/posts`), gradient 10종(`content/gradients`), 타워의 Trend 썸네일(YouTube 인기 급상승 50편). **Trend 목록은 빌드할 때 한 번 받아 HTML에 고정됩니다.** 새 목록을 띄우려면 다시 빌드합니다(아래 4절 예약 재빌드).
+- 방문자의 브라우저에서 정해지는 것: 하늘의 낮·밤(현지 시각, `<head>`의 인라인 스크립트), 렌더러(WebGPU 또는 WebGL2), 장면 상태 전부.
+- Cloudflare 화면의 메뉴 이름과 기본값은 바뀔 수 있습니다. 표시한 곳은 **배포 전에 Cloudflare 문서로 확인**합니다. 이 문서는 2026-11-21에 썼고, 실제로 배포해 보지는 않았습니다.
+
+## 1. 로컬에서 먼저 확인
+
+```bash
+npm run build                    # out/ 생성. 로그에 [trends] 줄이 한 번 나옴(키가 있을 때)
+npm run preview                  # http://localhost:3000 에서 out/을 서빙
+npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 됨)
+```
+
+`npm run preview`(`scripts/preview.mjs`, Node 내장 모듈만 씀)는 Cloudflare Pages처럼 주소를 파일에 맞춥니다. `/posts/grid-system`은 `posts/grid-system.html`, 없는 주소는 `404.html`을 상태 404로 줍니다. `out/` 밖으로 나가는 주소(`/../`)는 막습니다. 정적 내보내기에서는 `next start`를 쓸 수 없어서 `start` 스크립트를 뺐습니다.
+
+미리보기와 Pages가 다른 점: Pages는 `/posts/grid-system.html`을 `/posts/grid-system`으로, 끝에 `/`가 붙은 주소를 붙지 않은 주소로 리디렉트합니다(배포 전에 Cloudflare 문서로 확인). 미리보기는 `.html` 주소를 그대로 주고, 끝에 `/`가 붙은 글 주소는 404로 줍니다. 미리보기는 캐시를 끕니다(`Cache-Control: no-store`).
+
+## 2. Pages 프로젝트의 빌드 설정
+
+| 항목 | 값 |
+| --- | --- |
+| Framework preset | `None`(또는 목록에 있으면 Next.js Static HTML Export). 아래 두 값만 맞으면 됩니다(배포 전에 Cloudflare 문서로 확인) |
+| Build command | `npm run build` |
+| Build output directory | `out` |
+| Root directory | 비움. 이 폴더(`grid_system`)가 git 저장소의 루트입니다. 나중에 상위 폴더를 저장소로 삼으면 `examples/grid_system` |
+| Node 버전 | 22 이상 권장(Next 16.4는 `>=20.9.0`을 요구, 로컬은 26.4로 확인). 빌드 환경 변수 `NODE_VERSION=22`로 정합니다(배포 전에 Cloudflare 문서로 확인. 저장소의 `.node-version` 파일로 정하는 방법도 있음) |
+
+### 빌드 환경 변수
+
+| 이름 | 종류 | 값 |
+| --- | --- | --- |
+| `YOUTUBE_API_KEY` | 비밀 변수(Secret, 암호화) | YouTube Data API v3 키. Production에 넣고, 미리보기 배포에서도 실제 목록이 필요하면 Preview에도 넣습니다 |
+| `NODE_VERSION` | 일반 변수 | `22` |
+
+- 키는 **저장소에 넣지 않습니다.** `.env.local`은 `.gitignore`가 막고 있고, Pages에서는 프로젝트 설정의 변수·비밀 화면에서 넣습니다(메뉴 이름은 배포 전에 Cloudflare 문서로 확인).
+- 키는 빌드하는 동안 서버 쪽 코드(`lib/trends.ts`)만 읽고, 요청 헤더(`X-Goog-Api-Key`)로 보냅니다. `out/`에는 들어가지 않습니다(2026-11-21 빌드에서 `out/`과 `.next/` 전체에 키 문자열 0건).
+- 키가 없거나 API 호출이 실패하면 빌드는 실패하지 않고 `config/trends.ts`의 고정 목록(Blender 오픈 무비 12편)으로 대체합니다. 빌드 로그에 `[trends] YouTube Data API를 읽지 못해 고정 목록으로 대체합니다 (…)`가 남습니다.
+- 키는 Google Cloud 콘솔에서 "YouTube Data API v3만 호출"로 제한해 둡니다. 빌드 서버에서 부르므로 HTTP 리퍼러 제한은 쓸 수 없습니다.
+- 할당량: 한 번 빌드에 `videos.list` 한 번(1단위)입니다. 여러 워커가 페이지를 나눠 그려도 한 워커만 받고 나머지는 그 결과를 읽습니다(`lib/trends.ts`의 `shareAcrossBuildWorkers`).
+
+## 3. 올리는 방법
+
+### A. Git 연결(권장)
+
+지금 저장소에는 원격이 없습니다(2026-11-21 `git remote -v` 결과 없음, 브랜치 `main`). 그래서 먼저 원격을 만듭니다.
+
+1. GitHub(또는 GitLab)에 빈 저장소를 만들고, 이 폴더를 커밋해 올립니다(`git remote add origin …`, `git push -u origin main`). `.env.local`이 커밋되지 않는지 `git status`로 확인합니다.
+2. Cloudflare 대시보드에서 Pages 프로젝트를 만들고 "Git에 연결"로 그 저장소를 고릅니다(Workers & Pages 화면에서 Pages 쪽을 고름. 배포 전에 Cloudflare 문서로 확인).
+3. 2절의 빌드 설정과 환경 변수를 넣고 저장하면 첫 빌드가 돕니다. 프로젝트 이름이 `<이름>.pages.dev` 주소가 됩니다.
+4. 이후 `main`에 푸시할 때마다 다시 빌드되고, 다른 브랜치는 미리보기 주소로 배포됩니다.
+
+### B. 직접 업로드
+
+로컬에서 빌드한 `out/`을 올립니다. Git이 필요 없지만, 다시 빌드할 때마다 로컬(또는 CI)에서 빌드하고 올려야 합니다.
+
+- 대시보드: Pages 프로젝트를 "직접 업로드"로 만들고 `out` 폴더를 끌어다 놓습니다.
+- 명령줄: `npx wrangler pages deploy out --project-name=<이름>`. wrangler는 이 프로젝트의 의존성이 아니라 실행할 때 내려받습니다. 처음에는 `wrangler login`이 필요합니다.
+- Git 연결 프로젝트와 직접 업로드 프로젝트는 나중에 서로 바꿀 수 없습니다(배포 전에 Cloudflare 문서로 확인). 예약 재빌드까지 생각하면 A가 간단합니다.
+
+## 4. 예약 재빌드(Trend 목록 새로 받기)
+
+정적 내보내기라 Trend 목록은 빌드한 때의 것입니다. 하루 한 번 다시 빌드하면 충분합니다(인기 급상승 차트는 하루에 몇 번 바뀌지만, 이 사이트에서는 썸네일 그림이 바뀌는 정도입니다).
+
+Git 연결 프로젝트(3-A)는 **deploy hook**을 씁니다.
+
+1. Pages 프로젝트 설정의 빌드 항목에서 deploy hook을 만듭니다. 이름(예: `daily-trends`)과 브랜치(`main`)를 고르면 고유 URL이 나옵니다(배포 전에 Cloudflare 문서로 확인).
+2. 그 URL에 `POST`를 보내면 그 브랜치로 새 빌드가 돕니다. URL을 아는 사람은 누구나 빌드를 돌릴 수 있으므로 비밀 값으로 다룹니다.
+3. 정해진 시각에 그 URL을 부르는 것을 둘 중 하나로 만듭니다.
+
+**방법 1: Cloudflare Worker의 Cron Trigger**(권장). 같은 Cloudflare 계정 안에서 끝나고, GitHub 활동과 무관하게 돕니다.
+
+```js
+// worker.js: 정해진 시각에 Pages deploy hook을 부르는 Worker
+export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(
+      fetch(env.DEPLOY_HOOK_URL, { method: "POST" }).then((res) => {
+        if (!res.ok) throw new Error(`deploy hook ${res.status}`);
+      }),
+    );
+  },
+};
+```
+
+```jsonc
+// wrangler.jsonc(이 Worker만의 별도 폴더에 둡니다. 이 저장소에 넣지 않습니다)
+{
+  "name": "grid-system-rebuild",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "triggers": { "crons": ["0 21 * * *"] } // UTC 21:00 = 한국 시각 06:00
+}
+```
+
+- deploy hook URL은 Worker의 비밀 변수 `DEPLOY_HOOK_URL`로 넣습니다(`npx wrangler secret put DEPLOY_HOOK_URL` 또는 대시보드).
+- 대시보드에서 Worker를 만들고 코드 편집기에 붙여 넣은 뒤 트리거 화면에서 Cron을 더해도 됩니다.
+- Cron 표현식은 UTC 기준입니다. Cron Trigger의 한도와 표현식 문법은 배포 전에 Cloudflare 문서로 확인합니다.
+
+**방법 2: GitHub Actions의 `schedule`**. 저장소가 GitHub에 있으면 파일 하나로 됩니다.
+
+```yaml
+# .github/workflows/rebuild.yml
+name: Daily rebuild
+on:
+  schedule:
+    - cron: "0 21 * * *" # UTC 21:00 = 한국 시각 06:00
+  workflow_dispatch: {}
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - run: curl -fsS -X POST "$HOOK"
+        env:
+          HOOK: ${{ secrets.PAGES_DEPLOY_HOOK }}
+```
+
+- deploy hook URL은 저장소의 Actions 비밀 변수 `PAGES_DEPLOY_HOOK`으로 넣습니다.
+- GitHub의 예약 실행은 몇 분에서 수십 분 늦을 수 있고, 공개 저장소에 오랫동안 활동이 없으면 예약 워크플로가 꺼질 수 있습니다(GitHub 문서로 확인).
+
+직접 업로드 프로젝트(3-B)에는 deploy hook이 없습니다. 그때는 GitHub Actions에서 `npm ci && npm run build` 뒤 `npx wrangler pages deploy out --project-name=<이름>`을 돌리고, `CLOUDFLARE_API_TOKEN`·`CLOUDFLARE_ACCOUNT_ID`·`YOUTUBE_API_KEY`를 Actions 비밀 변수로 넣습니다.
+
+빌드 횟수: 하루 한 번이면 한 달 30번 정도입니다. Pages 무료 요금제의 월 빌드 한도 안이고(배포 전에 Cloudflare 문서로 확인), YouTube API 할당량(기본 하루 10,000단위)에서는 하루 1단위입니다.
+
+## 5. 배포한 뒤 확인할 것
+
+| 확인 | 방법 | 기대 |
+| --- | --- | --- |
+| 첫 화면 | `https://<이름>.pages.dev/` | 장면과 타워, HUD. 우측 상단 렌더러 표시가 WebGPU(지원 브라우저) |
+| WebGL2 대체 경로 | `/?renderer=webgl` | 같은 장면이 WebGL2로 |
+| 낮·밤 | `/?time=14`, `/?time=night` | 배경과 HUD 톤이 첫 화면부터 바뀜(서버 없이 인라인 스크립트가 칠함) |
+| Trend 썸네일 | 타워를 봄. 빌드 로그 | 빌드 로그에 `[trends] 인기 급상승(KR) 50편 중 …` 한 줄. 썸네일 50대 |
+| 글 주소 | `/posts/grid-system`(확장자 없이) 새로 고침 | 글 패널이 열리고 해당 TV에 줌인 |
+| 글 사이 이동 | 글 패널의 Other logs 링크 | 문서를 새로 받지 않고 이동(`*.txt` 페이로드를 받음) |
+| 없는 주소 | `curl -sI https://<이름>.pages.dev/posts/nope` | 상태 404, 본문은 404 페이지(`out/404.html`) |
+| 키 | 브라우저 개발자 도구에서 키 문자열 검색 | 없음 |
+
+Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, 없으면 사이트 전체를 단일 페이지 앱으로 보고 `index.html`을 200으로 줍니다(배포 전에 Cloudflare 문서로 확인). 이 사이트는 `out/404.html`이 있으므로 앞의 경우입니다.
+
+## 6. 서버 배포로 되돌리기
+
+요청 시점의 처리(한 시간 단위로 바뀌는 Trend, 요청마다의 응답 헤더, 프록시, 서버 액션)가 필요해지면 서버 배포로 돌아갑니다. 코드에 두 모드를 함께 두지 않았으므로 아래를 손으로 바꿉니다.
+
+1. `next.config.ts`: `output: "export"`를 지우고 `cacheComponents: true`, `partialPrefetching: true`를 다시 넣습니다.
+2. `lib/trends.ts`: `getTrends`를 `async function`으로 되돌리고 첫 줄에 `"use cache";`와 `cacheLife("hours");`(`import { cacheLife } from "next/cache"`)를 넣습니다. 프로세스 메모와 `shareAcrossBuildWorkers`는 지웁니다(`"use cache"`가 빌드 중의 중복 호출도 막습니다).
+3. `app/posts/[slug]/page.tsx`: `export const dynamicParams = false;`를 지웁니다(Cache Components에서는 빌드 오류). `PostBody` 첫 줄에 `"use cache";`와 `cacheLife("max");`를 다시 넣습니다(MDX 컴파일이 현재 시각을 읽어 프리렌더가 멈추기 때문). 목록 밖의 주소는 요청 시점에 `notFound()`로 가고, 상태 코드는 200에 `noindex`가 붙습니다.
+4. `app/layout.tsx`의 Trend 주석을 "한 시간 단위로 갱신"으로 고칩니다.
+5. `package.json`: `"start": "next start"`를 다시 넣습니다. `preview` 스크립트와 `scripts/preview.mjs`는 지워도 됩니다.
+6. 호스팅: Node 서버가 필요합니다. Cloudflare에서는 Workers와 OpenNext 어댑터(`@opennextjs/cloudflare`)를 쓰는 방법이 있습니다(새 의존성. 배포 전에 Cloudflare·OpenNext 문서로 확인). 주소가 `*.workers.dev`나 연결한 도메인으로 바뀝니다.
+
+바꾸기 전의 모습은 `docs/report/1119/phase-5.md` 18장에 있습니다.
+
+## 대안: Workers Static Assets
+
+Cloudflare는 새 프로젝트에 Pages보다 Workers를 권합니다. 같은 `out/`을 Workers의 정적 자산으로 올릴 수도 있습니다(`wrangler.jsonc`에 `"assets": { "directory": "./out", "not_found_handling": "404-page" }`, 주소는 `*.workers.dev`). 지금은 `*.pages.dev` 주소를 쓰려는 것이라 Pages를 기본으로 둡니다(설정 키 이름은 배포 전에 Cloudflare 문서로 확인).

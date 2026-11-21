@@ -6,10 +6,10 @@ cssclasses: my_style_width_80
 # Phase 4 보고서 — 최적화 및 검증
 
 - 작성일: 2026-11-19
-- 범위: [PRD](../../PRD.md) 4장 Phase 4 (모바일 카메라 거리 조정, 겹친 모니터의 `occlude="blending"` 확인, 타입 검사와 프로덕션 빌드)
+- 범위: [PRD](../../../PRD.md) 4장 Phase 4 (모바일 카메라 거리 조정, 겹친 모니터의 `occlude="blending"` 확인, 타입 검사와 프로덕션 빌드)
 - 결과: 빌드·타입·린트·단위 테스트 통과. 모바일 세로 화면과 WebGPU·WebGL2 양쪽에서 동작 확인
 
-![모바일(390×844): 개요, 빠른 메뉴, 초점, 글 패널](assets/phase-4-mobile.jpg)
+![모바일(390×844): 개요, 빠른 메뉴, 초점, 글 패널](../assets/phase-4-mobile.jpg)
 
 ## 1. 바꾼 것
 
@@ -32,7 +32,7 @@ cssclasses: my_style_width_80
 - 궤도 컨트롤의 최대 거리와 안개 시작·끝 거리도 같은 배율로 늘립니다. 그러지 않으면 물러난 만큼 군집이 안개에 묻힙니다.
 - 창 크기만 바뀌고 배율이 그대로면 카메라를 건드리지 않습니다. 방문자가 돌려 둔 시점이 유지됩니다.
 
-![같은 화면의 조정 전(왼쪽)과 후(오른쪽)](assets/phase-4-mobile-overview-before-after.jpg)
+![같은 화면의 조정 전(왼쪽)과 후(오른쪽)](../assets/phase-4-mobile-overview-before-after.jpg)
 
 ### 초점 모드
 Phase 3에서 넣은 "남은 영역에 모니터 앞면이 다 들어오는 거리" 계산이 모바일에도 그대로 적용됩니다. 390×844 화면에서 메인 모니터는 설정값 1.65가 아니라 폭에 맞춘 더 먼 거리에서 정렬됩니다.
@@ -46,7 +46,7 @@ Phase 3에서 넣은 "남은 영역에 모니터 앞면이 다 들어오는 거�
 
 | WebGPU | WebGL2 (`?renderer=webgl`) |
 | --- | --- |
-| ![](assets/phase-4-occlusion-webgpu.jpg) | ![](assets/phase-4-occlusion-webgl2.jpg) |
+| ![](../assets/phase-4-occlusion-webgpu.jpg) | ![](../assets/phase-4-occlusion-webgl2.jpg) |
 
 방위각 한계는 −0.85~0.95rad에서 −0.6~0.85rad로 좁혔습니다. 이전 한계 끝에서는 메인 모니터의 옆면이 화면 한가운데를 검게 가리는 시점이 나왔습니다.
 
@@ -122,9 +122,11 @@ PRD 범위는 끝났습니다. 아래는 구현하지 않은 것들입니다.
 
 ## 9. Knowledge 업데이트
 
-- 새 문서: [[3D 사이트 성능 측정과 반응형 조정]]
-- 보강: [[카메라 제어와 초점 전환]]에 "화면 비율과 카메라 거리" 절 추가
-- 색인: [[Knowledge/README|웹 3D 배경지식]] 갱신
+> 아래 노트는 이 저장소에 포함되지 않은 별도의 학습 노트(Knowledge)에 있다.
+
+- 새 문서: 「3D 사이트 성능 측정과 반응형 조정」
+- 보강: 「카메라 제어와 초점 전환」에 "화면 비율과 카메라 거리" 절 추가
+- 색인: 웹 3D 배경지식 갱신
 
 ## 10. 전체 요약 (Phase 1~4)
 

@@ -1,6 +1,5 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { cacheLife } from "next/cache";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { MDXRemote } from "next-mdx-remote/rsc";
@@ -11,6 +10,11 @@ import { INITIAL_MONITORS } from "@/config/monitors";
 import { getAllPosts, getPost } from "@/lib/mdx";
 
 type Props = PageProps<"/posts/[slug]">;
+
+// 정적 내보내기에서는 요청 시점에 그릴 서버가 없으므로, 목록 밖의 주소는 HTML을 만들지 않습니다.
+// 호스트(Cloudflare Pages, `npm run preview`)가 그 주소에 out/404.html을 404로 줍니다.
+// 서버 배포(Cache Components)로 되돌리면 이 줄은 지웁니다. 그 모드에서는 빌드 오류입니다(docs/deploy.md).
+export const dynamicParams = false;
 
 export function generateStaticParams() {
   return getAllPosts().map(({ slug }) => ({ slug }));
@@ -33,13 +37,10 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 /**
- * MDX 본문을 컴파일해 렌더링합니다. 컴파일 과정(구문 강조 포함)이 내부에서 현재 시각을 읽기 때문에,
- * Cache Components에서는 결과를 캐시해야 정적 프리렌더에 포함됩니다. 본문 문자열이 캐시 키입니다.
+ * MDX 본문을 컴파일해 렌더링합니다. 빌드 때 한 번 돌아 결과가 글마다의 HTML에 들어갑니다.
+ * (Cache Components로 되돌리면 컴파일 과정이 현재 시각을 읽어 빌드가 멈추므로 `"use cache"`와 `cacheLife("max")`를 다시 붙입니다.)
  */
 async function PostBody({ source }: { source: string }) {
-  "use cache";
-  cacheLife("max");
-
   return (
     <MDXRemote
       source={source}
@@ -56,8 +57,7 @@ async function PostBody({ source }: { source: string }) {
 async function PostArticle({ params }: Pick<Props, "params">) {
   const { slug } = await params;
   const post = getPost(slug);
-  // generateStaticParams에 없는 주소는 요청 시점에 여기로 옵니다. Cache Components에서는 패널 틀(셸)이
-  // 먼저 200으로 나간 뒤라 상태 코드는 404가 되지 않고, Next.js가 `noindex` 메타를 넣어 색인에서 뺍니다.
+  // dynamicParams = false라 목록 밖의 주소는 여기 오지 않습니다. 타입을 좁히고, 글 파일이 빌드 중에 사라진 경우를 막습니다.
   if (!post) notFound();
 
   const monitor = INITIAL_MONITORS.find((item) => item.id === post.featuredMonitorId);
@@ -101,8 +101,8 @@ async function PostArticle({ params }: Pick<Props, "params">) {
   );
 }
 
-// 패널 틀은 주소와 무관하게 바로 그려지고(링크를 누르는 즉시 나타남), 글 본문만 params를 기다립니다.
-// 목록에 있는 글은 빌드 때 본문까지 채워진 정적 HTML로 만들어집니다.
+// 글마다 빌드 때 본문까지 채운 HTML(out/posts/<slug>.html)이 만들어집니다. 다른 글로 옮길 때는 패널 틀이 먼저 보이고,
+// 그 글의 데이터(RSC 페이로드)를 받는 동안 본문 자리에 LOADING LOG…가 보일 수 있습니다.
 export default function PostPage({ params }: Props) {
   return (
     <PostDrawer>

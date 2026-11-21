@@ -1,0 +1,31 @@
+import { FOLLOW_CAMERA, WORLD } from "@/config/world";
+import type { CharacterState } from "@/lib/character";
+
+// 매 프레임 바뀌는 값이라 React 상태나 스토어에 두지 않고 모듈 단위 객체로 둡니다.
+// Player가 쓰고, 카메라와 HUD 좌표 표시가 읽습니다.
+
+/** 캐릭터의 현재 위치·속도 */
+export const playerBody: CharacterState = {
+  x: WORLD.spawn.x,
+  y: 0,
+  z: WORLD.spawn.z,
+  vx: 0,
+  vy: 0,
+  vz: 0,
+  yaw: WORLD.spawn.yaw,
+  grounded: true,
+  jumpsUsed: 0,
+};
+
+/** 추적 카메라가 바라보는 방향. yaw는 캐릭터와 같은 기준(0이면 +Z를 봄)입니다. */
+export const followView = { yaw: WORLD.spawn.yaw as number, pitch: FOLLOW_CAMERA.pitch as number };
+
+/** 카메라가 줌인·복귀 비행 중인지. CameraRig가 쓰고, 도착을 기다려야 하는 쪽(검증 등)이 읽습니다. */
+export const cameraFlight = { active: false };
+
+/**
+ * 3D 장면의 렌더 루프가 돌고 있는지. RenderGate가 쓰고, 부하 수집기가 읽습니다.
+ * 장면을 그리지 않는 동안(시작 전, Full 모드, 글 패널이 덮은 좁은 화면)의 프레임은 장면의 부하와 무관하므로
+ * 프레임 신호에 넣지 않습니다.
+ */
+export const sceneLoop = { running: false };

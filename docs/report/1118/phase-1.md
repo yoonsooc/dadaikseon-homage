@@ -6,10 +6,10 @@ cssclasses: my_style_width_80
 # Phase 1 보고서 — 프로젝트 골격 및 3D 장면 코어
 
 - 작성일: 2026-11-19
-- 범위: [PRD](../../PRD.md) 4장 Phase 1 (Next.js 골격, `SceneRoot`·`CrtMonitor`·`MonitorCluster`, 대각선 화면 반사광)
+- 범위: [PRD](../../../PRD.md) 4장 Phase 1 (Next.js 골격, `SceneRoot`·`CrtMonitor`·`MonitorCluster`, 대각선 화면 반사광)
 - 결과: 빌드·타입·린트 통과, WebGPU와 WebGL2 양쪽에서 같은 장면 렌더링 확인
 
-![WebGPU 렌더링](assets/phase-1-overview-webgpu.jpg)
+![WebGPU 렌더링](../assets/phase-1-overview-webgpu.jpg)
 
 ## 1. 만든 것
 
@@ -75,7 +75,7 @@ cssclasses: my_style_width_80
 
 클라이언트 JS 합계는 원본 약 2.27MB, gzip 약 0.63MB입니다(WebGPU 전용 청크 포함). AGENTS.md의 5MB 목표 안쪽입니다.
 
-![WebGL2 대체 경로](assets/phase-1-overview-webgl2.jpg)
+![WebGL2 대체 경로](../assets/phase-1-overview-webgl2.jpg)
 
 ## 4. 진행 중 만난 문제
 
@@ -99,10 +99,12 @@ cssclasses: my_style_width_80
 
 ## 6. Knowledge 업데이트
 
-- 새 문서: [[React Three Fiber와 Next.js로 장면 구성하기]]
-- 새 문서: [[3D 장면 속 DOM 화면과 가림 처리]]
-- 보강: [[실시간 렌더링과 그래픽스 용어]] 조명 절(환경맵, 림 라이트와 스침각 반사)
-- 색인: [[Knowledge/README|웹 3D 배경지식]]에 위 문서와 예제 프로젝트 대응표 추가
+> 아래 노트는 이 저장소에 포함되지 않은 별도의 학습 노트(Knowledge)에 있다.
+
+- 새 문서: 「React Three Fiber와 Next.js로 장면 구성하기」
+- 새 문서: 「3D 장면 속 DOM 화면과 가림 처리」
+- 보강: 「실시간 렌더링과 그래픽스 용어」 조명 절(환경맵, 림 라이트와 스침각 반사)
+- 색인: 웹 3D 배경지식에 위 문서와 예제 프로젝트 대응표 추가
 
 ## 7. 다음 단계 (Phase 2)
 

@@ -1,0 +1,196 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { CHASSIS_SIZE, CRT_DIMENSIONS, INITIAL_MONITORS, SCREEN_CENTER } from "../config/monitors.ts";
+import { TOWER } from "../config/tower.ts";
+import { CHARACTER, FOLLOW_CAMERA, WORLD } from "../config/world.ts";
+import { aimRise, dragView, followOffset, turnView, type FollowView } from "./camera.ts";
+import { towerTiers } from "./tower.ts";
+
+const DEGREES = Math.PI / 180;
+const HALF_FOV = (FOLLOW_CAMERA.fov / 2) * DEGREES;
+/** 캐릭터 모형의 머리 끝(1.025m)에 걸을 때의 출렁임을 더한 높이 */
+const HEAD_TOP = 1.05;
+/** 넓은 화면과, 추적 카메라가 가장 멀리 물러나는 세로 화면(components/canvas/focus.ts의 FOLLOW_MAX_PULLBACK) */
+const PULLBACKS = [1, 1.5];
+
+// 시작 지점 정면의 PROJECT INDEX TV. 화면 개구부의 위치와 아래쪽 끝 높이를 배치에서 구합니다.
+const FRONT_TV = INITIAL_MONITORS.find((monitor) => monitor.id === "mon-projects")!;
+const SCREEN_Z = FRONT_TV.position[2] + SCREEN_CENTER[2] * FRONT_TV.scale;
+const SCREEN_BOTTOM = FRONT_TV.position[1] + (SCREEN_CENTER[1] - CRT_DIMENSIONS.screenHeight / 2) * FRONT_TV.scale;
+/** 시작 지점의 캐릭터에서 그 화면까지의 거리 */
+const SCREEN_AHEAD = WORLD.spawn.z - SCREEN_Z;
+
+// 타워: 단별 치수, TV가 쌓인 꼭대기, 첨탑 끝, 맨 아래 단의 바깥 반지름
+const TIERS = towerTiers(TOWER, { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] });
+const TOWER_TOP = TIERS.at(-1)!.yMax;
+const SPIRE_TOP = TOWER_TOP + TOWER.spire.height;
+const TOWER_FOOT = TIERS[0].outerRadius;
+
+/**
+ * 바닥에 선 캐릭터를 뒤에서 보는 추적 카메라를 옆에서 본 단면. CameraRig와 같은 순서로 계산합니다:
+ * followOffset으로 카메라 자리를 잡고, 겨누는 높이(aimHeight)를 aimRise로 올린 뒤 그 점을 바라봅니다.
+ * screenY(ahead, height)는 캐릭터 앞 ahead m, 높이 height인 점이 화면 세로의 어디에 오는지입니다(아래 끝 -1, 위 끝 +1).
+ */
+function sideView(pitch: number, pullback: number) {
+  const { back, up } = followOffset(pitch, FOLLOW_CAMERA.distance * pullback, FOLLOW_CAMERA.lookHeight);
+  const y = FOLLOW_CAMERA.lookHeight + up;
+  /** 수평 기준 시선 각(위가 +) */
+  const gaze = Math.atan2(aimRise(pitch, FOLLOW_CAMERA.aimHeight - y, back), back);
+  const screenY = (ahead: number, height: number) =>
+    Math.tan(Math.atan2(height - y, ahead + back) - gaze) / Math.tan(HALF_FOV);
+  /** 카메라에서 (ahead, height)로 가는 시선이 캐릭터 자리(ahead = 0)를 지나는 높이 */
+  const sightAtCharacter = (ahead: number, height: number) => y + (height - y) * (back / (back + ahead));
+  return { back, y, gaze, screenY, sightAtCharacter };
+}
+
+test("시작 시선은 수평에 가깝다: 수평에서 3° 안쪽으로만 아래를 본다", () => {
+  const { gaze, y } = sideView(FOLLOW_CAMERA.pitch, 1);
+  assert.ok(gaze <= 0 && gaze > -3 * DEGREES, `시선 ${(gaze / DEGREES).toFixed(2)}°`);
+  assert.ok(y > 2 && y < 3, `카메라 높이 ${y.toFixed(2)}m`);
+});
+
+test("시작 화면에서 정면 TV의 화면은 캐릭터 머리 위로 다 보인다", () => {
+  for (const pullback of PULLBACKS) {
+    const view = sideView(FOLLOW_CAMERA.pitch, pullback);
+    const sight = view.sightAtCharacter(SCREEN_AHEAD, SCREEN_BOTTOM);
+    assert.ok(sight > HEAD_TOP + 0.03, `물러남 ${pullback}: 화면 아래 끝으로 가는 시선이 머리 자리에서 ${sight.toFixed(3)}m`);
+    assert.ok(view.screenY(SCREEN_AHEAD, SCREEN_BOTTOM) > view.screenY(0, HEAD_TOP));
+  }
+});
+
+test("시작 화면에 캐릭터의 발과 타워의 밑동이 함께 들어오고, 꼭대기는 올려다봐야 보인다", () => {
+  const towerAhead = WORLD.spawn.z - TOWER.tiers[0].radius; // 캐릭터에서 맨 아래 단의 앞면까지
+  for (const pullback of PULLBACKS) {
+    const view = sideView(FOLLOW_CAMERA.pitch, pullback);
+    const feet = view.screenY(0, 0);
+    assert.ok(feet > -0.95, `물러남 ${pullback}: 발 ${feet.toFixed(3)}`);
+    assert.ok(view.screenY(towerAhead, 0) > feet, "타워 밑동이 캐릭터의 발보다 위에 보인다");
+    const firstTier = view.screenY(towerAhead, TIERS[0].yMax);
+    assert.ok(firstTier < 0.9, `물러남 ${pullback}: 맨 아래 단의 윗면 ${firstTier.toFixed(3)}`);
+    // 첨탑 끝은 화면 위로 나가 있습니다(타워가 시야각보다 높습니다).
+    assert.ok(view.screenY(WORLD.spawn.z, SPIRE_TOP) > 1);
+  }
+});
+
+test("궤도의 아래쪽 끝에서 카메라는 바닥 바로 위까지 내려오고, 그 아래로는 가지 않는다", () => {
+  const { minPitch, orbitMinPitch, minHeight } = FOLLOW_CAMERA;
+  assert.ok(minPitch < orbitMinPitch, "올려다보기 구간이 있어야 한다");
+  for (const pullback of PULLBACKS) {
+    for (const pitch of [orbitMinPitch, (orbitMinPitch + minPitch) / 2, minPitch]) {
+      const { y } = sideView(pitch, pullback);
+      assert.ok(y >= minHeight - 1e-9, `물러남 ${pullback}, pitch ${pitch}: 카메라 높이 ${y.toFixed(3)}m`);
+    }
+  }
+  // 넓은 화면에서는 궤도의 끝이 바닥 바로 위에 닿습니다(범위를 남기지 않고 다 씁니다).
+  const { y, gaze } = sideView(orbitMinPitch, 1);
+  assert.ok(y < minHeight + 0.1, `카메라 높이 ${y.toFixed(3)}m`);
+  assert.ok(gaze > 15 * DEGREES && gaze < 20 * DEGREES, `궤도 끝의 시선 ${(gaze / DEGREES).toFixed(1)}°`);
+});
+
+test("올려다보기 구간에서는 카메라는 그 자리에 있고 시선만 내려간 pitch만큼 올라간다", () => {
+  const { minPitch, orbitMinPitch } = FOLLOW_CAMERA;
+  for (const pullback of PULLBACKS) {
+    const edge = sideView(orbitMinPitch, pullback);
+    let previous = edge.gaze;
+    for (let step = 1; step <= 20; step++) {
+      const pitch = orbitMinPitch + ((minPitch - orbitMinPitch) * step) / 20;
+      const view = sideView(pitch, pullback);
+      assert.equal(view.y, edge.y);
+      assert.equal(view.back, edge.back);
+      assert.ok(view.gaze > previous, `물러남 ${pullback}, pitch ${pitch.toFixed(3)}`);
+      assert.ok(Math.abs(view.gaze - edge.gaze - (orbitMinPitch - pitch)) < 1e-9);
+      previous = view.gaze;
+    }
+  }
+  // 가장 올려다본 시선: 넓은 화면에서 55° 이상이고, 수직에는 닿지 않습니다.
+  const top = sideView(minPitch, 1).gaze / DEGREES;
+  assert.ok(top > 55 && top < 75, `가장 올려다본 시선 ${top.toFixed(1)}°`);
+});
+
+test("R을 누르고 있는 동안 시점은 튀지 않는다: 프레임마다 시선과 카메라 자리가 조금씩만 바뀐다", () => {
+  for (const pullback of PULLBACKS) {
+    let view: FollowView = { yaw: Math.PI, pitch: FOLLOW_CAMERA.maxPitch };
+    let before = sideView(view.pitch, pullback);
+    let frames = 0;
+    while (view.pitch > FOLLOW_CAMERA.minPitch) {
+      view = turnView(view, { turn: 0, tilt: 1 }, 1 / 60);
+      const after = sideView(view.pitch, pullback);
+      const turned = (after.gaze - before.gaze) / DEGREES;
+      const moved = Math.hypot(after.back - before.back, after.y - before.y);
+      // 궤도 구간과 올려다보기 구간의 경계를 지날 때도 같은 한도 안입니다.
+      assert.ok(turned > -1e-9 && turned < 1.2, `물러남 ${pullback}, pitch ${view.pitch.toFixed(3)}: 시선이 ${turned.toFixed(2)}° 바뀜`);
+      assert.ok(moved < 0.2, `물러남 ${pullback}, pitch ${view.pitch.toFixed(3)}: 카메라가 ${moved.toFixed(3)}m 움직임`);
+      before = after;
+      frames++;
+    }
+    // 끝에서 끝까지 약 2.2초
+    assert.ok(frames > 100 && frames < 200, `${frames}프레임`);
+  }
+});
+
+test("가장 올려다보면 시작 지점에서도 타워 발치에서도 첨탑 끝이 화면 안에 들어온다", () => {
+  const spots: Array<[string, number]> = [
+    ["시작 지점", WORLD.spawn.z],
+    ["맨 아래 단 앞 2m", TOWER_FOOT + 2],
+    ["맨 아래 단에 붙어 선 자리", TOWER_FOOT + CHARACTER.radius],
+  ];
+  for (const pullback of PULLBACKS) {
+    const view = sideView(FOLLOW_CAMERA.minPitch, pullback);
+    for (const [name, ahead] of spots) {
+      const spire = view.screenY(ahead, SPIRE_TOP);
+      assert.ok(Math.abs(spire) < 0.95, `물러남 ${pullback}, ${name}: 첨탑 끝 ${spire.toFixed(3)}`);
+      // 그 시선이 타워의 단에 가리지 않습니다: 각 단의 윗면 높이에서 시선은 그 단의 바깥을 지납니다.
+      for (const tier of TIERS) {
+        const reach = ((ahead + view.back) * (SPIRE_TOP - tier.yMax)) / (SPIRE_TOP - view.y);
+        assert.ok(reach > tier.outerRadius, `물러남 ${pullback}, ${name}: 단 ${tier.index}에 가림`);
+      }
+    }
+  }
+  // 시작 시선 그대로면 발치에서는 TV가 쌓인 꼭대기도 화면 밖입니다.
+  assert.ok(sideView(FOLLOW_CAMERA.pitch, 1).screenY(TOWER_FOOT + 2, TOWER_TOP) > 1);
+  // 궤도만으로는(올려다보기 구간이 없던 때의 한계) 발치에서 첨탑 끝이 보이지 않습니다.
+  assert.ok(sideView(FOLLOW_CAMERA.orbitMinPitch, 1).screenY(TOWER_FOOT + 2, SPIRE_TOP) > 1);
+});
+
+test("aimRise는 궤도 구간에서는 겨누는 높이를 그대로 두고, 올려다보기 구간에서는 내려간 pitch만큼 시선을 올린다", () => {
+  const { orbitMinPitch } = FOLLOW_CAMERA;
+  assert.equal(aimRise(FOLLOW_CAMERA.pitch, 1.2, 5), 1.2);
+  assert.equal(aimRise(orbitMinPitch, 1.2, 5), 1.2);
+  const raised = aimRise(orbitMinPitch - 0.3, 1.2, 5);
+  assert.ok(Math.abs(Math.atan2(raised, 5) - (Math.atan2(1.2, 5) + 0.3)) < 1e-12);
+  // 경계의 양쪽이 이어집니다.
+  assert.ok(Math.abs(aimRise(orbitMinPitch - 1e-6, 1.2, 5) - 1.2) < 1e-4);
+  // 아무리 내려도 시선은 수직에 닿지 않습니다.
+  const steep = aimRise(-10, 1.2, 5);
+  assert.ok(Number.isFinite(steep) && Math.atan2(steep, 5) < 85 * DEGREES);
+});
+
+test("Q/E는 시점을 좌우로 돌리고 R/F는 위아래 한계에서 멈춘다", () => {
+  const start: FollowView = { yaw: Math.PI, pitch: FOLLOW_CAMERA.pitch };
+  const left = turnView(start, { turn: -1, tilt: 0 }, 0.5);
+  const right = turnView(start, { turn: 1, tilt: 0 }, 0.5);
+  assert.ok(Math.abs(left.yaw - (Math.PI + FOLLOW_CAMERA.turnRate * 0.5)) < 1e-9);
+  assert.ok(Math.abs(right.yaw - (Math.PI - FOLLOW_CAMERA.turnRate * 0.5)) < 1e-9);
+  assert.equal(left.pitch, start.pitch);
+
+  const up = turnView(start, { turn: 0, tilt: 1 }, 0.1);
+  assert.ok(up.pitch < start.pitch, "위를 보면 카메라가 내려간다");
+  assert.equal(up.yaw, start.yaw);
+
+  let view = start;
+  for (let frame = 0; frame < 600; frame++) view = turnView(view, { turn: 0, tilt: 1 }, 1 / 60);
+  assert.equal(view.pitch, FOLLOW_CAMERA.minPitch);
+  for (let frame = 0; frame < 600; frame++) view = turnView(view, { turn: 0, tilt: -1 }, 1 / 60);
+  assert.equal(view.pitch, FOLLOW_CAMERA.maxPitch);
+  // 받은 값은 고치지 않습니다.
+  assert.deepEqual(start, { yaw: Math.PI, pitch: FOLLOW_CAMERA.pitch });
+});
+
+test("드래그는 끄는 쪽을 보고, 같은 한계에서 멈춘다", () => {
+  const start = { yaw: 0, pitch: FOLLOW_CAMERA.pitch };
+  const dragged = dragView(start, 100, 40);
+  assert.ok(Math.abs(dragged.yaw + 100 * FOLLOW_CAMERA.dragSensitivity) < 1e-9, "오른쪽으로 끌면 오른쪽(yaw 감소)");
+  assert.ok(Math.abs(dragged.pitch - (start.pitch + 40 * FOLLOW_CAMERA.dragSensitivity)) < 1e-9, "아래로 끌면 아래");
+  assert.equal(dragView(start, 0, -5000).pitch, FOLLOW_CAMERA.minPitch);
+  assert.equal(dragView(start, 0, 5000).pitch, FOLLOW_CAMERA.maxPitch);
+});

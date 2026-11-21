@@ -30,10 +30,47 @@ body {
   color: var(--color-studio-100);
 }
 
-/* 메탈릭 그레이 스튜디오: 캔버스는 투명하고 이 방사형 그라데이션이 배경이 됩니다. */
+/* 하늘 배경: 캔버스는 투명하고 이 방사형 그라데이션이 배경이 됩니다. 네 색은 시각에 따라 바뀝니다(config/sky.ts).
+   첫 화면 전에 <head>의 인라인 스크립트가, 그 뒤로는 SkyClock이 1분마다 <html>에 --sky-0~3을 씁니다.
+   스크립트가 돌지 않으면 예전의 메탈릭 그레이 스튜디오 색이 남습니다. */
 .studio-backdrop {
   background:
-    radial-gradient(120% 90% at 50% 42%, #c8cbd1 0%, #a0a4ac 32%, #686c75 64%, #2c2e34 100%);
+    radial-gradient(
+      120% 90% at 50% 42%,
+      var(--sky-0, #c8cbd1) 0%,
+      var(--sky-1, #a0a4ac) 32%,
+      var(--sky-2, #686c75) 64%,
+      var(--sky-3, #2c2e34) 100%
+    );
+}
+
+/* 장면을 불러오는 동안의 안내 글자: 어두운 하늘에서는 밝게 */
+html[data-sky-tone="dark"] .boot-label {
+  color: rgb(214 217 222 / 0.7);
+}
+
+/* 부하 초과: 같은 구도의 붉은 층을 배경 위(캔버스와 DOM 화면 아래)에 깔아 두고 불투명도만 바꿉니다.
+   그라데이션은 직접 전환되지 않으므로 층을 겹쳐 서서히 드러냅니다. 평소 배경은 건드리지 않습니다. */
+.studio-backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(120% 90% at 50% 42%, #d8a59e 0%, #b3554e 32%, #7b282b 64%, #33121a 100%);
+  opacity: 0;
+  transition: opacity 1.2s ease;
+  pointer-events: none;
+}
+
+.studio-backdrop[data-load="over"]::before {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .studio-backdrop::before {
+    transition: none;
+  }
 }
 
 /* ---------- CRT 화면(DOM) ---------- */
@@ -60,9 +97,23 @@ body {
     radial-gradient(90% 90% at 30% 35%, var(--accent) 0%, color-mix(in srgb, var(--accent) 35%, #000) 55%, #050506 100%);
 }
 
+/* 주사선은 DOM 화소로 3px 간격이라, 화면이 작게 그려지면 간격이 화소보다 좁아져 굵은 줄무늬(모아레)로 보입니다.
+   TvScreen이 화면에 그려지는 크기에서 --scan-fade(0~1)를 계산해 넣어, 작게 그려질수록 옅게 합니다. */
 .crt-scanlines {
   pointer-events: none;
   background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px);
+  opacity: var(--scan-fade, 1);
+}
+
+/* 비네트: 가장자리가 어두워지는 CRT 유리. 걷는 동안의 텍스처 화면에 얹는 덮개(lib/crtScreen.ts의 vignetteAt)와 같은 곡선이라
+   줌인할 때 귀퉁이 밝기가 튀지 않습니다. ellipse farthest-corner는 화면 비율대로 늘어난 원이라, 0~100%가 가운데에서 귀퉁이까지입니다.
+   세기는 config/tower.ts의 look.vignette이고 SceneRoot가 --crt-vignette로 넣습니다(`?look=plain`이면 0). */
+.crt-screen::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse farthest-corner at 50% 50%, transparent 45%, rgb(0 0 0 / calc(var(--crt-vignette, 0) * 0.1562)) 58.75%, rgb(0 0 0 / calc(var(--crt-vignette, 0) * 0.5)) 72.5%, rgb(0 0 0 / calc(var(--crt-vignette, 0) * 0.8438)) 86.25%, rgb(0 0 0 / calc(var(--crt-vignette, 0) * 1)) 100%);
 }
 
 .crt-osd {
@@ -157,10 +208,92 @@ body {
 
 /* 초점 화면에서는 영상이 잘 보이도록 주사선을 옅게 합니다. */
 .crt-screen[data-interactive="true"] .crt-scanlines {
-  opacity: 0.4;
+  opacity: calc(0.4 * var(--scan-fade, 1));
+}
+
+/* gradient 화면: 단일 렌더러가 이 캔버스의 배치 크기에 맞춰 그려 넣습니다. */
+.crt-gradient {
+  width: 100%;
+  height: 100%;
+}
+
+/* 타워 TV마다 다른 색조·밝기. 걷는 동안의 텍스처 화면은 인스턴스 색을 곱하므로, 여기서도 같은 색을 곱하기로 덮습니다. */
+.crt-tint {
+  pointer-events: none;
+  mix-blend-mode: multiply;
+}
+
+/* 꺼진 화면: 검은 유리 위에 희미한 대기 표시만 남깁니다. */
+.crt-standby {
+  background: radial-gradient(120% 90% at 50% 40%, #101114 0%, #050506 70%);
+  color: rgb(255 255 255 / 0.42);
+  text-shadow: none;
+}
+
+/* ---------- Full 모드 ---------- */
+/* Fullscreen API로 올라간 화면 요소는 브라우저가 뷰포트 크기로 늘리고(조상의 3D 변환도 받지 않음)
+   인라인 크기는 무시됩니다. 여기서는 CRT 장식만 걷어 냅니다. */
+.crt-screen:fullscreen {
+  border-radius: 0;
+}
+
+.crt-screen:fullscreen .crt-dim,
+.crt-screen:fullscreen .crt-glare,
+.crt-screen:fullscreen::after {
+  display: none;
+}
+
+.crt-screen:fullscreen .crt-scanlines {
+  opacity: 0.18;
+}
+
+/* 640×480 기준으로 잡은 안내 글자를 뷰포트에 맞춰 키웁니다. 배율은 화면 컴포넌트가 넣습니다. */
+.crt-screen:fullscreen .crt-osd {
+  zoom: var(--full-zoom, 1);
+}
+
+/* 화면 안의 나가기 버튼. Full 모드에서만 보이고, 플레이어의 조작부(아래쪽)와 겹치지 않게 위에 둡니다. */
+.crt-screen > .crt-exit-full {
+  display: none;
+  inset: 14px auto auto 50%;
+  translate: -50% 0;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  background: rgb(11 11 13 / 0.62);
+  padding: 0.45rem 0.9rem;
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+.crt-screen:fullscreen > .crt-exit-full {
+  display: block;
+}
+
+.crt-screen > .crt-exit-full:hover,
+.crt-screen > .crt-exit-full:focus-visible {
+  opacity: 1;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 
 /* ---------- HUD ---------- */
+/* HUD의 바깥 여백. 노치나 홈 인디케이터가 있는 화면에서는 안전 영역만큼 더 들입니다(layout의 viewport-fit=cover). */
+.hud-safe {
+  --hud-pad: 1rem;
+  padding: max(var(--hud-pad), env(safe-area-inset-top)) max(var(--hud-pad), env(safe-area-inset-right))
+    max(var(--hud-pad), env(safe-area-inset-bottom)) max(var(--hud-pad), env(safe-area-inset-left));
+}
+
+@media (min-width: 40rem) {
+  .hud-safe {
+    --hud-pad: 1.5rem;
+  }
+}
+
 .hud-plate {
   border: 1px solid rgb(255 255 255 / 0.14);
   background: rgb(11 11 13 / 0.8);
@@ -169,6 +302,26 @@ body {
   font-family: var(--font-mono);
   letter-spacing: 0.14em;
   text-transform: uppercase;
+}
+
+/* 부하 초과 표시. 색에만 기대지 않도록 글자(Over)와 기호를 함께 씁니다(HudOverlay). */
+.hud-plate[data-load="over"] {
+  border-color: rgb(248 113 113 / 0.75);
+  background: rgb(69 10 10 / 0.86);
+  color: #fecaca;
+}
+
+/* TV 조작 잠금 표시. 초과(붉은색)와 구분되는 노란색이고, 글자(Locked)와 남은 시간을 함께 씁니다. */
+.hud-plate[data-lock="on"] {
+  border-color: rgb(253 224 71 / 0.75);
+  background: rgb(66 32 6 / 0.86);
+  color: #fef08a;
+}
+
+/* 잠긴 동안 누를 수 없는 메뉴 항목(.hud-button:disabled는 아래에 있습니다) */
+.hud-menu-item:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .hud-button {
@@ -230,6 +383,84 @@ body {
   outline-offset: 4px;
 }
 
+/* 조작 키 안내: 키캡 모양의 kbd와 그 동작 */
+.hud-keys {
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-studio-100);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.55);
+}
+
+.hud-keys li {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.hud-keys kbd {
+  min-width: 1.5rem;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  border-bottom-width: 2px;
+  background: rgb(11 11 13 / 0.8);
+  padding: 0.2rem 0.4rem;
+  text-align: center;
+  font: inherit;
+  color: #fff;
+}
+
+.hud-keys span {
+  margin-left: 0.3rem;
+}
+
+/* 지금 누를 수 있는 키는 대상 모니터의 강조색으로 켭니다 */
+.hud-keys li[data-active="true"] kbd {
+  border-color: var(--accent, #fff);
+  background: var(--accent, #fff);
+  color: var(--color-ink);
+}
+
+.hud-keys li[data-active="true"] span {
+  color: #fff;
+}
+
+/* 밝은 하늘(data-sky-tone="light", 낮과 새벽): 판(hud-plate) 없이 장면 위에 바로 놓인 글자를 어둡게 하고,
+   바닥처럼 중간 밝기인 곳에서도 읽히도록 키 안내의 글자에는 옅은 흰 바탕을 깝니다. 판 위의 글자는 그대로입니다. */
+html[data-sky-tone="light"] .hud-wordmark {
+  color: var(--color-ink);
+  text-shadow: 0 1px 12px rgb(255 255 255 / 0.75);
+}
+
+html[data-sky-tone="light"] .hud-wordmark:focus-visible {
+  outline-color: var(--color-ink);
+}
+
+html[data-sky-tone="light"] .hud-rule {
+  color: var(--color-ink);
+  background-color: rgb(255 255 255 / 0.62);
+  background-image:
+    linear-gradient(90deg, var(--color-ink) 0 1px, transparent 1px),
+    linear-gradient(var(--color-ink), var(--color-ink));
+  text-shadow: none;
+}
+
+html[data-sky-tone="light"] .hud-keys {
+  color: var(--color-ink);
+  text-shadow: none;
+}
+
+html[data-sky-tone="light"] .hud-keys span:not(.sr-only) {
+  background: rgb(255 255 255 / 0.72);
+  padding: 0.1rem 0.3rem;
+}
+
+html[data-sky-tone="light"] .hud-keys li[data-active="true"] span {
+  color: var(--color-ink);
+}
+
 /* 부제 아래의 눈금자 장식 */
 .hud-rule {
   padding-bottom: 0.55rem;
@@ -282,11 +513,181 @@ body {
   flex: none;
 }
 
+/* ---------- 터치 조작 ---------- */
+/* 거친 포인터(손가락)가 주 입력인 기기에서만 보입니다. 마우스가 주 입력인 터치 노트북에서는 보이지 않습니다. */
+.touch-controls {
+  display: none;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* HUD 왼쪽 아래의 이름표와 조작 띠 위에 띄웁니다. */
+  --touch-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem);
+}
+
+@media (pointer: coarse) {
+  .touch-controls {
+    display: block;
+  }
+
+  /* 키 안내는 터치 기기에서 뜻이 없고, 줌인 중의 Full·나가기는 터치 버튼과 겹칩니다. */
+  .hud-keys,
+  .hud-touch-dup {
+    display: none;
+  }
+
+  /* HUD의 버튼과 메뉴 항목도 손가락이 닿는 크기(44px)로 키웁니다. */
+  .hud-button,
+  .hud-menu-item {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+  }
+
+  /* 항목이 커진 만큼 메뉴가 길어집니다. 메뉴가 아래쪽의 이름표와 조작 띠를 화면 밖으로 밀어내지 않게 높이를 더 줄입니다. */
+  .hud-menu {
+    max-height: calc(100dvh - 21.5rem);
+  }
+}
+
+.touch-stick,
+.touch-button {
+  pointer-events: auto;
+  /* 끌어도 페이지가 스크롤·확대되지 않고, 길게 눌러도 선택이나 메뉴가 뜨지 않게 합니다. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch-stick {
+  position: absolute;
+  left: max(1rem, env(safe-area-inset-left));
+  bottom: var(--touch-bottom);
+  display: grid;
+  width: 8rem;
+  height: 8rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.28);
+  border-radius: 50%;
+  background: rgb(11 11 13 / 0.45);
+}
+
+.touch-stick-knob {
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid rgb(255 255 255 / 0.6);
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.22);
+  /* 손을 떼면 가운데로 돌아갑니다. 끄는 동안에는 손가락을 바로 따라가야 하므로 전환을 끕니다. */
+  transition:
+    translate 0.14s ease-out,
+    background-color 0.14s;
+}
+
+.touch-stick-knob[data-held="true"] {
+  transition: background-color 0.14s;
+}
+
+/* 끝까지 밀어 달리는 상태. 색만이 아니라 테두리 굵기도 바꿉니다. */
+.touch-stick-knob[data-run="true"] {
+  border-width: 3px;
+  background: rgb(255 255 255 / 0.85);
+}
+
+.touch-pad {
+  position: absolute;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: var(--touch-bottom);
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+/* 걷는 동안에는 오른쪽 가장자리에 세로로 쌓습니다(위: 상호작용, 아래: 점프).
+   옆으로 늘어놓으면 세로 화면에서 가운데 아래에 서 있는 캐릭터를 가립니다. */
+.touch-controls[data-mode="walk"] .touch-pad {
+  flex-direction: column;
+  align-items: center;
+}
+
+.touch-button {
+  display: grid;
+  min-width: 4.25rem;
+  min-height: 4.25rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 50%;
+  background: rgb(11 11 13 / 0.62);
+  padding: 0.25rem 0.5rem;
+  font-family: var(--font-mono);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  color: #fff;
+  transition:
+    background-color 0.12s,
+    border-color 0.12s,
+    scale 0.12s;
+}
+
+.touch-button:active {
+  background: rgb(255 255 255 / 0.3);
+  scale: 0.94;
+}
+
+.touch-button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.touch-button:disabled {
+  opacity: 0.4;
+}
+
+.touch-button-jump {
+  min-width: 5rem;
+  min-height: 5rem;
+}
+
+/* 지금 누를 수 있는 대상이 있으면 그 대상의 강조색으로 켭니다(HUD의 [C] 안내와 같은 규칙). */
+.touch-button[data-state="zoom"],
+.touch-button[data-state="talk"] {
+  border-color: var(--accent, #fff);
+  box-shadow: inset 0 0 0 2px var(--accent, #fff);
+}
+
+.touch-button[data-state="idle"],
+.touch-button[data-state="broken"] {
+  border-style: dashed;
+  color: var(--color-studio-300);
+}
+
+/* 조작 잠금: HUD의 잠금 표시와 같은 노란색이고, 글자도 "잠금"으로 바뀝니다. */
+.touch-button[data-state="locked"] {
+  border-color: rgb(253 224 71 / 0.75);
+  background: rgb(66 32 6 / 0.86);
+  color: #fef08a;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .touch-stick-knob,
+  .touch-stick-knob[data-held="true"],
+  .touch-button {
+    transition: none;
+  }
+
+  .touch-button:active {
+    scale: none;
+  }
+}
+
 /* ---------- 글 패널 ---------- */
 .post-drawer {
   position: fixed;
   inset-block: 0;
   right: 0;
+  /* 화면을 가장자리까지 쓰는 기기(viewport-fit=cover)에서 노치와 홈 인디케이터를 피합니다. */
+  padding-right: env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
   z-index: 20;
   overflow-y: auto;
   overscroll-behavior: contain;

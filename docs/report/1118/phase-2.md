@@ -6,10 +6,10 @@ cssclasses: my_style_width_80
 # Phase 2 보고서 — YouTube 통합 및 카메라 초점 장치
 
 - 작성일: 2026-11-19
-- 범위: [PRD](../../PRD.md) 4장 Phase 2 (`lib/youtube.ts`, 영상 화면, `CameraRig`, iframe 상호작용, `ESC`/초기화, 실시간 URL 변경)
+- 범위: [PRD](../../../PRD.md) 4장 Phase 2 (`lib/youtube.ts`, 영상 화면, `CameraRig`, iframe 상호작용, `ESC`/초기화, 실시간 URL 변경)
 - 결과: 빌드·타입·린트·단위 테스트 통과. WebGPU와 WebGL2 양쪽에서 초점 전환과 영상 재생 확인
 
-![개요 모드: 포스터가 걸린 모니터 군집](assets/phase-2-overview.jpg)
+![개요 모드: 포스터가 걸린 모니터 군집](../assets/phase-2-overview.jpg)
 
 ## 1. 만든 것
 
@@ -56,7 +56,7 @@ cssclasses: my_style_width_80
 
 `focus.ts`의 `findBlockers`가 카메라에서 대상 모니터 앞면의 5×5 지점으로 가는 시선 위에 점을 찍고, 그 점이 섀시 상자 안에 들어오는 모니터를 찾습니다. 그 모니터만 제자리에서 줄어들어 사라졌다가 초점이 풀리면 돌아옵니다. 화면 DOM도 같은 행렬을 따르므로 함께 줄어듭니다. 배치(`config/monitors.ts`)를 바꿔도 다시 계산됩니다.
 
-![뒤쪽 모니터 초점: 앞을 막던 메인 모니터가 비켜남 (WebGL2 경로)](assets/phase-2-focus-rear-webgl2.jpg)
+![뒤쪽 모니터 초점: 앞을 막던 메인 모니터가 비켜남 (WebGL2 경로)](../assets/phase-2-focus-rear-webgl2.jpg)
 
 ### 3.2 기본 영상 ID 4개를 교체
 설정 파일의 기본 영상은 모두 Lofi Girl의 옛 라이브 스트림 ID였고, 그중 `youtube` 유형 모니터에서 실제로 재생해야 하는 것들이 재생되지 않았습니다.
@@ -73,7 +73,7 @@ cssclasses: my_style_width_80
 ### 3.3 호버 강조는 베젤 전체가 아닌 얇은 테두리
 처음에는 베젤 재질의 발광색을 올렸는데, 모니터 전체가 강조색 플라스틱처럼 물들어 "무광 검정"이 깨졌습니다. 화면 개구부를 두르는 얇은 테두리 메시를 따로 두고 그 불투명도만 움직이도록 바꿨습니다(호버 1.0, 초점 0.4).
 
-![초점 모드: 화면이 정면으로 정렬되고 플레이어가 재생됨](assets/phase-2-focus-player.jpg)
+![초점 모드: 화면이 정면으로 정렬되고 플레이어가 재생됨](../assets/phase-2-focus-player.jpg)
 
 ## 4. 검증
 
@@ -100,9 +100,9 @@ cssclasses: my_style_width_80
 
 클라이언트 JS 합계는 원본 약 2.37MB, gzip 약 0.66MB입니다.
 
-![비스듬한 시점: 화면이 어두워지고 유리 반사 띠가 강해짐](assets/phase-2-orbit-glare.jpg)
+![비스듬한 시점: 화면이 어두워지고 유리 반사 띠가 강해짐](../assets/phase-2-orbit-glare.jpg)
 
-![URL 변경 대화상자의 오류 표시](assets/phase-2-url-modal.jpg)
+![URL 변경 대화상자의 오류 표시](../assets/phase-2-url-modal.jpg)
 
 ## 5. 진행 중 만난 문제
 
@@ -126,9 +126,11 @@ cssclasses: my_style_width_80
 
 ## 7. Knowledge 업데이트
 
-- 새 문서: [[카메라 제어와 초점 전환]]
-- 보강: [[3D 장면 속 DOM 화면과 가림 처리]]에 "포인터·키보드 이벤트와 iframe", "외부 영상 임베드" 절 추가
-- 색인: [[Knowledge/README|웹 3D 배경지식]] 갱신
+> 아래 노트는 이 저장소에 포함되지 않은 별도의 학습 노트(Knowledge)에 있다.
+
+- 새 문서: 「카메라 제어와 초점 전환」
+- 보강: 「3D 장면 속 DOM 화면과 가림 처리」에 "포인터·키보드 이벤트와 iframe", "외부 영상 임베드" 절 추가
+- 색인: 웹 3D 배경지식 갱신
 
 ## 8. 다음 단계 (Phase 3)
 

@@ -10,98 +10,8 @@ export interface MonitorConfig {
   scale: number;
   defaultVideoId: string; // 기본 재생할 유튜브 영상 ID
   accentColor: string;    // HUD 및 반사광 포인트 컬러
-  focusDistance: number;  // 클릭 시 카메라가 정면으로 다가갈 거리
+  focusDistance: number;  // 줌인할 때 카메라가 화면 정면에서 떨어지는 거리
 }
-
-export const INITIAL_MONITORS: MonitorConfig[] = [
-  {
-    // 1. 전경 메인 모니터 (이미지 좌측 하단~중앙의 가장 크고 붉은 화면)
-    id: 'mon-main',
-    codeName: 'SYS_01 // FEATURED',
-    label: 'FEATURED SHOWCASE',
-    actionType: 'youtube',
-    position: [-0.38, -0.35, 0.65],
-    rotation: [-0.18, 0.42, 0.14],
-    scale: 1.18,
-    // 원하는 대표 프로젝트 데모 유튜브 ID로 교체.
-    // 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림이라 재생되지 않아 Blender 오픈 무비(Big Buck Bunny)로 바꿨습니다.
-    defaultVideoId: 'aqz-KE-bpKQ',
-    accentColor: '#ef4444',
-    focusDistance: 1.65,
-  },
-  {
-    // 2. 우측 하단 전경 모니터 (이미지 우측 아래의 흑백 기하학 화면)
-    id: 'mon-blog',
-    codeName: 'SYS_02 // ARCHIVE',
-    label: 'TECH BLOG & LOGS',
-    actionType: 'blog',
-    position: [0.98, -0.68, 0.15],
-    rotation: [-0.12, -0.36, -0.16],
-    scale: 0.96,
-    defaultVideoId: '5qap5aO4i9A',
-    accentColor: '#e5e7eb',
-    focusDistance: 1.5,
-  },
-  {
-    // 3. 우측 중단 후면 모니터 (메인 모니터 뒤로 살짝 겹쳐 보이는 청록색 화면)
-    id: 'mon-projects',
-    codeName: 'SYS_03 // WORKS',
-    label: 'PROJECT INDEX',
-    actionType: 'projects',
-    position: [0.68, 0.42, -0.55],
-    rotation: [0.14, -0.28, -0.09],
-    scale: 1.02,
-    defaultVideoId: 'DWcJFNfaw9c',
-    accentColor: '#2dd4bf',
-    focusDistance: 1.55,
-  },
-  {
-    // 4. 상단 후면 모니터 (메인 모니터 위쪽으로 삐져나온 화면)
-    id: 'mon-about',
-    codeName: 'SYS_04 // PROFILE',
-    label: 'ABOUT & STACK',
-    actionType: 'about',
-    position: [-0.42, 0.88, -0.85],
-    rotation: [0.24, 0.31, 0.19],
-    scale: 0.86,
-    defaultVideoId: 'WhWc3b3KhnY', // Spring. 처음 값 'rUxyKA_-grg'는 종료된 라이브 스트림
-    accentColor: '#a3e635',
-    focusDistance: 1.45,
-  },
-  {
-    // 5. 좌측 외곽 하단 모니터 (이미지 맨 왼쪽 가장자리에 잘려 보이는 화면)
-    id: 'mon-sub-left',
-    codeName: 'SYS_05 // LABS',
-    label: '3DGS & SHADER LAB',
-    actionType: 'youtube',
-    position: [-1.65, -0.82, -0.25],
-    rotation: [-0.15, 0.55, 0.22],
-    scale: 0.82,
-    defaultVideoId: 'R6MlUcmOul8', // Tears of Steel. 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림
-    accentColor: '#f43f5e',
-    focusDistance: 1.4,
-  },
-  {
-    // 6. 우측 외곽 구석 모니터 (이미지 맨 오른쪽 아래에 살짝 걸친 파란 화면)
-    id: 'mon-sub-right',
-    codeName: 'SYS_06 // LINKS',
-    label: 'GITHUB & CONTACT',
-    actionType: 'youtube',
-    position: [1.85, -0.95, -0.45],
-    rotation: [-0.08, -0.48, -0.21],
-    scale: 0.72,
-    defaultVideoId: 'eRsGyueVLvQ', // Sintel. 처음 값 '5qap5aO4i9A'는 종료된 라이브 스트림이라 화면이 검게만 나옴
-    accentColor: '#38bdf8',
-    focusDistance: 1.35,
-  },
-];
-
-// 초기 Overview 카메라 세팅 (레퍼런스 이미지와 동일한 화각 및 시점)
-export const OVERVIEW_CAMERA = {
-  position: [0.35, -0.25, 3.65] as [number, number, number],
-  target: [0.05, -0.1, 0.0] as [number, number, number],
-  fov: 42,
-};
 
 // CRT 섀시의 기준 치수(월드 단위, scale = 1 기준). 모든 모니터가 같은 형상을 공유하고
 // 개별 크기는 MonitorConfig.scale로만 달라집니다.
@@ -127,6 +37,98 @@ export const SCREEN_CENTER: [number, number, number] = [
   0,
   (CRT_DIMENSIONS.bezelChin - CRT_DIMENSIONS.bezelSide) / 2,
   (CRT_DIMENSIONS.bodyDepth - CRT_DIMENSIONS.bezelDepth) / 2,
+];
+
+/** 바닥(y = 0)에 세운 TV의 중심 좌표. 원점이 섀시 중심이라 높이의 절반만큼 올립니다. */
+function onGround(x: number, z: number, scale: number): [number, number, number] {
+  return [x, (CHASSIS_SIZE[1] * scale) / 2, z];
+}
+
+// 필드에 흩어 놓은 TV. 캐릭터는 (0, 36)에서 -Z(원점 쪽)를 보고 시작합니다.
+// 앞의 세 대는 시작 지점 가까이에, 옆과 뒤의 세 대는 타워(밑반지름 8.6m)의 축에서 약 16m 떨어진 둘레에 있습니다.
+// 충돌 판정이 "세로 기둥"을 전제하므로 회전은 Y축(요)만 씁니다. 화면은 로컬 +Z를 향합니다.
+// scale은 1.2를 넘기지 않습니다(윗면이 더블점프 높이 약 1.3m 안에 들어와야 합니다).
+export const INITIAL_MONITORS: MonitorConfig[] = [
+  {
+    // 시작 지점 정면에 서 있는 첫 화면
+    id: 'mon-projects',
+    codeName: 'SYS_03 // WORKS',
+    label: 'PROJECT INDEX',
+    actionType: 'projects',
+    position: onGround(0, 30.4, 1.15),
+    rotation: [0, 0, 0],
+    scale: 1.15,
+    defaultVideoId: 'DWcJFNfaw9c',
+    accentColor: '#2dd4bf',
+    focusDistance: 1.6,
+  },
+  {
+    // 시작 지점에서 왼쪽 앞. 대표 프로젝트 데모 영상
+    id: 'mon-main',
+    codeName: 'SYS_01 // FEATURED',
+    label: 'FEATURED SHOWCASE',
+    actionType: 'youtube',
+    position: onGround(-4.6, 28.6, 1.2),
+    rotation: [0, 0.75, 0],
+    scale: 1.2,
+    // 원하는 대표 프로젝트 데모 유튜브 ID로 교체.
+    // 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림이라 재생되지 않아 Blender 오픈 무비(Big Buck Bunny)로 바꿨습니다.
+    defaultVideoId: 'aqz-KE-bpKQ',
+    accentColor: '#ef4444',
+    focusDistance: 1.68,
+  },
+  {
+    // 시작 지점에서 오른쪽 앞
+    id: 'mon-blog',
+    codeName: 'SYS_02 // ARCHIVE',
+    label: 'TECH BLOG & LOGS',
+    actionType: 'blog',
+    position: onGround(4.2, 29.4, 1.05),
+    rotation: [0, -0.6, 0],
+    scale: 1.05,
+    defaultVideoId: '5qap5aO4i9A',
+    accentColor: '#e5e7eb',
+    focusDistance: 1.47,
+  },
+  {
+    // 오른쪽 측면
+    id: 'mon-about',
+    codeName: 'SYS_04 // PROFILE',
+    label: 'ABOUT & STACK',
+    actionType: 'about',
+    position: onGround(16, -1.7, 1),
+    rotation: [0, -1.0, 0],
+    scale: 1,
+    defaultVideoId: 'WhWc3b3KhnY', // Spring. 처음 값 'rUxyKA_-grg'는 종료된 라이브 스트림
+    accentColor: '#a3e635',
+    focusDistance: 1.4,
+  },
+  {
+    // 왼쪽 측면
+    id: 'mon-sub-left',
+    codeName: 'SYS_05 // LABS',
+    label: '3DGS & SHADER LAB',
+    actionType: 'youtube',
+    position: onGround(-15.6, -3.3, 1),
+    rotation: [0, 1.1, 0],
+    scale: 1,
+    defaultVideoId: 'R6MlUcmOul8', // Tears of Steel. 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림
+    accentColor: '#f43f5e',
+    focusDistance: 1.4,
+  },
+  {
+    // 중앙 뒤편. 바깥(뒤쪽)을 보고 있어 한 바퀴 돌아가야 화면이 보입니다.
+    id: 'mon-sub-right',
+    codeName: 'SYS_06 // LINKS',
+    label: 'GITHUB & CONTACT',
+    actionType: 'youtube',
+    position: onGround(3, -15.7, 1),
+    rotation: [0, 2.95, 0],
+    scale: 1,
+    defaultVideoId: 'eRsGyueVLvQ', // Sintel. 처음 값 '5qap5aO4i9A'는 종료된 라이브 스트림이라 화면이 검게만 나옴
+    accentColor: '#38bdf8',
+    focusDistance: 1.4,
+  },
 ];
 
 // 화면에 들어가는 DOM의 CSS 픽셀 크기. 3D 화면 개구부와 같은 4:3 비율이어야 합니다.

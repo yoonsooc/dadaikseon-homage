@@ -6,10 +6,10 @@ cssclasses: my_style_width_80
 # Phase 3 보고서 — MDX 블로그 통합 및 Y2K HUD
 
 - 작성일: 2026-11-19
-- 범위: [PRD](../../PRD.md) 4장 Phase 3 (`HudOverlay`, `PostDrawer`, `content/posts/*.mdx`, `/posts/[slug]`)
+- 범위: [PRD](../../../PRD.md) 4장 Phase 3 (`HudOverlay`, `PostDrawer`, `content/posts/*.mdx`, `/posts/[slug]`)
 - 결과: 빌드·타입·린트·단위 테스트 통과. 글 6편이 정적 HTML로 프리렌더되고, 글을 열고 닫는 동안 3D 캔버스가 유지됨
 
-![HUD가 얹힌 개요 화면](assets/phase-3-hud-overview.jpg)
+![HUD가 얹힌 개요 화면](../assets/phase-3-hud-overview.jpg)
 
 ## 1. 만든 것
 
@@ -43,7 +43,7 @@ cssclasses: my_style_width_80
 - 구문 강조는 빌드 때 Shiki(`github-dark-high-contrast`)가 처리해 클라이언트 JS가 늘지 않습니다.
 - 패널이 열리면 키보드 포커스를 패널로 옮기고, 글 끝에 다른 글 목록을 둡니다.
 
-![블로그 모니터를 누른 화면: 모니터는 남은 영역 가운데로, 오른쪽에 글 패널](assets/phase-3-post-drawer.jpg)
+![블로그 모니터를 누른 화면: 모니터는 남은 영역 가운데로, 오른쪽에 글 패널](../assets/phase-3-post-drawer.jpg)
 
 ### 패널을 피하는 카메라
 뷰포트 폭이 1024px 이상이면 패널(640px)이 장면 옆에 나란히 놓입니다. 이때 카메라는
@@ -59,7 +59,7 @@ cssclasses: my_style_width_80
 - `ESC`는 위에 열린 것부터 한 단계씩 닫습니다: 대화상자 → 메뉴 → 글 패널 → 초점
 - 서체는 `next/font/google`로 빌드 때 내려받아 같은 도메인에서 제공합니다(Michroma, IBM Plex Mono). 본문 한글은 시스템 서체입니다.
 
-![빠른 메뉴](assets/phase-3-quick-menu.jpg)
+![빠른 메뉴](../assets/phase-3-quick-menu.jpg)
 
 ## 3. Next.js 16 Cache Components 때문에 달라진 부분
 
@@ -95,9 +95,9 @@ cssclasses: my_style_width_80
 
 클라이언트 JS 합계는 원본 약 2.38MB, gzip 약 0.67MB입니다. CSS 21KB, 서체 woff2 8개 합계 약 56KB입니다.
 
-![주소로 바로 들어온 글: 해당 모니터에 초점이 맞춰짐](assets/phase-3-direct-url.jpg)
+![주소로 바로 들어온 글: 해당 모니터에 초점이 맞춰짐](../assets/phase-3-direct-url.jpg)
 
-![글 본문의 코드 블록과 소제목](assets/phase-3-post-code.jpg)
+![글 본문의 코드 블록과 소제목](../assets/phase-3-post-code.jpg)
 
 ## 5. 진행 중 만난 문제
 
@@ -118,9 +118,11 @@ cssclasses: my_style_width_80
 
 ## 7. Knowledge 업데이트
 
-- 새 문서: [[3D 사이트의 콘텐츠와 SEO·접근성]]
-- 보강: [[React Three Fiber와 Next.js로 장면 구성하기]]에 "Cache Components에서 달라지는 것" 절 추가
-- 색인: [[Knowledge/README|웹 3D 배경지식]] 갱신
+> 아래 노트는 이 저장소에 포함되지 않은 별도의 학습 노트(Knowledge)에 있다.
+
+- 새 문서: 「3D 사이트의 콘텐츠와 SEO·접근성」
+- 보강: 「React Three Fiber와 Next.js로 장면 구성하기」에 "Cache Components에서 달라지는 것" 절 추가
+- 색인: 웹 3D 배경지식 갱신
 
 ## 8. 다음 단계 (Phase 4)
 
