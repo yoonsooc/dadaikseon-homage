@@ -15,12 +15,14 @@ interface MonitorClusterProps {
   atlas: GradientAtlas;
   /** gradient 텍스처 화면에 얹는 주사선·비네트 그림 */
   overlay: Texture | null;
+  /** 유리 반사의 최대 세기(look.glass). 덮개가 없으면 0 */
+  glass: number;
   onActivate: (tv: TvUnit) => void;
   onOpenPost: (slug: string) => void;
 }
 
 /** config/monitors.ts의 필드 배치를 그대로 장면에 올립니다. */
-export function MonitorCluster({ posts, atlas, overlay, onActivate, onOpenPost }: MonitorClusterProps) {
+export function MonitorCluster({ posts, atlas, overlay, glass, onActivate, onOpenPost }: MonitorClusterProps) {
   const size = useThree((state) => state.size);
   const focusedId = useGridStore((state) => state.focusedId);
   const postOpen = useGridStore((state) => state.postOpen);
@@ -46,6 +48,7 @@ export function MonitorCluster({ posts, atlas, overlay, onActivate, onOpenPost }
           ducked={blockers.includes(tv.id)}
           atlas={atlas}
           overlay={overlay}
+          glass={glass}
           onActivate={onActivate}
           onOpenPost={onOpenPost}
         />

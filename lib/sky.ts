@@ -100,6 +100,9 @@ function mixPalette(a: SkyPalette, b: SkyPalette, t: number): SkyPalette {
     lineC: mixHex(a.lineC, b.lineC, t),
     patternOpacity: n(a.patternOpacity, b.patternOpacity),
     glow: n(a.glow, b.glow),
+    ground: mixHex(a.ground, b.ground, t),
+    screenGlow: n(a.screenGlow, b.screenGlow),
+    floorPool: n(a.floorPool, b.floorPool),
   };
 }
 

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
 import type { ThreeElements, ThreeEvent } from "@react-three/fiber";
 import {
   Color,
@@ -16,8 +16,10 @@ import {
   type Texture,
 } from "three";
 import { SCREEN_CENTER } from "@/config/monitors";
+import type { SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
 import type { TrendVideo } from "@/config/trends";
+import { azimuthBins, type Rgb } from "@/lib/light";
 import { STATIC_TILE, pickVersion, tileId, tvLook, type LookConfig } from "@/lib/look";
 import { BROKEN_PATTERNS, isBroken } from "@/lib/screens";
 import { useGridStore } from "@/lib/store";
@@ -35,6 +37,7 @@ import {
 } from "./crtGeometry";
 import { CrtOverlayMaterial } from "./crtOverlay";
 import type { GradientAtlas } from "./gradientAtlas";
+import { FloorPool, GLOW_GEOMETRY, NO_RAYCAST, ScreenGlowMaterial, useTowerLight, type ScreenPoint } from "./screenLight";
 import { TvScreen, type ScreenLook } from "./TvScreen";
 
 // 세계 중앙의 TV 타워(백남준 〈다다익선〉에서 가져온 단형 탑).
@@ -53,6 +56,9 @@ import { TvScreen, type ScreenLook } from "./TvScreen";
 //
 // 켜진 텍스처 화면(gradient, 지지직, 깨짐, Trend 썸네일) 위에는 주사선·비네트 덮개를 InstancedMesh 하나로 한 번 더 그립니다
 // (crtOverlay.tsx). 꺼진 화면은 이미 어두운 유리 재질이라 덮개를 얹지 않습니다.
+//
+// 후처리 없이 흉내 내는 빛(screenLight.tsx): 덮개 그림에 구운 유리 반사(덮개의 인스턴스 색이 시선 각에 따른 세기),
+// 켜진 화면 둘레의 번짐(InstancedMesh 하나, 가산 혼합), 타워 밑동 바닥의 빛 웅덩이(원판 하나). 드로 콜은 둘이 늡니다.
 
 const CHASSIS_GEOMETRY = createTowerChassisGeometry();
 /** 디딤돌로 밀려 나온 TV의 섀시: 윗면이 수평이라 그 위에 선 캐릭터의 발이 뜨지 않습니다. */
@@ -68,6 +74,13 @@ const TV_MATRICES = TOWER_TVS.map((tv) =>
     new Vector3(tv.scale, tv.scale, tv.scale),
   ),
 );
+/** 화면 가운데(베젤 앞면 높이)와 화면이 보는 방향. 유리 반사의 시선 각과 안개 거리를 잴 때 씁니다(TOWER_TVS와 같은 순서). */
+const SCREEN_POINTS: ScreenPoint[] = TV_MATRICES.map((matrix) => ({
+  center: new Vector3(SCREEN_CENTER[0], SCREEN_CENTER[1], FRONT_Z).applyMatrix4(matrix),
+  normal: new Vector3(0, 0, 1).transformDirection(matrix),
+}));
+/** 첫 프레임 전에 덮개의 인스턴스 색을 만들어 두는 검정(반사 0). 세기는 매 프레임 useTowerLight가 넣습니다. */
+const NO_GLASS = TOWER_TVS.map(() => new Color(0, 0, 0));
 const isStep = (tv: TvUnit) => (tv.tower?.pushed ?? 0) > 0;
 const sizeOf = (tv: TvUnit) => tv.tower?.size ?? 1;
 /** 제자리의 TV와, 계단의 디딤돌로 밀려 나온 TV의 번호(TOWER_TVS의 인덱스) */
@@ -92,12 +105,15 @@ interface BatchProps extends Omit<ThreeElements["instancedMesh"], "args" | "ref"
   matrices?: readonly Matrix4[];
   /** TV별로 곱할 색(TOWER_TVS와 같은 순서). 주지 않으면 색을 곱하지 않습니다. */
   colors?: readonly Color[];
+  /** 바깥에서 인스턴스 색을 매 프레임 고쳐 쓸 때 넘기는 ref */
+  meshRef?: RefObject<InstancedMesh | null>;
   children: ReactNode;
 }
 
 /** 같은 지오메트리·재질을 쓰는 TV들을 드로 콜 하나로 그립니다. */
-function Batch({ geometry, indices, matrices = TV_MATRICES, colors, children, ...props }: BatchProps) {
-  const mesh = useRef<InstancedMesh>(null);
+function Batch({ geometry, indices, matrices = TV_MATRICES, colors, meshRef, children, ...props }: BatchProps) {
+  const own = useRef<InstancedMesh>(null);
+  const mesh = meshRef ?? own;
 
   useLayoutEffect(() => {
     const target = mesh.current;
@@ -116,7 +132,7 @@ function Batch({ geometry, indices, matrices = TV_MATRICES, colors, children, ..
     if (target.instanceColor) target.instanceColor.needsUpdate = true;
     // 절두체 컬링과 레이캐스트가 쓰는 경계 구는 인스턴스 배치가 바뀔 때마다 다시 구해야 합니다.
     target.computeBoundingSphere();
-  }, [indices, matrices, colors]);
+  }, [indices, matrices, colors, mesh]);
 
   return (
     <instancedMesh ref={mesh} args={[geometry, undefined, TOWER_TVS.length]} {...props}>
@@ -272,6 +288,8 @@ interface TowerLooks {
   colors: Color[];
   /** 색조를 뺀 밝기만(회색). 지지직 화면은 흑백 노이즈여야 하고 깨진 유리의 금도 흰색이어야 해서 이쪽을 씁니다. */
   shades: Color[];
+  /** 색조 × 밝기(sRGB 기준 계수). 화면 둘레 번짐과 바닥 빛 웅덩이의 색에 씁니다. */
+  tints: Rgb[];
   /** DOM 화면이 같은 모습을 내는 데 쓰는 값(tint와 shade는 CSS 색, 곱하지 않을 때는 null) */
   screens: Array<{ pick: number; flipX: boolean; flipY: boolean; tint: string | null; shade: string | null }>;
 }
@@ -280,7 +298,7 @@ function buildLooks(config: LookConfig): TowerLooks {
   // 화면은 섀시 중심에서 조금 위에 있으므로, 화면 중심을 기준으로 뒤집어야 제자리에 남습니다.
   const toCenter = new Matrix4().makeTranslation(SCREEN_CENTER[0], SCREEN_CENTER[1], 0);
   const fromCenter = new Matrix4().makeTranslation(-SCREEN_CENTER[0], -SCREEN_CENTER[1], 0);
-  const looks: TowerLooks = { matrices: [], colors: [], shades: [], screens: [] };
+  const looks: TowerLooks = { matrices: [], colors: [], shades: [], tints: [], screens: [] };
   const cssColor = (rgb: readonly number[]) =>
     rgb.every((value) => value === 1) ? null : `rgb(${rgb.map((value) => (value * 255).toFixed(1)).join(" ")})`;
   TOWER_TVS.forEach((tv, index) => {
@@ -292,6 +310,7 @@ function buildLooks(config: LookConfig): TowerLooks {
     // tint는 화면에 보이는 값(sRGB) 기준의 계수입니다. 재질은 선형 색 공간에서 곱하므로 선형 값으로 바꿔 넣습니다.
     // 그러면 결과가 "보이는 값 × 계수"에 가까워져, 같은 색을 CSS로 곱하는 DOM 화면과 맞습니다.
     looks.colors.push(new Color().setRGB(tint[0], tint[1], tint[2], SRGBColorSpace));
+    looks.tints.push(tint);
     // 색조는 가장 밝은 채널을 1로 둔 색이므로, 가장 큰 채널이 곧 그 TV의 밝기입니다.
     const level = Math.max(...tint);
     looks.shades.push(new Color().setRGB(level, level, level, SRGBColorSpace));
@@ -309,10 +328,12 @@ interface TvTowerProps {
   trends: readonly TrendVideo[];
   /** 켜진 텍스처 화면에 얹는 주사선·비네트 그림. null이면 덮개를 그리지 않습니다(`?look=plain`). */
   overlay: Texture | null;
+  /** 지금 시각의 색 묶음(화면 둘레 번짐과 바닥 빛 웅덩이의 세기) */
+  palette: SkyPalette;
   onActivate: (tv: TvUnit) => void;
 }
 
-export function TvTower({ atlas, look, trends, overlay, onActivate }: TvTowerProps) {
+export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: TvTowerProps) {
   const screens = useGridStore((state) => state.screens);
   const streamSince = useGridStore((state) => state.streamSince);
   const focusedId = useGridStore((state) => state.focusedId);
@@ -330,8 +351,11 @@ export function TvTower({ atlas, look, trends, overlay, onActivate }: TvTowerPro
     const tiles = new Map<string, number[]>(atlas.tileIds.map((id) => [id, []]));
     const broken: number[][] = Array.from({ length: BROKEN_PATTERNS }, () => []);
     const posters: Array<{ tv: TvUnit; videoId: string }> = [];
-    /** 덮개를 얹는 TV: 켜진 텍스처 화면(DOM 화면과 꺼진 화면은 빼고) */
+    /** 덮개(주사선·유리 반사)를 얹는 TV: 켜진 텍스처 화면(DOM 화면과 꺼진 화면은 빼고) */
     const lit: number[] = [];
+    /** 둘레가 번지는 TV: 덮개를 얹는 TV에서 깨진 화면을 뺀 것. 색(sRGB)은 그 화면 그림의 평균색 × TV의 색조입니다. */
+    const glow: number[] = [];
+    const glowRgb: Rgb[] = TOWER_TVS.map(() => [0, 0, 0]);
     const dom: Array<{ tv: TvUnit; look: ScreenLook | undefined }> = [];
     TOWER_TVS.forEach((tv, index) => {
       const screen = screens[tv.id];
@@ -350,18 +374,50 @@ export function TvTower({ atlas, look, trends, overlay, onActivate }: TvTowerPro
       } else if (tile && tiles.has(tile)) {
         tiles.get(tile)?.push(index);
         lit.push(index);
+        glow.push(index);
+        // 지지직 화면은 흑백이라 색조를 빼고 밝기만 곱합니다(화면 묶음의 shades와 같음).
+        const tint = looks.tints[index];
+        const level = Math.max(...tint);
+        const base = atlas.tileColor(tile) ?? TOWER.light.staticGlow;
+        glowRgb[index] = base.map((value, k) => value * (tile === STATIC_TILE ? level : tint[k])) as Rgb;
       } else if (screen?.kind === "broken") {
         broken[screen.pattern % BROKEN_PATTERNS].push(index);
         lit.push(index);
       } else if (screen?.kind === "youtube") {
         posters.push({ tv, videoId: screen.videoId });
         lit.push(index);
+        glow.push(index);
+        const level = Math.max(...looks.tints[index]);
+        glowRgb[index] = TOWER.light.posterGlow.map((value) => value * level) as Rgb;
       } else off.push(index);
     });
-    return { off, tiles, broken, posters, dom, lit };
+    const glowColors = glowRgb.map(([r, g, b]) => new Color().setRGB(r, g, b, SRGBColorSpace));
+    // 바닥 빛 웅덩이의 색: 맨 아래 단에서 번지는 화면의 색을 방위마다 모읍니다.
+    const ground = TOWER_TIERS[0]?.yMax ?? 0;
+    const poolBins = azimuthBins(
+      glow
+        .filter((index) => SCREEN_POINTS[index].center.y < ground)
+        .map((index) => ({ angle: Math.atan2(SCREEN_POINTS[index].center.x, SCREEN_POINTS[index].center.z), color: glowRgb[index] })),
+      TOWER.light.pool.bins,
+    );
+    return { off, tiles, broken, posters, dom, lit, glow, glowColors, poolBins };
   }, [screens, streamSince, focusedId, atlas, looks]);
 
   const top = TOWER_TIERS.at(-1)?.yMax ?? 0;
+
+  // 유리 반사는 덮개 그림에 함께 구웠으므로 덮개가 있을 때만 켭니다(?look=plain이면 덮개도 반사도 번짐도 없음).
+  const overlayMesh = useRef<InstancedMesh>(null);
+  const glowMesh = useRef<InstancedMesh>(null);
+  const glass = overlay !== null && look.glass > 0;
+  useTowerLight({
+    points: SCREEN_POINTS,
+    overlay: overlayMesh,
+    lit: layout.lit,
+    glow: glowMesh,
+    glowIndices: layout.glow,
+    glowColors: layout.glowColors,
+    glass: glass ? look.glass : 0,
+  });
 
   return (
     <group>
@@ -404,10 +460,18 @@ export function TvTower({ atlas, look, trends, overlay, onActivate }: TvTowerPro
       ))}
       {/* 주사선·비네트 덮개: 켜진 텍스처 화면 전부를 드로 콜 하나로. 반전하지 않은 행렬이라 주사선은 언제나 가로입니다. */}
       {overlay && (
-        <Batch geometry={SCREEN_GEOMETRY} indices={layout.lit}>
-          <CrtOverlayMaterial map={overlay} />
+        <Batch meshRef={overlayMesh} geometry={SCREEN_GEOMETRY} indices={layout.lit} colors={glass ? NO_GLASS : undefined}>
+          <CrtOverlayMaterial map={overlay} glass={glass} />
         </Batch>
       )}
+      {/* 켜진 화면 둘레의 번짐: 화면보다 조금 큰 판을 가산 혼합으로 드로 콜 하나에. 포인터 판정에서 뺍니다. */}
+      {look.glow > 0 && (
+        <Batch meshRef={glowMesh} geometry={GLOW_GEOMETRY} indices={layout.glow} colors={layout.glowColors} raycast={NO_RAYCAST}>
+          <ScreenGlowMaterial opacity={palette.screenGlow * look.glow} />
+        </Batch>
+      )}
+      {/* 타워 밑동 둘레 바닥의 빛 웅덩이 */}
+      <FloorPool bins={layout.poolBins} strength={palette.floorPool} />
       <Highlights />
 
       {/* DOM 화면: 줌인했거나 스트리밍 중인 TV만 */}

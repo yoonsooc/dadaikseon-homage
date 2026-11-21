@@ -99,7 +99,7 @@ export const TOWER = {
 
   // 같은 gradient를 쓰는 TV들이 서로 달라 보이게 하는 값(lib/look.ts). 어느 TV가 어떤 모습인지는 TV의 id에서 정해집니다.
   // 지지직·깨진 화면에는 반전과 밝기만 걸립니다(색조는 걸지 않아 노이즈는 흑백, 유리의 금은 흰색입니다).
-  // 전부 끄려면 palettes 0, zoom 1, tint 0, dim 0, flip false, scanlines 0, vignette 0입니다.
+  // 전부 끄려면 palettes 0, zoom 1, tint 0, dim 0, flip false, scanlines 0, vignette 0, glass 0, glow 0입니다.
   // 주소에 `?look=plain`을 붙이면 전부 끈 모습을, `?palettes=0|1|2`를 붙이면 색 판 수만 바꾼 모습을 다시 빌드하지 않고 봅니다.
   look: {
     // gradient 한 종류에 더하는 색 판의 수(0~2). 1번 판은 따뜻한 색(주황~노랑)으로 돌린 판, 2번 판은 밝게 올린 판입니다.
@@ -126,5 +126,28 @@ export const TOWER = {
     scanlines: 0.18,
     // 네 귀퉁이가 가려지는 정도(0~1). 가운데에서 귀퉁이까지의 45%부터 어두워지기 시작합니다. 줌인한 DOM 화면에도 같은 비네트가 있습니다.
     vignette: 0.35,
+    // 켜진 화면의 유리 반사(components/canvas/screenLight.tsx). 주사선 덮개 그림에 대각선 하이라이트를 함께 구워 두고, 덮개의
+    // 인스턴스 색으로 TV마다 세기를 줍니다(드로 콜이 늘지 않음). 비스듬히 볼 때의 최대 세기(0~1, 0이면 끔)이고, 정면에서는 light.glassFace배입니다.
+    glass: 0.4,
+    // 켜진 화면 둘레의 번짐 세기 배율(0이면 끔). 시각에 따른 세기(config/sky.ts의 screenGlow)와 곱합니다.
+    glow: 0.4,
+  },
+
+  // 후처리 없이 흉내 내는 빛의 모양(lib/light.ts). 세기는 위 look.glass·look.glow와 config/sky.ts의 screenGlow·floorPool입니다.
+  light: {
+    /** 정면에서 본 반사가 옆에서 본 최대 세기의 몇 배인지 */
+    glassFace: 0.12,
+    /** 반사가 시선 각을 따라 커지는 곡선의 지수: face + (1 − face) × (1 − cos)^power. 실제 유리(5)보다 낮춰 걷는 시선에서도 보이게 합니다. */
+    glassPower: 1.5,
+    /** 화면 둘레 번짐이 화면 가장자리 바깥으로 퍼지는 거리(m)와 가장자리에서 띄우는 틈(m). 큰 TV는 인스턴스 배율만큼 커집니다. */
+    glowMargin: 0.14,
+    glowGap: 0.006,
+    /** 카메라가 마지막으로 빛을 구한 자리에서 이 거리(m)보다 덜 움직였고 안개 거리도 그만큼 덜 바뀌었으면 반사·번짐 세기를 다시 구하지 않습니다. */
+    relight: 0.001,
+    /** 번짐 색: 지지직 화면(회색)과 Trend 썸네일(외부 그림이라 평균색을 모름)에 쓰는 sRGB 색. TV의 밝기를 곱합니다. */
+    staticGlow: [0.5, 0.5, 0.5],
+    posterGlow: [0.62, 0.66, 0.78],
+    /** 바닥 빛 웅덩이: 타워 밑동에서 퍼지는 거리(m), 가장 밝은 곳의 그림 값(0~1), 색을 모으는 방위 칸 수 */
+    pool: { reach: 10, peak: 0.55, bins: 32 },
   },
 } as const;

@@ -82,6 +82,8 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
   const setFull = useGridStore((state) => state.setFull);
   const powerOn = useGridStore((state) => state.powerOn);
   const powerOff = useGridStore((state) => state.powerOff);
+  // 불러오는 동안과 인트로 중에는 HUD를 숨기고(globals.css) 포커스·클릭도 받지 않습니다(inert). 끝나면 서서히 나타납니다.
+  const stage = useGridStore((state) => state.stage);
   const { activateTv, stepBack, backToGrid } = useGridNavigation(posts);
   const [menuOpen, setMenuOpen] = useState(false);
   const [urlModalOpen, setUrlModalOpen] = useState(false);
@@ -181,6 +183,8 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
       data-mode={mode}
       data-load={over ? "over" : "ok"}
       data-lock={locked ? "on" : "off"}
+      data-stage={stage}
+      inert={stage !== "ready"}
     >
       {/* 카메라가 화면에 다가가는 방식의 Full 모드에서는 화면을 가리지 않게 머리말을 숨깁니다. */}
       <header className={`flex flex-col items-end gap-2 text-right ${full === "pose" ? "invisible" : ""}`}>

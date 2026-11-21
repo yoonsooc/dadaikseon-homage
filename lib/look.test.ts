@@ -163,7 +163,7 @@ test("주소의 쿼리로 설정을 덮어쓴다: look=plain은 변형을 모두
   assert.deepEqual(lookFromQuery("", LOOK), LOOK);
   assert.deepEqual(lookFromQuery("?debug&renderer=webgl", LOOK), LOOK);
   const plain = lookFromQuery("?look=plain", LOOK);
-  assert.deepEqual(plain, { ...LOOK, palettes: 0, zoom: 1, tint: 0, dim: 0, flip: false, scanlines: 0, vignette: 0 });
+  assert.deepEqual(plain, { ...LOOK, palettes: 0, zoom: 1, tint: 0, dim: 0, flip: false, scanlines: 0, vignette: 0, glass: 0, glow: 0 });
   assert.deepEqual(tvLook("tw-0-0-00", plain).tint, [1, 1, 1]);
   assert.equal(lookFromQuery("?palettes=1", LOOK).palettes, 1);
   assert.equal(lookFromQuery("?look=plain&palettes=2", LOOK).palettes, 2);

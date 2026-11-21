@@ -1,8 +1,10 @@
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { RoundedBox } from "@react-three/drei";
-import { MathUtils, type Group, type Mesh, type MeshBasicMaterial, type Texture } from "three";
+import { MathUtils, Vector3, type Fog, type Group, type Mesh, type MeshBasicMaterial, type Texture } from "three";
 import { CRT_DIMENSIONS as CRT, type MonitorConfig } from "@/config/monitors";
+import { TOWER } from "@/config/tower";
+import { fogFade, glassStrength } from "@/lib/light";
 import type { PostSummary } from "@/lib/mdx";
 import { useGridStore } from "@/lib/store";
 import type { TvUnit } from "@/lib/tvs";
@@ -24,6 +26,10 @@ import { TvScreen, type ScreenOsd } from "./TvScreen";
 
 const CHIN_Y = -OUTER_HEIGHT / 2 + CRT.bezelChin / 2;
 const SCREEN_GEOMETRY = createScreenGeometry();
+// 유리 반사 세기를 구할 때 쓰는 임시 벡터(프레임 안에서만 씀)
+const screenCenter = new Vector3();
+const screenNormal = new Vector3();
+const toEye = new Vector3();
 
 interface CrtMonitorProps {
   tv: TvUnit & { monitor: MonitorConfig };
@@ -34,16 +40,19 @@ interface CrtMonitorProps {
   atlas: GradientAtlas;
   /** gradient 텍스처 화면에 얹는 주사선·비네트 그림(타워와 같음). null이면 얹지 않습니다. */
   overlay: Texture | null;
+  /** 유리 반사의 최대 세기(look.glass, 덮개가 없으면 0). 타워 TV와 같은 곡선으로 덮개의 재질 색에 넣습니다. */
+  glass: number;
   onActivate: (tv: TvUnit) => void;
   onOpenPost: (slug: string) => void;
 }
 
 /** 필드에 세워 둔 CRT TV 한 대 */
-export function CrtMonitor({ tv, posts, ducked, atlas, overlay, onActivate, onOpenPost }: CrtMonitorProps) {
+export function CrtMonitor({ tv, posts, ducked, atlas, overlay, glass, onActivate, onOpenPost }: CrtMonitorProps) {
   const config = tv.monitor;
   const presence = useRef<Group>(null);
   const trim = useRef<Mesh>(null);
   const trimMaterial = useRef<MeshBasicMaterial>(null);
+  const cover = useRef<Mesh>(null);
 
   const focused = useGridStore((state) => state.focusedId === tv.id);
   const hovered = useGridStore((state) => state.hoveredId === tv.id);
@@ -61,7 +70,7 @@ export function CrtMonitor({ tv, posts, ducked, atlas, overlay, onActivate, onOp
     [config, posts, onOpenPost],
   );
 
-  useFrame((_, delta) => {
+  useFrame(({ camera, scene }, delta) => {
     // 시야를 막는 TV는 제자리에서 줄어들어 사라졌다가, 초점이 풀리면 돌아옵니다.
     // 화면 DOM도 같은 행렬을 따르므로 함께 줄어듭니다.
     const body = presence.current;
@@ -75,6 +84,22 @@ export function CrtMonitor({ tv, posts, ducked, atlas, overlay, onActivate, onOp
       const glow = focused ? 0.4 : hovered || nearby ? 1 : 0;
       trimMaterial.current.opacity = MathUtils.damp(trimMaterial.current.opacity, glow, 10, delta);
       trim.current.visible = trimMaterial.current.opacity > 0.01;
+    }
+
+    // 유리 반사: 화면의 법선과 화면에서 카메라로 가는 방향의 각으로 세기를 구해 덮개의 재질 색(회색 k)에 넣습니다.
+    // 덮개 그림의 RGB에 구운 하이라이트가 그만큼 더해집니다(components/canvas/crtOverlay.tsx의 glass). 한 대에 메시 하나라
+    // 인스턴스 색 대신 재질 색을 쓰고, 드로 콜은 늘지 않습니다. 6대뿐이라 매 프레임 구합니다.
+    const mesh = cover.current;
+    if (mesh && glass > 0) {
+      mesh.getWorldPosition(screenCenter);
+      screenNormal.set(0, 0, 1).transformDirection(mesh.matrixWorld);
+      toEye.subVectors(camera.position, screenCenter);
+      const distance = toEye.length() || 1;
+      const fog = scene.fog as Fog | null;
+      const k =
+        glassStrength(toEye.dot(screenNormal) / distance, glass, TOWER.light.glassFace, TOWER.light.glassPower) *
+        fogFade(distance, fog?.near ?? 0, fog?.far ?? 0);
+      (mesh.material as MeshBasicMaterial).color.setScalar(k);
     }
   });
 
@@ -158,8 +183,8 @@ export function CrtMonitor({ tv, posts, ducked, atlas, overlay, onActivate, onOp
             </mesh>
             {/* 켜진 화면에만 주사선·비네트 덮개를 얹습니다(타워 화면과 같은 그림) */}
             {screen?.kind === "gradient" && overlay && (
-              <mesh geometry={SCREEN_GEOMETRY} dispose={null}>
-                <CrtOverlayMaterial map={overlay} />
+              <mesh ref={cover} geometry={SCREEN_GEOMETRY} dispose={null}>
+                <CrtOverlayMaterial map={overlay} glass={glass > 0} />
               </mesh>
             )}
           </>

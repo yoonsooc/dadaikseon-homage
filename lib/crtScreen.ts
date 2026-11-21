@@ -3,7 +3,8 @@
 // 1. 화면 면의 모양: 모서리가 둥글고 가운데가 살짝 볼록한 면. 정점과 UV를 여기서 만들고, crtGeometry.ts가 BufferGeometry로 옮깁니다.
 //    UV는 위치에서 바로 구하므로 0~1이 화면 사각형 전체이고, 둥근 모서리는 그 사각형의 귀퉁이를 잘라 낸 것입니다
 //    (CSS의 border-radius와 같은 방식이라 줌인한 DOM 화면과 그림이 맞습니다).
-// 2. 화면 위에 얹는 덮개의 그림: 가로 주사선과 가장자리가 어두워지는 비네트. 검은색의 알파(가리는 정도)만 씁니다.
+// 2. 화면 위에 얹는 덮개의 그림: 가로 주사선과 가장자리가 어두워지는 비네트는 알파(가리는 정도)에, 유리 반사의 대각선 하이라이트는
+//    RGB에 굽습니다(세기는 TV마다 덮개의 인스턴스 색으로, components/canvas/crtOverlay.tsx와 screenLight.tsx).
 import { CRT_DIMENSIONS } from "../config/monitors.ts";
 
 /** 줌인한 DOM 화면(app/globals.css의 .crt-screen)의 모서리 반지름(px)과 폭(px). 걷는 화면도 같은 비율로 둥글게 합니다. */
@@ -118,6 +119,8 @@ export interface OverlayLook {
   scanlines: number;
   /** 네 귀퉁이가 가려지는 정도(0~1). 가운데는 0이고 가장자리로 갈수록 커집니다. */
   vignette: number;
+  /** 유리 반사의 세기(0~1). 0보다 크면 그림의 RGB에 하이라이트를 굽습니다(세기 자체는 인스턴스 색이 정하므로 그림은 늘 최대 밝기). */
+  glass?: number;
 }
 
 /** 덮개 그림의 크기(정사각형, 2의 거듭제곱이라 밉맵 단계마다 정확히 절반이 됩니다). */
@@ -150,12 +153,33 @@ export function overlayAlpha(x: number, y: number, look: OverlayLook, size = OVE
   return 1 - (1 - line) * (1 - edge);
 }
 
-/** 덮개 그림 전체(RGBA, 검은색 + 알파). 둘 다 0이면 null(덮개를 얹지 않습니다). */
+/**
+ * 유리 반사 하이라이트의 모양(0~1). u, v는 화면의 UV(왼쪽 아래가 0)입니다.
+ * 왼쪽 위를 비스듬히 지나는 넓은 띠와 그 위의 가는 띠, 위쪽 가장자리가 조금 밝은 윤입니다(창이나 조명이 둥근 유리에 비친 모양).
+ */
+export function glassAt(u: number, v: number): number {
+  const d = u - v;
+  const wide = Math.exp(-(((d + 0.3) / 0.11) ** 2));
+  const thin = 0.5 * Math.exp(-(((d + 0.62) / 0.035) ** 2));
+  const sheen = 0.2 * smoothstep(0.55, 1, v);
+  return Math.min(1, wide + thin + sheen);
+}
+
+/**
+ * 덮개 그림 전체(RGBA). 알파는 주사선·비네트가 가리는 정도이고, RGB는 유리 반사 하이라이트(glass가 0이면 검정)입니다.
+ * 첫 줄이 화면의 아래(v = 0)입니다(DataTexture는 뒤집지 않습니다. 주사선과 비네트는 위아래가 같아 순서와 상관없습니다).
+ * 셋 다 0이면 null(덮개를 얹지 않습니다).
+ */
 export function overlayPixels(look: OverlayLook, size = OVERLAY_SIZE): Uint8ClampedArray | null {
-  if (look.scanlines <= 0 && look.vignette <= 0) return null;
+  const glass = (look.glass ?? 0) > 0;
+  if (look.scanlines <= 0 && look.vignette <= 0 && !glass) return null;
   const pixels = new Uint8ClampedArray(size * size * 4);
   for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) pixels[(y * size + x) * 4 + 3] = Math.round(overlayAlpha(x, y, look, size) * 255);
+    for (let x = 0; x < size; x++) {
+      const offset = (y * size + x) * 4;
+      if (glass) pixels[offset] = pixels[offset + 1] = pixels[offset + 2] = Math.round(glassAt((x + 0.5) / size, (y + 0.5) / size) * 255);
+      pixels[offset + 3] = Math.round(overlayAlpha(x, y, look, size) * 255);
+    }
   }
   return pixels;
 }

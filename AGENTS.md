@@ -9,9 +9,9 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 | 폴더 | 책임 |
 | --- | --- |
 | `app/` | 레이아웃(캔버스 + HUD + 하늘 부트 스크립트), 메인, `/posts/[slug]`, `not-found`, `globals.css` |
-| `components/canvas/` | 3D 장면: 렌더러·조명(`SceneRoot`), 바닥(`World`), 필드 TV(`CrtMonitor`, `MonitorCluster`), 타워(`TvTower`), DOM 화면(`TvScreen`), 하늘(`Sky`, `cyberPattern`), 캐릭터·NPC, 카메라(`CameraRig`), gradient 그리는 `gradientAtlas` |
-| `components/ui/` | HUD(`HudOverlay`), 글 패널(`PostDrawer`), 터치 조작, 부하 수집(`LoadMonitor`), 낮·밤 시계, 주소 입력 대화상자 |
-| `lib/` | **순수 계산**(이동·충돌, 카메라, 타워 배치·계단, 부하 판정, NPC 행동, 하늘 색, TV별 모습, 입력 상태). 같은 폴더의 `*.test.ts`를 `node --test`로 돌립니다. 그래서 테스트하는 모듈은 React·three에 의존하지 않고 상대 경로에 `.ts` 확장자를 붙여 가져옵니다(`@/` 별칭을 쓰는 `trends.ts`, `tvs.ts`, `useGridNavigation.ts` 같은 모듈은 테스트하는 모듈에서 가져오지 않습니다). 브라우저·React에 묶인 것(`store.ts`, `useGridNavigation.ts`, `useSky.ts`)도 있으나 판정 로직은 순수 함수로 따로 뺍니다 |
+| `components/canvas/` | 3D 장면: 렌더러·조명(`SceneRoot`), 바닥(`World`), 필드 TV(`CrtMonitor`, `MonitorCluster`), 타워(`TvTower`), DOM 화면(`TvScreen`), 하늘(`Sky`, `cyberPattern`), 캐릭터·NPC, 카메라(`CameraRig`), gradient 그리는 `gradientAtlas`, 후처리 없이 흉내 낸 빛(반사·번짐·바닥 웅덩이, `screenLight`) |
+| `components/ui/` | 불러오기 화면과 인트로 건너뛰기(`BootScreen`), HUD(`HudOverlay`), 글 패널(`PostDrawer`), 터치 조작, 부하 수집(`LoadMonitor`), 낮·밤 시계, 주소 입력 대화상자 |
+| `lib/` | **순수 계산**(이동·충돌, 카메라, 타워 배치·계단, 부하 판정, NPC 행동, 하늘 색, TV별 모습, 입력 상태, 불러오기 판정 `boot.ts`, 인트로 경로·입력 문지기 `intro.ts`, 문서 제목 `title.ts`, 빛 계산 `light.ts`). 같은 폴더의 `*.test.ts`를 `node --test`로 돌립니다. 그래서 테스트하는 모듈은 React·three에 의존하지 않고 상대 경로에 `.ts` 확장자를 붙여 가져옵니다(`@/` 별칭을 쓰는 `trends.ts`, `tvs.ts`, `useGridNavigation.ts` 같은 모듈은 테스트하는 모듈에서 가져오지 않습니다). 브라우저·React에 묶인 것(`store.ts`, `useGridNavigation.ts`, `useSky.ts`)도 있으나 판정 로직은 순수 함수로 따로 뺍니다 |
 | `config/` | 값만 있는 설정(세계·캐릭터·카메라, 타워, 필드 TV, 하늘, 부하, NPC, Trend, 레이아웃). 코드에 숫자를 박지 말고 여기에 둡니다 |
 | `content/` | `posts/*.mdx`(글, frontmatter의 `featuredMonitorId`로 필드 TV에 연결), `gradients/gradient_<이름>.html` |
 | `scripts/` | 미리보기 서버 `preview.mjs`와 테스트(Node 내장 모듈만) |
@@ -27,6 +27,8 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 - **카메라 계산**은 `lib/camera.ts`의 순수 함수에서 합니다(추적 시점, 줌인 위치, 글 패널을 피하는 비켜 서기). 컴포넌트는 그 값을 적용만 하고, 값이 바뀌면 `lib/camera.test.ts`가 먼저 압니다.
 - 키 배치는 `lib/input.ts`(`event.code` 기준), 이동·점프 상수는 `config/world.ts`.
 - 동작 줄이기(`prefers-reduced-motion`)를 지킵니다. 움직이는 것을 더하면 그 설정에서 멈추거나 즉시 전환되게 합니다.
+- **조작 단계**: 스토어의 `stage`가 `boot`(불러오는 중) → `intro`(시작 연출) → `ready`로 갑니다. 새 조작(키·클릭·터치·메뉴)을 더하면 `ready`가 아닐 때 받지 않게 하고, 인트로 중 입력은 `components/ui/BootScreen`의 캡처 단계 문지기(`lib/intro`의 `IntroInputGate`)가 먼저 받는다는 점을 지킵니다.
+- 불러오기 단계를 더하거나 빼면 `lib/boot.ts`의 `BOOT_STEPS`와 장면 쪽의 `markBoot` 호출을 함께 고칩니다.
 
 ## Next.js와 정적 내보내기
 
@@ -51,6 +53,7 @@ npm run build     # 정적 내보내기, out/ 생성
 - 화면이나 장면이 바뀌면 `npm run build && npm run preview` 뒤 `/`와 `/?renderer=webgl` 두 곳을 브라우저로 확인하고 콘솔 오류를 봅니다. 하늘이 걸리면 `?time=night`·`?time=14`도 봅니다.
 - 설정값(`config/*.ts`)을 바꾸면 테스트가 지키는 불변식이 **먼저 깨집니다**: 타워(단 높이가 더블점프보다 높음, 디딤돌 높이 여유, 이웃 단 반지름 차이 0.55m 이상, 필드 TV·시작 지점·NPC 자리), 계단(구간·겹침·높이 차·설 자리), 카메라(시작 화면, 끝까지 올려다봤을 때 첨탑 끝). 테스트를 고쳐서 통과시키지 말고 값이 사양에 맞는지 먼저 따집니다.
 - 새 판정 로직은 순수 함수로 `lib/`에 두고 테스트를 함께 씁니다.
+- 브라우저 검증 스크립트는 주소에 `?intro=off`를 붙여 엽니다(시작 연출 자체를 볼 때만 뺌). 불러오기가 끝났는지는 `<html data-boot="ready">`와 `.boot-screen[hidden]`으로 봅니다.
 - 숨긴 창이나 가려진 창은 프레임을 느리게 줘서 부하·성능 측정이 틀립니다. 측정은 화면이 보이는 창에서 합니다. 검증용 인자는 README의 "주소 인자" 표를 씁니다.
 
 ## 보안

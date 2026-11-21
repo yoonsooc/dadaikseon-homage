@@ -2,10 +2,11 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
 import { MathUtils, Matrix4, Quaternion, Vector3 } from "three";
-import { FOLLOW_CAMERA } from "@/config/world";
-import { aimRise, dragView, followOffset } from "@/lib/camera";
+import { FOLLOW_CAMERA, INTRO } from "@/config/world";
+import { FOLLOW_MIN_CLEAR, dragView, followRig } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
 import { useGridStore } from "@/lib/store";
+import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { findTv } from "@/lib/tvs";
 import { WORLD_COLLIDERS } from "./field";
 import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
@@ -18,10 +19,16 @@ interface Flight {
   progress: { t: number };
 }
 
-const WORLD_UP = new Vector3(0, 1, 0);
-/** 시야가 막혀도 카메라가 시선 목표에 이보다 가까이 붙지는 않습니다(설정 거리 대비 비율). */
-const MIN_CLEAR = 0.3;
+/** 시작 연출: 시작 구도(from)에서 매 프레임의 추적 자세까지. GSAP은 진행률만 움직입니다. */
+interface IntroRun {
+  from: CameraAim;
+  progress: { t: number };
+  tween: gsap.core.Tween | null;
+}
 
+const WORLD_UP = new Vector3(0, 1, 0);
+
+const introTarget = new Vector3();
 const lookTarget = new Vector3();
 const aimTarget = new Vector3();
 const desired = new Vector3();
@@ -41,7 +48,11 @@ export function CameraRig() {
   const postOpen = useGridStore((state) => state.postOpen);
   // Fullscreen API를 쓸 수 없는 환경의 Full 모드는 카메라가 화면에 바짝 다가가는 것으로 대신합니다.
   const closeUp = useGridStore((state) => state.full === "pose");
+  const stage = useGridStore((state) => state.stage);
+  const introPlanned = useGridStore((state) => state.introPlanned);
+  const get = useThree((state) => state.get);
   const flight = useRef<Flight | null>(null);
+  const intro = useRef<IntroRun | null>(null);
   /** 마지막으로 향한 목적지. 같은 목적지면 다시 비행하지 않습니다. */
   const destination = useRef<string | null>(null);
   const tween = useRef<gsap.core.Tween | null>(null);
@@ -60,7 +71,9 @@ export function CameraRig() {
     let lastY = 0;
 
     function onDown(event: PointerEvent) {
-      if (event.button !== 0 || useGridStore.getState().focusedId !== null) return;
+      const { focusedId: focused, stage: now } = useGridStore.getState();
+      // 인트로가 끝나기 전에는 시점을 돌리지 않습니다(누름은 인트로 건너뛰기로 쓰임, components/ui/BootScreen).
+      if (event.button !== 0 || focused !== null || now !== "ready") return;
       // 시점을 잡은 손가락이 있으면 그 손가락만 따라갑니다(둘째 손가락이 장면에 닿아도 시점이 튀지 않습니다).
       // 터치 조작의 조이스틱과 버튼은 다른 요소라 여기로 오지 않고, 포인터 id도 달라서
       // 한 손가락으로 조이스틱을 미는 동안 다른 손가락으로 시점을 돌릴 수 있습니다.
@@ -125,11 +138,43 @@ export function CameraRig() {
     });
   }, [camera, closeUp, focusedId, postOpen, size]);
 
+  // 시작 연출. 인트로를 재생할 접속이면 불러오는 동안(boot)에도 카메라를 시작 구도에 세워 두어, 불러오기 화면이 걷히면
+  // 바로 그 구도가 보이고 첫 프레임들도 그 구도로 그려집니다. intro 단계가 되면 GSAP으로 진행률을 0→1로 옮기고, 끝나면 ready로 넘깁니다.
+  // 건너뛰기(BootScreen)로 ready가 되면 비행을 멈추고 다음 프레임부터 추적 자세(끝 자세)로 바로 섭니다.
+  useEffect(() => {
+    if (stage === "ready" || !introPlanned) {
+      if (intro.current) {
+        intro.current.tween?.kill();
+        intro.current = null;
+        cameraFlight.active = flight.current !== null;
+        cameraFlight.intro = -1;
+      }
+      return;
+    }
+    if (!intro.current) {
+      const distance = FOLLOW_CAMERA.distance * followPullback(get().size);
+      intro.current = { from: introStart(distance), progress: { t: 0 }, tween: null };
+      cameraFlight.active = true;
+      cameraFlight.intro = 0;
+    }
+    const run = intro.current;
+    if (stage === "intro" && !run.tween) {
+      run.tween = gsap.to(run.progress, {
+        t: 1,
+        duration: INTRO.duration,
+        delay: INTRO.hold,
+        ease: INTRO.ease,
+        onComplete: () => useGridStore.getState().setStage("ready"),
+      });
+    }
+  }, [get, introPlanned, stage]);
+
   // 진행 중인 비행은 목적지가 바뀔 때만 교체하고(위), 컴포넌트가 사라질 때 정리합니다.
   // 창 크기만 바뀐 재실행에서 비행을 끊지 않기 위해 위 effect의 정리 함수로 두지 않았습니다.
   useEffect(
     () => () => {
       tween.current?.kill();
+      intro.current?.tween?.kill();
       destination.current = null;
     },
     [],
@@ -144,29 +189,32 @@ export function CameraRig() {
     center.x = MathUtils.damp(center.x, playerBody.x, FOLLOW_CAMERA.positionResponse, delta);
     center.z = MathUtils.damp(center.z, playerBody.z, FOLLOW_CAMERA.positionResponse, delta);
     center.y = MathUtils.damp(center.y, playerBody.y, FOLLOW_CAMERA.heightResponse, delta);
-    lookTarget.set(center.x, center.y + FOLLOW_CAMERA.lookHeight, center.z);
-    const offset = followOffset(followView.pitch, FOLLOW_CAMERA.distance * pullback, lookTarget.y);
-    desired.set(
-      lookTarget.x - Math.sin(followView.yaw) * offset.back,
-      lookTarget.y + offset.up,
-      lookTarget.z - Math.cos(followView.yaw) * offset.back,
-    );
+    const distance = FOLLOW_CAMERA.distance * pullback;
     // 캐릭터와 카메라 사이에 TV나 타워가 끼면 그 앞까지만 물러납니다. 막히면 바로 당기고, 풀리면 천천히 돌아갑니다.
-    const open = Math.max(MIN_CLEAR, clearFraction(lookTarget, desired, WORLD_COLLIDERS));
+    const reachable = followRig(center, followView, distance);
+    lookTarget.set(reachable.pivot.x, reachable.pivot.y, reachable.pivot.z);
+    desired.set(reachable.desired.x, reachable.desired.y, reachable.desired.z);
+    const open = Math.max(FOLLOW_MIN_CLEAR, clearFraction(lookTarget, desired, WORLD_COLLIDERS));
     clear.current = open < clear.current ? open : MathUtils.damp(clear.current, open, 4, delta);
-    const pose = follow.current;
-    pose.position.lerpVectors(lookTarget, desired, clear.current);
     // 겨누는 곳은 기준점보다 위입니다. 캐릭터가 화면 아래쪽에 놓이고 그 위로 먼 곳(타워)이 보입니다.
-    // 시야가 막혀 카메라가 당겨질수록 기준점 쪽으로 내려, 가까이에서도 캐릭터가 화면에 남게 합니다.
-    const openness = (clear.current - MIN_CLEAR) / (1 - MIN_CLEAR);
-    const aimHeight = MathUtils.lerp(FOLLOW_CAMERA.lookHeight, FOLLOW_CAMERA.aimHeight, openness);
-    aimTarget.set(center.x, center.y + aimHeight, center.z);
-    const reach = Math.hypot(aimTarget.x - pose.position.x, aimTarget.z - pose.position.z);
-    aimTarget.y = pose.position.y + aimRise(followView.pitch, aimTarget.y - pose.position.y, reach);
+    // 시야가 막혀 카메라가 당겨질수록 기준점 쪽으로 내려, 가까이에서도 캐릭터가 화면에 남게 합니다(lib/camera의 followRig).
+    const rig = followRig(center, followView, distance, clear.current);
+    const pose = follow.current;
+    pose.position.set(rig.position.x, rig.position.y, rig.position.z);
+    aimTarget.set(rig.target.x, rig.target.y, rig.target.z);
     pose.quaternion.setFromRotationMatrix(lookMatrix.lookAt(pose.position, aimTarget, WORLD_UP));
 
+    const run = intro.current;
     const current = flight.current;
-    if (current) {
+    if (run) {
+      // 인트로: 시작 구도에서 지금의 추적 자세까지 곡선으로 옮깁니다(lib/intro의 introPose). 끝 자세를 매 프레임의 추적 자세에서
+      // 읽으므로 인트로가 끝나고 추적으로 넘어갈 때 끊기지 않습니다.
+      const aim = introPose(run.progress.t, run.from, rig);
+      state.camera.position.set(aim.position.x, aim.position.y, aim.position.z);
+      introTarget.set(aim.target.x, aim.target.y, aim.target.z);
+      state.camera.quaternion.setFromRotationMatrix(lookMatrix.lookAt(state.camera.position, introTarget, WORLD_UP));
+      cameraFlight.intro = run.progress.t;
+    } else if (current) {
       const to = current.to ?? pose;
       state.camera.position.lerpVectors(current.from.position, to.position, current.progress.t);
       state.camera.quaternion.slerpQuaternions(current.from.quaternion, to.quaternion, current.progress.t);

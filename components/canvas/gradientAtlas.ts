@@ -1,5 +1,6 @@
 import { CanvasTexture, SRGBColorSpace } from "three";
 import type { GradientDefinition, GradientSet, GradientUniform } from "@/lib/gradients";
+import { rampAverage, type Rgb } from "@/lib/light";
 import {
   PLAIN_VERSION,
   STATIC_TILE,
@@ -169,6 +170,7 @@ class GradientAtlas {
   private readonly set: GradientSet;
   private readonly tiles = new Map<string, Tile>();
   private readonly counts = new Map<string, number>();
+  private readonly colors = new Map<string, Rgb>();
   private readonly surfaces = new Map<HTMLCanvasElement, Surface>();
   private readonly glCanvas: HTMLCanvasElement;
   private gl: WebGLRenderingContext | null = null;
@@ -231,6 +233,20 @@ class GradientAtlas {
   /** TV 화면 재질에 넣는 텍스처. 주기적으로 내용이 갱신됩니다. */
   texture(id: string): CanvasTexture | undefined {
     return this.tiles.get(id)?.texture;
+  }
+
+  /**
+   * gradient 그림의 대표 색(sRGB 0~1): 색 램프의 평균에 그 판의 색 변환을 건 값. 화면 둘레 번짐과 바닥 빛 웅덩이의 색에 씁니다.
+   * 지지직 화면처럼 램프가 없는 그림은 null입니다.
+   */
+  tileColor(id: string): Rgb | null {
+    const cached = this.colors.get(id);
+    if (cached) return cached;
+    const tile = this.tiles.get(id);
+    if (!tile?.definition) return null;
+    const color = applyTone(rampAverage(decodeRamp(tile.definition)), tile.version.tone);
+    this.colors.set(id, color);
+    return color;
   }
 
   /** gradient 한 종류를 몇 판으로 그리는지(원본 포함) */

@@ -8,7 +8,7 @@ import { POST_DRAWER_DOCK_MIN_WIDTH } from "@/config/layout";
 import { SKY, type SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
 import type { TrendVideo } from "@/config/trends";
-import { FOLLOW_CAMERA, RENDER, WORLD } from "@/config/world";
+import { BOOT, FOLLOW_CAMERA, RENDER, WORLD } from "@/config/world";
 import type { GradientSet } from "@/lib/gradients";
 import { lookFromQuery } from "@/lib/look";
 import type { PostSummary } from "@/lib/mdx";
@@ -49,6 +49,10 @@ async function supportsWebGPU(): Promise<boolean> {
  * three/webgpu 청크는 WebGPU를 쓸 수 있는 브라우저에서만 내려받습니다.
  */
 const createRenderer: RendererFactory = async ({ canvas }) => {
+  // `?renderer=none`: 3D를 쓸 수 없는 브라우저처럼 렌더러를 만들지 않습니다(불러오기 화면의 대체 안내 검증용).
+  if (new URLSearchParams(window.location.search).get("renderer") === "none") {
+    throw new Error("렌더러를 끈 상태입니다(?renderer=none)");
+  }
   // 투명 캔버스(alpha)여야 occlude="blending"의 구멍으로 뒤쪽 DOM 화면이 비칩니다.
   const options = {
     canvas: canvas as HTMLCanvasElement, // <Canvas>는 항상 HTMLCanvasElement를 넘깁니다
@@ -137,6 +141,7 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
       generator.dispose();
       disposeTarget = () => target.dispose();
       setEnvironment(target.texture);
+      useGridStore.getState().markBoot("environment");
     })();
 
     return () => {
@@ -180,11 +185,29 @@ function RenderGate() {
   useEffect(() => {
     setFrameloop(covered ? "never" : "always");
     sceneLoop.running = !covered;
+    // 장면이 가려진 채로 시작하면(좁은 화면에서 글 주소로 들어옴) 첫 프레임을 기다릴 까닭이 없습니다.
+    if (covered) useGridStore.getState().markBoot("frame");
     return () => {
       sceneLoop.running = false;
     };
   }, [covered, setFrameloop]);
 
+  return null;
+}
+
+/**
+ * 불러오기의 마지막 단계: 환경맵과 화면 그림이 준비된 뒤 프레임이 실제로 몇 장 그려지면 끝냅니다.
+ * useFrame은 그리기 직전에 돌므로 n번째 호출 때는 그 앞 프레임까지 그려진 상태입니다.
+ * WebGPU는 처음 그리는 프레임에서 파이프라인을 만들어, 그 프레임이 길어도 여기서 기다리게 됩니다.
+ */
+function BootFrames() {
+  const count = useRef(0);
+  useFrame(() => {
+    const { marks } = useGridStore.getState().boot;
+    if (marks.frame !== undefined || marks.environment === undefined || marks.screens === undefined) return;
+    count.current += 1;
+    if (count.current > BOOT.settleFrames) useGridStore.getState().markBoot("frame");
+  });
   return null;
 }
 
@@ -208,7 +231,16 @@ export function SceneRoot({ posts, gradients, trends }: SceneData) {
   const sky = useSky() ?? skyAt(SKY.keywords.day);
   // `?sky=off`: 거대 스크린과 배경 무늬를 끕니다(비용 비교용). 낮·밤 색은 그대로 바뀝니다.
   const skyOn = useMemo(() => new URLSearchParams(window.location.search).get("sky") !== "off", []);
-  useEffect(() => atlas.retain(), [atlas]);
+  useEffect(() => {
+    // 처음 retain에서 아틀라스가 모든 화면을 한 번 그립니다(gradientAtlas의 wake → redraw).
+    const release = atlas.retain();
+    useGridStore.getState().markBoot("screens");
+    return release;
+  }, [atlas]);
+  // 이 컴포넌트가 붙었다는 것은 three.js를 포함한 장면 코드를 다 받았다는 뜻입니다.
+  useEffect(() => {
+    useGridStore.getState().markBoot("script");
+  }, []);
   // 걷는 화면에 얹는 주사선·비네트 그림(한 번만 그림). 줌인한 DOM 화면의 비네트도 같은 세기로 맞춥니다(app/globals.css의 --crt-vignette).
   const overlay = useMemo(() => createCrtOverlayTexture(look), [look]);
   useEffect(() => () => overlay?.dispose(), [overlay]);
@@ -269,18 +301,20 @@ export function SceneRoot({ posts, gradients, trends }: SceneData) {
         debugCamera.current = camera;
         debugRenderer.current = gl;
         setRendererBackend(detectBackend(gl));
+        useGridStore.getState().markBoot("renderer");
       }}
     >
       <StudioLighting palette={sky.palette} />
       {skyOn && <CyberSky palette={sky.palette} />}
       {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
-      <World />
-      <MonitorCluster posts={posts} atlas={atlas} overlay={overlay} onActivate={activateTv} onOpenPost={openPost} />
-      <TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} onActivate={activateTv} />
+      <World palette={sky.palette} />
+      <MonitorCluster posts={posts} atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} onOpenPost={openPost} />
+      <TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />
       <Player onInteract={activateTv} />
       <Npc onStopUser={backToGrid} />
       <CameraRig />
       <RenderGate />
+      <BootFrames />
     </Canvas>
   );
 }

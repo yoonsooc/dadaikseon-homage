@@ -173,11 +173,13 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
       {groups.posters.map(({ screen, videoId }, index) => (
         <TrendFace key={index} screen={screen} videoId={videoId} />
       ))}
-      {/* 브라운관 TV 화면 위의 주사선·비네트 덮개(타워 TV와 같은 그림). crtOverlay.tsx의 재질과 같고 안개만 끕니다. */}
+      {/* 브라운관 TV 화면 위의 주사선·비네트 덮개(타워 TV와 같은 그림). crtOverlay.tsx의 재질(유리 반사 없는 쪽)과 같고 안개만 끕니다.
+          덮개 그림의 RGB에 구운 타워용 유리 반사는 검은 재질 색으로 지웁니다. */}
       {overlay && groups.crt.length > 0 && (
         <StaticInstances geometry={CRT_SCREEN} matrices={groups.crt}>
           <meshBasicMaterial
             map={overlay}
+            color="#000000"
             transparent
             depthWrite={false}
             toneMapped={false}

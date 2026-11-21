@@ -8,6 +8,7 @@ import remarkGfm from "remark-gfm";
 import { FocusMonitor, PostDrawer } from "@/components/ui/PostDrawer";
 import { INITIAL_MONITORS } from "@/config/monitors";
 import { getAllPosts, getPost } from "@/lib/mdx";
+import { postTitle } from "@/lib/title";
 
 type Props = PageProps<"/posts/[slug]">;
 
@@ -24,7 +25,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = getPost((await params).slug);
   if (!post) return {};
   return {
-    title: post.title,
+    // 제목에 사이트 이름이 들어 있는 글은 레이아웃 템플릿을 건너뜁니다("… — GRID SYSTEM — GRID SYSTEM" 방지).
+    title: postTitle(post.title),
     description: post.summary,
     openGraph: {
       type: "article",

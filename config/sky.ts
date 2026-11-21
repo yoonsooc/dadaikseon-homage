@@ -24,6 +24,12 @@ export interface SkyPalette {
   patternOpacity: number;
   /** 선이 빛나 보이게 번지는 정도(0~1). 2D 캔버스의 shadowBlur로 그림에 구워 넣습니다. */
   glow: number;
+  /** 바닥 격자에 곱하는 색(components/canvas/World.tsx). 낮은 흰색(그림 그대로 밝게), 밤은 어둡게 눌러 안개·하늘과 어울리게 합니다. */
+  ground: string;
+  /** 켜진 화면 둘레 번짐의 세기(0~1). config/tower.ts의 look.glow와 곱합니다. 밤에 보이고 낮에는 거의 안 보이게 둡니다. */
+  screenGlow: number;
+  /** 타워 밑동 바닥의 빛 웅덩이 세기(0~1) */
+  floorPool: number;
 }
 
 const NIGHT: SkyPalette = {
@@ -39,6 +45,9 @@ const NIGHT: SkyPalette = {
   lineC: "#5d6b85",
   patternOpacity: 0.95,
   glow: 1,
+  ground: "#747a88",
+  screenGlow: 1,
+  floorPool: 1,
 };
 
 const DAWN: SkyPalette = {
@@ -54,6 +63,9 @@ const DAWN: SkyPalette = {
   lineC: "#b3a6bb",
   patternOpacity: 0.85,
   glow: 0.3,
+  ground: "#cfc3cc",
+  screenGlow: 0.35,
+  floorPool: 0.3,
 };
 
 const DAY: SkyPalette = {
@@ -69,6 +81,9 @@ const DAY: SkyPalette = {
   lineC: "#a9b2bd",
   patternOpacity: 0.9,
   glow: 0,
+  ground: "#ffffff",
+  screenGlow: 0.1,
+  floorPool: 0.08,
 };
 
 const DUSK: SkyPalette = {
@@ -84,6 +99,9 @@ const DUSK: SkyPalette = {
   lineC: "#c09aa8",
   patternOpacity: 0.9,
   glow: 0.5,
+  ground: "#a8969c",
+  screenGlow: 0.65,
+  floorPool: 0.6,
 };
 
 export type SkyPhase = "night" | "dawn" | "day" | "dusk";

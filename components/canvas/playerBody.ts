@@ -20,8 +20,11 @@ export const playerBody: CharacterState = {
 /** 추적 카메라가 바라보는 방향. yaw는 캐릭터와 같은 기준(0이면 +Z를 봄)입니다. */
 export const followView = { yaw: WORLD.spawn.yaw as number, pitch: FOLLOW_CAMERA.pitch as number };
 
-/** 카메라가 줌인·복귀 비행 중인지. CameraRig가 쓰고, 도착을 기다려야 하는 쪽(검증 등)이 읽습니다. */
-export const cameraFlight = { active: false };
+/**
+ * 카메라가 줌인·복귀 비행이나 인트로 중인지(active). CameraRig가 쓰고, 도착을 기다려야 하는 쪽(검증 등)이 읽습니다.
+ * intro는 인트로의 진행률(0~1, 이징 전)이고 인트로가 없으면 -1입니다.
+ */
+export const cameraFlight = { active: false, intro: -1 };
 
 /**
  * 3D 장면의 렌더 루프가 돌고 있는지. RenderGate가 쓰고, 부하 수집기가 읽습니다.

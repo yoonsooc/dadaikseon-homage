@@ -1,20 +1,36 @@
 "use client";
 
-import { useEffect } from "react";
+import { Component, useEffect, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { selectOver, useGridStore } from "@/lib/store";
 import { initialScreens } from "@/lib/tvs";
 import type { SceneData } from "./SceneRoot";
 
-// three.js 번들은 첫 페인트 이후에 따로 받습니다. 그동안에도 스튜디오 배경은 CSS로 보입니다.
+// three.js 번들은 첫 페인트 이후에 따로 받습니다. 그동안에는 불러오기 화면(components/ui/BootScreen)이 덮고 있습니다.
 const SceneRoot = dynamic(() => import("./SceneRoot").then((mod) => mod.SceneRoot), {
   ssr: false,
-  loading: () => (
-    <p className="boot-label absolute inset-x-0 bottom-10 text-center font-mono text-xs tracking-[0.3em] text-studio-900/70">
-      RENDERER BOOT…
-    </p>
-  ),
+  loading: () => null,
 });
+
+/**
+ * 장면이 오류로 멈추면(WebGL·WebGPU를 쓸 수 없어 렌더러를 만들지 못함, 장면 코드를 받지 못함) 장면만 내리고
+ * 불러오기 화면이 3D 없는 안내로 바뀌게 합니다. 이 경계가 없으면 오류가 HUD와 글 패널까지 함께 내립니다.
+ */
+class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    useGridStore.getState().failBoot(error instanceof Error ? error.message : String(error));
+  }
+
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
 
 /**
  * 루트 레이아웃에 한 번만 놓이는 3D 장면의 자리입니다.
@@ -37,7 +53,9 @@ export function SceneLoader({ posts, gradients, trends }: SceneData) {
   return (
     // 부하가 임계값을 넘으면 배경에 붉은 층이 얹힙니다(globals.css). 장면의 안개색은 SceneRoot가 맞춥니다.
     <div className="studio-backdrop fixed inset-0 z-0" data-load={over ? "over" : undefined}>
-      <SceneRoot posts={posts} gradients={gradients} trends={trends} />
+      <SceneBoundary>
+        <SceneRoot posts={posts} gradients={gradients} trends={trends} />
+      </SceneBoundary>
     </div>
   );
 }

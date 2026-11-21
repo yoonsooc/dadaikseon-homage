@@ -26,6 +26,10 @@ export interface LookConfig {
   scanlines: number;
   /** 걷는 화면의 네 귀퉁이가 가려지는 정도(0~1, 0이면 끔). 줌인한 DOM 화면에도 같이 걸립니다. */
   vignette: number;
+  /** 켜진 화면의 유리 반사: 비스듬히 볼 때의 최대 세기(0~1, 0이면 끔). lib/light.ts의 glassStrength */
+  glass: number;
+  /** 켜진 화면 둘레 번짐의 세기 배율(0이면 끔). 시각에 따른 세기(config/sky.ts의 screenGlow)와 곱합니다. */
+  glow: number;
 }
 
 /** 지지직 화면이 쓰는 그림의 id. gradient id는 영문 소문자·숫자·-·_뿐이라 겹치지 않습니다. */
@@ -228,12 +232,12 @@ export function versionOf(
 
 /**
  * 주소의 쿼리로 설정을 덮어씁니다(나란히 놓고 비교하거나 비용을 잴 때 씁니다).
- * `?look=plain`은 변형을 모두 끄고(색 판·확대·색조·밝기·반전·주사선·비네트), `?palettes=0|1|2`는 색 판 수만 바꿉니다.
+ * `?look=plain`은 변형을 모두 끄고(색 판·확대·색조·밝기·반전·주사선·비네트·유리 반사·화면 둘레 번짐), `?palettes=0|1|2`는 색 판 수만 바꿉니다.
  */
 export function lookFromQuery(search: string, base: LookConfig): LookConfig {
   const params = new URLSearchParams(search);
   const look: LookConfig = { ...base };
-  if (params.get("look") === "plain") Object.assign(look, { palettes: 0, zoom: 1, tint: 0, dim: 0, flip: false, scanlines: 0, vignette: 0 });
+  if (params.get("look") === "plain") Object.assign(look, { palettes: 0, zoom: 1, tint: 0, dim: 0, flip: false, scanlines: 0, vignette: 0, glass: 0, glow: 0 });
   const palettes = params.get("palettes");
   if (palettes !== null && /^[0-2]$/.test(palettes)) look.palettes = Number(palettes);
   return look;

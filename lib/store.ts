@@ -1,5 +1,7 @@
 import { create } from "zustand";
 import { NPC } from "@/config/npc";
+import type { BootMarks, BootStep } from "./boot";
+import type { IntroStage } from "./intro";
 import { INITIAL_LOAD_STATE, type LoadForce, type LoadState } from "./load";
 import * as screenActions from "./screenActions";
 import type { ScreenState } from "./screens";
@@ -63,6 +65,16 @@ interface GridState {
    */
   lockedUntil: number;
 
+  /**
+   * 접속 뒤의 단계: 불러오는 중(boot) → 시작 연출(intro) → 조작 가능(ready). ready가 되기 전에는 이동·시점·점프·C·클릭 줌인·
+   * 빠른 메뉴를 받지 않습니다(lib/intro.ts). 3D를 쓸 수 없을 때도 메뉴를 쓰도록 ready로 둡니다.
+   */
+  stage: IntroStage;
+  /** 이 접속에서 인트로를 재생할지. BootScreen이 처음에 정하고, 카메라는 불러오는 동안 시작 구도에 서 있을지를 이것으로 압니다. */
+  introPlanned: boolean;
+  /** 불러오기 단계별로 끝난 시각(performance.now(), ms)과, 장면이 오류로 멈췄을 때의 사유 */
+  boot: { marks: BootMarks; failed: string | null };
+
   setRendererBackend: (backend: RendererBackend) => void;
   setHovered: (id: string | null) => void;
   setNearby: (id: string | null) => void;
@@ -89,6 +101,11 @@ interface GridState {
   talkToNpc: () => void;
   /** 지금부터 ms 동안 TV 조작을 잠급니다. 시간이 지나면 스스로 풀립니다. */
   lockTv: (ms: number) => void;
+  setStage: (stage: IntroStage) => void;
+  planIntro: (planned: boolean) => void;
+  /** 불러오기 단계 하나가 끝났을 때. 처음 한 번만 적습니다. */
+  markBoot: (step: BootStep) => void;
+  failBoot: (reason: string) => void;
 }
 
 /** TV 조작이 잠겨 있는지. 시각을 직접 비교하므로 해제 타이머가 늦게 돌아도(가려진 탭) 정확합니다. */
@@ -122,6 +139,9 @@ export const useGridStore = create<GridState>((set) => ({
   npc: { alert: false, at: null },
   npcTalking: false,
   lockedUntil: 0,
+  stage: "boot",
+  introPlanned: false,
+  boot: { marks: {}, failed: null },
 
   setRendererBackend: (rendererBackend) => set({ rendererBackend }),
   setHovered: (hoveredId) => set({ hoveredId }),
@@ -191,6 +211,15 @@ export const useGridStore = create<GridState>((set) => ({
     // 끝나는 시각에 값을 0으로 돌려, 잠금 여부를 구독하는 쪽(HUD)이 다시 그려지게 합니다.
     lockTimer = setTimeout(() => set({ lockedUntil: 0 }), ms);
   },
+  setStage: (stage) => set({ stage }),
+  planIntro: (introPlanned) => set({ introPlanned }),
+  markBoot: (step) =>
+    set((state) =>
+      state.boot.marks[step] !== undefined
+        ? state
+        : { boot: { ...state.boot, marks: { ...state.boot.marks, [step]: Math.round(performance.now()) } } },
+    ),
+  failBoot: (reason) => set((state) => (state.boot.failed ? state : { boot: { ...state.boot, failed: reason } })),
 }));
 
 /** 잠금 여부를 구독할 때 쓰는 선택자. 막을지 말지를 판단할 때는 시각을 비교하는 isTvLocked를 씁니다. */

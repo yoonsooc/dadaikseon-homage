@@ -44,9 +44,214 @@ body {
     );
 }
 
-/* 장면을 불러오는 동안의 안내 글자: 어두운 하늘에서는 밝게 */
-html[data-sky-tone="dark"] .boot-label {
-  color: rgb(214 217 222 / 0.7);
+/* ---------- 불러오기 화면과 인트로 ---------- */
+/* 정적 HTML에 처음부터 있는 덮개(components/ui/BootScreen). 배경은 스튜디오 배경과 같은 하늘 그라데이션이라 걷힐 때 이어지고,
+   색은 <head>의 하늘 스크립트가 첫 페인트 전에 심은 --sky-0~3과 data-sky-tone을 씁니다.
+   z-index는 HUD(10)와 글 패널(20) 사이: 글 주소로 들어오면 글 패널은 불러오는 동안에도 읽을 수 있습니다. */
+.boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 15;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: radial-gradient(
+    120% 90% at 50% 42%,
+    var(--sky-0, #c8cbd1) 0%,
+    var(--sky-1, #a0a4ac) 32%,
+    var(--sky-2, #686c75) 64%,
+    var(--sky-3, #2c2e34) 100%
+  );
+  transition:
+    opacity 0.6s ease,
+    visibility 0s linear 0s;
+}
+
+/* 걷히는 시간은 config/world.ts의 BOOT.fadeMs와 맞춥니다. */
+.boot-screen[data-state="done"] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition:
+    opacity 0.6s ease,
+    visibility 0s linear 0.6s;
+}
+
+/* 3D를 쓸 수 없을 때: 덮개는 투명하게 두고 안내 판만 받습니다. HUD의 메뉴가 그대로 보이고 눌립니다. */
+.boot-screen[data-state="failed"] {
+  background: transparent;
+  pointer-events: none;
+}
+
+.boot-card {
+  display: grid;
+  justify-items: center;
+  gap: 1.1rem;
+  width: min(25rem, 100%);
+}
+
+.boot-wordmark {
+  font-family: var(--font-display);
+  /* 한 줄로 둡니다. 글자 사이를 넓힌 표시 글꼴이라 카드 폭(25rem) 안에 들도록 상한을 2rem으로 낮췄습니다(2.2rem이면 408px로 8px 넘침). */
+  font-size: clamp(1.3rem, 6vw, 2rem);
+  white-space: nowrap;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  color: #fff;
+  text-shadow: 0 1px 14px rgb(0 0 0 / 0.45);
+}
+
+html[data-sky-tone="light"] .boot-wordmark {
+  color: var(--color-ink);
+  text-shadow: 0 1px 12px rgb(255 255 255 / 0.75);
+}
+
+.boot-panel {
+  display: grid;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.9rem 1rem;
+  font-size: 0.68rem;
+  pointer-events: auto;
+}
+
+.boot-head {
+  display: flex;
+  justify-content: space-between;
+  color: #fff;
+}
+
+.boot-bar {
+  height: 3px;
+  overflow: hidden;
+  background: rgb(255 255 255 / 0.16);
+}
+
+.boot-bar > span {
+  display: block;
+  height: 100%;
+  background: #fff;
+  transform: scaleX(var(--boot-ratio, 0));
+  transform-origin: left;
+  transition: transform 0.3s ease;
+}
+
+.boot-steps {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--color-studio-300);
+}
+
+.boot-steps li[data-done="true"] {
+  color: var(--color-studio-100);
+}
+
+.boot-steps li[data-current="true"] {
+  color: #fff;
+}
+
+.boot-mark {
+  display: inline-block;
+  width: 3.4em;
+  white-space: pre;
+}
+
+.boot-steps li[data-done="true"] .boot-mark {
+  color: #a3e635;
+}
+
+/* JS가 오기 전에도 멈춘 화면으로 보이지 않게 지금 단계의 표시만 깜박입니다. */
+.boot-steps li[data-current="true"] .boot-mark {
+  animation: boot-blink 1s steps(2, start) infinite;
+}
+
+@keyframes boot-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.boot-failure {
+  text-transform: none;
+  letter-spacing: 0.04em;
+}
+
+.boot-note {
+  color: var(--color-studio-100);
+  line-height: 1.6;
+}
+
+.boot-links {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.boot-links a {
+  color: #fff;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.boot-links a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* 인트로 중의 건너뛰기 안내. 터치 기기에서는 탭으로 적습니다. */
+.intro-skip {
+  position: fixed;
+  left: 50%;
+  bottom: max(1.5rem, env(safe-area-inset-bottom));
+  z-index: 15;
+  transform: translateX(-50%);
+  padding: 0.4rem 0.8rem;
+  font-size: 0.62rem;
+  pointer-events: none;
+  animation: intro-skip-in 0.6s ease 0.4s both;
+}
+
+.intro-skip-tap {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .intro-skip-key {
+    display: none;
+  }
+
+  .intro-skip-tap {
+    display: inline;
+  }
+}
+
+@keyframes intro-skip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* HUD: 불러오는 동안과 인트로 중에는 숨겼다가(HudOverlay의 data-stage, inert) 조작이 풀릴 때 서서히 나타납니다. */
+.hud-safe[data-stage] {
+  transition: opacity 0.6s ease;
+}
+
+.hud-safe[data-stage="boot"],
+.hud-safe[data-stage="intro"] {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .boot-screen,
+  .boot-screen[data-state="done"],
+  .boot-bar > span,
+  .hud-safe[data-stage] {
+    transition: none;
+  }
+
+  .boot-steps li[data-current="true"] .boot-mark,
+  .intro-skip {
+    animation: none;
+  }
 }
 
 /* 부하 초과: 같은 구도의 붉은 층을 배경 위(캔버스와 DOM 화면 아래)에 깔아 두고 불투명도만 바꿉니다.
@@ -416,6 +621,13 @@ html[data-sky-tone="dark"] .boot-label {
   margin-left: 0.3rem;
 }
 
+/* 어두운 하늘(저녁·밤): 바닥의 밝은 곳 위에서도 대비 4.5 이상이 되게 키 안내 글자에 어두운 반투명 바탕을 깝니다.
+   밝은 하늘에서는 아래 규칙이 흰 바탕으로 바꿉니다. */
+.hud-keys span:not(.sr-only) {
+  background: rgb(11 11 13 / 0.72);
+  padding: 0.1rem 0.3rem;
+}
+
 /* 지금 누를 수 있는 키는 대상 모니터의 강조색으로 켭니다 */
 .hud-keys li[data-active="true"] kbd {
   border-color: var(--accent, #fff);
@@ -468,6 +680,10 @@ html[data-sky-tone="light"] .hud-keys li[data-active="true"] span {
     linear-gradient(90deg, #fff 0 1px, transparent 1px) left bottom / 8px 5px repeat-x,
     linear-gradient(#fff, #fff) left bottom / 100% 1px no-repeat;
   text-shadow: 0 1px 10px rgb(0 0 0 / 0.5);
+  /* 부제도 같은 이유로 어두운 반투명 바탕을 깝니다(밝은 하늘에서는 위의 흰 바탕). 눈금자는 바탕 위에 그립니다. */
+  background-color: rgb(11 11 13 / 0.62);
+  padding-inline: 0.35rem;
+  padding-top: 0.15rem;
 }
 
 .hud-menu {

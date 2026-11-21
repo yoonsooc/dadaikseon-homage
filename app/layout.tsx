@@ -1,12 +1,14 @@
 import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Michroma } from "next/font/google";
 import { SceneLoader } from "@/components/canvas/SceneLoader";
+import { BootScreen } from "@/components/ui/BootScreen";
 import { HudOverlay } from "@/components/ui/HudOverlay";
 import { LoadMonitor } from "@/components/ui/LoadMonitor";
 import { SkyClock } from "@/components/ui/SkyClock";
 import { getGradients } from "@/lib/gradients";
 import { getAllPosts } from "@/lib/mdx";
 import { skyBootScript } from "@/lib/sky";
+import { SITE_NAME } from "@/lib/title";
 import { getTrends } from "@/lib/trends";
 import "./globals.css";
 
@@ -19,9 +21,9 @@ const mono = IBM_Plex_Mono({ weight: ["400", "500"], subsets: ["latin"], variabl
 const SKY_BOOT = skyBootScript();
 
 export const metadata: Metadata = {
-  title: { default: "GRID SYSTEM", template: "%s — GRID SYSTEM" },
+  title: { default: SITE_NAME, template: `%s — ${SITE_NAME}` },
   description:
-    "비스듬히 쌓인 CRT 모니터 군집을 탐색하는 3D 인터랙티브 개발자 포트폴리오와 기술 블로그.",
+    "TV 타워가 선 작은 세계를 걸어 다니며 작업과 글을 둘러보는 3D 인터랙티브 개발자 포트폴리오와 기술 블로그.",
 };
 
 export const viewport: Viewport = {
@@ -45,6 +47,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: SKY_BOOT }} />
       </head>
       <body>
+        {/* 불러오기 화면. 정적 HTML에 처음부터 들어 있어 장면이 준비될 때까지 덮고, 준비되면 인트로로 넘깁니다. */}
+        <BootScreen posts={posts.map(({ slug, title }) => ({ slug, title }))} />
         {/* 3D 캔버스와 HUD는 루트 레이아웃에 한 번만 마운트되어 라우트가 바뀌어도 유지됩니다. */}
         <SceneLoader posts={posts} gradients={gradients} trends={trends} />
         <HudOverlay posts={posts} trends={trends} />

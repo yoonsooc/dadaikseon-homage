@@ -67,6 +67,35 @@ export const FOLLOW_CAMERA = {
   heightResponse: 5,
 } as const;
 
+/**
+ * 시작 연출(인트로). 불러오기가 끝나면 이 구도에서 시작해 시작 지점의 추적 카메라 자세(WORLD.spawn, FOLLOW_CAMERA.pitch)까지
+ * 날아온 뒤 조작이 풀립니다. 경로 계산은 lib/intro.ts, 재생은 components/canvas/CameraRig.tsx.
+ */
+export const INTRO = {
+  // 시작 구도: 타워 왼쪽 앞(−3, 9)에 선 캐릭터가 타워 쪽에서 왼쪽으로 0.15rad(약 8.6°) 비낀 방향(yaw π + 0.15)을 보고
+  // 시점을 끝까지 올린(minPitch) 추적 카메라 자세. 카메라는 (−2.03, 0.33, 15.43)에서 타워 왼쪽 위를 약 60° 올려다봅니다.
+  // 초점이 타워 왼쪽에 있어 타워는 화면 가운데보다 오른쪽에, 하늘의 무늬는 왼쪽에 보입니다.
+  // 캐릭터는 시작 지점(0, 36)에 있으므로 이 구도에는 보이지 않습니다.
+  from: { x: -3, z: 9, yaw: Math.PI + 0.15, pitch: FOLLOW_CAMERA.minPitch },
+  /** 시작 구도에 머무는 시간(s). 불러오기 화면이 걷히는 동안(BOOT.fadeMs) 이 구도를 보여 줍니다. */
+  hold: 0.6,
+  // 시작 구도에서 시작 자세까지 나는 시간(s). 경로는 lib/intro.ts의 introPose: 위로 솟지 않고 곧바로 물러나며
+  // 시선이 내려오고, 필드 TV 사이 틈(PROJECT INDEX와 MAIN 사이)과 캐릭터 옆을 지나 캐릭터 뒤로 들어갑니다.
+  duration: 3.6,
+  /** 진행률에 거는 GSAP 이징. power2보다 출발이 덜 굼떠 머묾이 끝나자마자 움직임이 보입니다. */
+  ease: "power1.inOut",
+} as const;
+
+/** 불러오기 화면(components/ui/BootScreen.tsx). 단계와 판정은 lib/boot.ts. */
+export const BOOT = {
+  // 이 시간(ms)이 지나도 준비가 끝나지 않으면: 렌더러가 떴으면 그대로 시작하고, 렌더러조차 없으면 3D 없는 안내를 보여 줍니다.
+  timeoutMs: 15000,
+  /** 환경맵과 화면 그림이 준비된 뒤 실제로 그려야 하는 프레임 수. WebGPU는 첫 몇 프레임에 파이프라인을 만듭니다. */
+  settleFrames: 3,
+  /** 불러오기 화면이 사라지는 시간(ms). app/globals.css의 .boot-screen 전환과 맞춥니다. */
+  fadeMs: 600,
+} as const;
+
 export const INTERACTION = {
   /** 화면 앞 지점에서 이 거리 안에 있어야 합니다. */
   range: 2.6,

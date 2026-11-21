@@ -16,6 +16,9 @@ import { followView, playerBody } from "./playerBody";
 
 /** 나눈 스텝이 하나씩 가져가는 점프 입력(키보드의 Space와 터치의 점프 버튼이 같은 대기열에 넣습니다) */
 const takeJump = () => consume("jump");
+/** 인트로가 끝나기 전(조작 잠금)의 입력: 움직이지 않고 점프도 없습니다. */
+const STILL = { right: 0, forward: 0, run: false };
+const noJump = () => false;
 
 interface PlayerProps {
   /** TV 앞에서 C(터치에서는 상호작용 버튼)를 눌렀을 때 */
@@ -32,8 +35,22 @@ export function Player({ onInteract }: PlayerProps) {
   const focusedId = useGridStore((state) => state.focusedId);
   const setNearby = useGridStore((state) => state.setNearby);
   const setBlocked = useGridStore((state) => state.setBlocked);
+  const stage = useGridStore((state) => state.stage);
 
-  useEffect(() => attachKeyboard(() => useGridStore.getState().focusedId === null), []);
+  // 키는 걷는 동안, 그리고 인트로가 끝난 뒤(ready)에만 받습니다. 불러오는 동안과 인트로 중의 키는 기록하지 않으므로
+  // 끝나는 순간 쌓인 입력이 한꺼번에 들어가지 않습니다.
+  useEffect(
+    () =>
+      attachKeyboard(() => {
+        const { focusedId: focused, stage: now } = useGridStore.getState();
+        return focused === null && now === "ready";
+      }),
+    [],
+  );
+  // 조작이 풀리는 순간 남은 입력(조이스틱 등)을 한 번 더 비웁니다.
+  useEffect(() => {
+    if (stage === "ready") resetInput();
+  }, [stage]);
 
   // 줌인 대상이 정해지면 캐릭터를 그 화면 앞에 세워 둡니다. C로 고른 경우뿐 아니라 메뉴·주소·클릭으로
   // 멀리서 고른 경우에도, 줌인을 풀었을 때 캐릭터가 그 TV 앞에 서서 화면을 보고 있게 됩니다.
@@ -56,13 +73,15 @@ export function Player({ onInteract }: PlayerProps) {
     const walking = focusedId === null;
 
     if (walking) {
+      // 인트로가 끝나기 전에는 몸의 물리(중력·충돌)만 돌리고 입력은 읽지 않습니다.
+      const locked = useGridStore.getState().stage !== "ready";
       // Q/E/R/F는 시점만 돌립니다. 이동 방향이 시점 기준이라 이동보다 먼저 적용하고,
       // 멈췄다 돌아온 긴 프레임에 시점이 한꺼번에 돌지 않게 시간을 자릅니다.
-      Object.assign(followView, turnView(followView, readLook(), Math.min(delta, MAX_FRAME)));
+      if (!locked) Object.assign(followView, turnView(followView, readLook(), Math.min(delta, MAX_FRAME)));
 
       // 카메라가 보는 방향 기준의 입력을 월드 좌표로 옮깁니다. 정면 (sin, cos), 오른쪽 (-cos, sin).
       // A/D는 시점을 돌리지 않는 순수한 좌우 이동입니다.
-      const move = readMove();
+      const move = locked ? STILL : readMove();
       const sin = Math.sin(followView.yaw);
       const cos = Math.cos(followView.yaw);
       const intent = {
@@ -73,7 +92,7 @@ export function Player({ onInteract }: PlayerProps) {
       // 긴 프레임은 1/60초 스텝으로 나눠 돌리고, 그 사이 눌린 점프는 스텝마다 하나씩 차례로 적용합니다.
       Object.assign(
         playerBody,
-        advanceCharacter(playerBody, intent, takeJump, WORLD_COLLIDERS, CHARACTER, WORLD.radius, delta),
+        advanceCharacter(playerBody, intent, locked ? noJump : takeJump, WORLD_COLLIDERS, CHARACTER, WORLD.radius, delta),
       );
 
       // 앞에 선 TV가 고장 난 화면이면 C의 대상은 없습니다. 그 TV는 안내(HUD)에 고장이라고 알리는 데만 씁니다.
@@ -83,7 +102,7 @@ export function Player({ onInteract }: PlayerProps) {
       );
       if (nearby !== store.nearbyId) setNearby(nearby);
       if (blocked !== store.blockedId) setBlocked(blocked);
-      if (consume("interact") && nearby) {
+      if (!locked && consume("interact") && nearby) {
         // NPC에게는 말을 걸고(TV 조작이 잠긴 동안에도 됩니다), TV는 줌인합니다.
         if (nearby === NPC_ID) {
           useGridStore.getState().talkToNpc();
