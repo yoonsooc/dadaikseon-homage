@@ -81,7 +81,8 @@ export const INTRO = {
   hold: 0.6,
   // 시작 구도에서 시작 자세까지 나는 시간(s). 경로는 lib/intro.ts의 introPose: 위로 솟지 않고 곧바로 물러나며
   // 시선이 내려오고, 필드 TV 사이 틈(PROJECT INDEX와 MAIN 사이)과 캐릭터 옆을 지나 캐릭터 뒤로 들어갑니다.
-  duration: 3.6,
+  // 2026-11-21 사용자 요청("시작 애니메이션 속도를 더 빠르게")으로 3.6초에서 줄였습니다.
+  duration: 2.2,
   /** 진행률에 거는 GSAP 이징. power2보다 출발이 덜 굼떠 머묾이 끝나자마자 움직임이 보입니다. */
   ease: "power1.inOut",
 } as const;

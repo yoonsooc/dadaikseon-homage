@@ -319,3 +319,10 @@ HUD 부제 `Ver 0.3`은 고치지 않았습니다.
 ### 10.9 검증 스크립트
 
 임시 폴더 `/tmp/grid-system-verify/p9`(저장소 밖): `p9.mjs`(인트로 경로 기록, 불러오기 제목, 필드 TV 반사, 비용 전후. 바꾸기 전 빌드를 `srv/`에 복사해 3212로 띄움), `p9b.mjs`(제목 다시 재기, 필드 TV에 gradient를 넣어 찍기), `run-all.sh`(p9 → `p7 main-webgpu main-webgl2` → `p8 s-webgpu-night s-webgl2-night`(`PH=adjust`) → `p5e main-webgpu reg-stairs-webgpu`), `sheet9.py`(이 장의 사진과 밝기). `p7/p7.tpl.mjs`의 자세 재현을 새 시작 구도로 바꿨습니다.
+
+## 11. 시작 연출 속도
+
+사용자의 말(원문): "시작 애니메이션 속도를 더 빠르게 하고 나머지는 권장대로 진행"
+
+- `INTRO.duration`을 3.6초에서 2.2초로 줄였습니다. 머묾 0.6초는 불러오기 화면이 걷히는 시간(`BOOT.fadeMs` 600ms)과 맞춘 값이라 그대로 두어, 전체는 4.2초에서 2.8초가 됩니다. 경로(`lib/intro.ts`)와 이징(`power1.inOut`)은 바꾸지 않았습니다.
+- 검증: 타입·린트·테스트·빌드, 미리보기에서 인트로 점검(`/tmp/grid-system-verify/p7/run-p7.sh main-webgpu`)으로 끝 자세가 `?intro=off`의 시작 자세와 같은지, 잠금과 건너뛰기가 그대로인지 확인했습니다. 결과는 조율 세션의 보고에 있습니다.
