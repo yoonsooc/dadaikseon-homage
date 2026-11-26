@@ -8,7 +8,7 @@ import { attachKeyboard, consume, readLook, readMove, resetInput } from "@/lib/i
 import { pickInteractable, splitTarget } from "@/lib/interaction";
 import { NPC_ID } from "@/lib/npc";
 import { isBroken } from "@/lib/screens";
-import { useGridStore } from "@/lib/store";
+import { canControl, useGridStore } from "@/lib/store";
 import { findTv, type TvUnit } from "@/lib/tvs";
 import { Character, type CharacterMotion } from "./Character";
 import { activeWorld } from "./activeWorld";
@@ -36,22 +36,22 @@ export function Player({ onInteract }: PlayerProps) {
   const focusedId = useGridStore((state) => state.focusedId);
   const setNearby = useGridStore((state) => state.setNearby);
   const setBlocked = useGridStore((state) => state.setBlocked);
-  const stage = useGridStore((state) => state.stage);
+  const controllable = useGridStore(canControl);
 
   // 키는 걷는 동안, 그리고 인트로가 끝난 뒤(ready)에만 받습니다. 불러오는 동안과 인트로 중의 키는 기록하지 않으므로
   // 끝나는 순간 쌓인 입력이 한꺼번에 들어가지 않습니다.
   useEffect(
     () =>
       attachKeyboard(() => {
-        const { focusedId: focused, stage: now } = useGridStore.getState();
-        return focused === null && now === "ready";
+        const state = useGridStore.getState();
+        return state.focusedId === null && canControl(state);
       }),
     [],
   );
-  // 조작이 풀리는 순간 남은 입력(조이스틱 등)을 한 번 더 비웁니다.
+  // 조작이 풀리는 순간(인트로 끝, 미래 전환 연출 끝) 남은 입력(조이스틱 등)을 한 번 더 비웁니다.
   useEffect(() => {
-    if (stage === "ready") resetInput();
-  }, [stage]);
+    if (controllable) resetInput();
+  }, [controllable]);
 
   // 줌인 대상이 정해지면 캐릭터를 그 화면 앞에 세워 둡니다. C로 고른 경우뿐 아니라 메뉴·주소·클릭으로
   // 멀리서 고른 경우에도, 줌인을 풀었을 때 캐릭터가 그 TV 앞에 서서 화면을 보고 있게 됩니다.
@@ -74,8 +74,8 @@ export function Player({ onInteract }: PlayerProps) {
     const walking = focusedId === null;
 
     if (walking) {
-      // 인트로가 끝나기 전에는 몸의 물리(중력·충돌)만 돌리고 입력은 읽지 않습니다.
-      const locked = useGridStore.getState().stage !== "ready";
+      // 인트로가 끝나기 전과 미래 전환 연출 중에는 몸의 물리(중력·충돌)만 돌리고 입력은 읽지 않습니다.
+      const locked = !canControl(useGridStore.getState());
       // Q/E/R/F는 시점만 돌립니다. 이동 방향이 시점 기준이라 이동보다 먼저 적용하고,
       // 멈췄다 돌아온 긴 프레임에 시점이 한꺼번에 돌지 않게 시간을 자릅니다.
       if (!locked) Object.assign(followView, turnView(followView, readLook(), Math.min(delta, MAX_FRAME)));

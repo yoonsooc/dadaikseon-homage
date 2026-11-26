@@ -44,8 +44,9 @@ export interface Solid {
 }
 
 /**
- * (x, z)에 반지름 bodyRadius인 몸이 서 있을 때 겹치는 경사로의 단단한 구간들. 판은 띠 안쪽 끝~바깥 끝, 난간벽은 양쪽 끝의
- * parapetThickness 폭입니다. 몸의 반지름만큼 띠를 넓혀 보므로 가장자리에 반쯤 걸쳐도 그 위에 서거나 막힙니다(상자 충돌과 같은 규칙).
+ * (x, z)에 반지름 bodyRadius인 몸이 서 있을 때 겹치는 경사로의 단단한 구간들. 판은 띠 안쪽 끝~바깥 끝, 난간벽은 안쪽 끝(탑 쪽)의
+ * parapetThickness 폭입니다. 바깥 끝은 홀 벽에 붙어 있어 난간벽이 없습니다(벽이 걷는 경계, 미래 세계에서는 열린 끝).
+ * 몸의 반지름만큼 띠를 넓혀 보므로 가장자리에 반쯤 걸쳐도 그 위에 서거나 막힙니다(상자 충돌과 같은 규칙).
  * 방위는 몸 가운데의 것만 봅니다(경사로가 아주 완만해서 몸 폭 안의 높이 차는 2cm 안쪽).
  */
 export function rampSolids(x: number, z: number, bodyRadius = 0): Solid[] {
@@ -53,13 +54,11 @@ export function rampSolids(x: number, z: number, bodyRadius = 0): Solid[] {
   const near = r - bodyRadius;
   const far = r + bodyRadius;
   if (far < RAMP.innerRadius || near > RAMP_OUTER) return [];
-  const overlaps = (a: number, b: number) => far >= a && near <= b;
-  const onInner = overlaps(RAMP.innerRadius, RAMP.innerRadius + RAMP.parapetThickness);
-  const onOuter = overlaps(RAMP_OUTER - RAMP.parapetThickness, RAMP_OUTER);
+  const onInner = far >= RAMP.innerRadius && near <= RAMP.innerRadius + RAMP.parapetThickness;
   const solids: Solid[] = [];
   for (const sweep of rampSweeps(x, z)) {
     const h = rampHeightAt(sweep);
-    const top = onInner || onOuter ? h + RAMP.parapetHeight : h;
+    const top = onInner ? h + RAMP.parapetHeight : h;
     solids.push({ lo: h - RAMP.thickness, hi: top });
   }
   return solids;
@@ -156,8 +155,9 @@ export function outsideHall(x: number, z: number, bodyRadius: number): boolean {
 }
 
 /**
- * 홀 밖의 캐릭터를 옮길 가장 가까운 홀 안쪽 바닥(y = 0). 같은 방위에서 벽 안쪽 rescueInset만큼(경사로 바깥 끝과 벽 사이 틈)이고,
+ * 홀 밖의 캐릭터를 옮길 가장 가까운 홀 안쪽 바닥(y = 0). 같은 방위에서 벽 안쪽 rescueInset만큼(경사로 아래)이고,
  * 그 자리를 낮은 경사로가 막고 있으면 같은 방위의 탑과 경사로 사이 빈 바닥(rescueFallbackRadius)으로 옮깁니다.
+ * 이 빈 바닥은 미래 탑의 밑동·디딤돌(약 9.3m)과 경사로 안쪽 끝(11.5m) 사이라 되감기 연출 중에도 탑에 박히지 않습니다.
  */
 export function rescuePoint(x: number, z: number, character: HallTuning): { x: number; z: number } {
   const angle = Math.hypot(x, z) > 1e-6 ? azimuth(x, z) : 0;

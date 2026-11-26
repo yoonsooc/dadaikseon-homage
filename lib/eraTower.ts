@@ -9,7 +9,7 @@
 // 4  2018: 다시 위쪽부터 고장 → 위에서부터 차례로 모두 꺼짐, 홀 조명이 어두워짐
 // 5a~5d 복원: 지금은 2018의 꺼진 모습을 그대로 둡니다(비계·장막·LCD 교체는 Phase 12)
 // 6  2022 재점등: 은색 탑이 맨 아래 줄부터 다시 켜지고 전구가 켜짐
-// 7a~ 미래: 지금의 12단 세계로 바뀜(홀과 원작 탑은 숨김). 경계 앞뒤로 짧게 암전
+// 7a~ 미래: 지금의 12단 세계로 바뀜(홀과 원작 탑은 숨김, 경사로만 남음). 바뀌는 연출은 lib/transition.ts(시간의 함수)
 
 import { ERA_SWITCH, HALL_LIGHT } from "../config/hall.ts";
 import { eraAt, eraSpans } from "./era.ts";
@@ -41,8 +41,6 @@ export interface EraScene {
   hallLight: number;
   /** 꼭대기 빨간 전구가 켜졌는지 */
   bulb: boolean;
-  /** 원작 → 미래 전환의 암전(0~1, 경계에서 1) */
-  blackout: number;
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -116,15 +114,9 @@ export function unitAt(progress: number, key: UnitKey): UnitEra {
   }
 }
 
-/** 원작 → 미래 전환의 암전: 경계(FUTURE_START)에서 1, 앞뒤 blackout만큼 떨어지면 0(삼각형) */
-export function switchBlackout(progress: number): number {
-  return clamp01(1 - Math.abs(progress - FUTURE_START) / ERA_SWITCH.blackout);
-}
-
-/** 진행률에서의 세계(홀/미래), 홀 조명, 전구, 암전 */
+/** 진행률에서의 세계(홀/미래), 홀 조명, 전구 */
 export function eraScene(progress: number): EraScene {
   const { id, local: l } = eraAt(progress);
-  const blackout = switchBlackout(progress);
   const world: WorldMode = progress >= FUTURE_START ? "future" : "hall";
   const { dark, full, dim } = HALL_LIGHT;
   let hallLight: number;
@@ -162,7 +154,7 @@ export function eraScene(progress: number): EraScene {
       hallLight = full;
       bulb = true;
   }
-  return { world, hallLight, bulb, blackout };
+  return { world, hallLight, bulb };
 }
 
 /**

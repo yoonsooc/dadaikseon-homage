@@ -2,15 +2,20 @@
 
 import { useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
-import type { Group } from "three";
+import type { Group, Material, Mesh, Texture } from "three";
+import { HALL, RAMP } from "@/config/hall";
+import { SHIFT } from "@/config/transition";
 import { CHARACTER } from "@/config/world";
+import { hallDim } from "@/lib/collapse";
 import { eraScene, rescueBlackout, type WorldMode } from "@/lib/eraTower";
-import { HALL } from "@/config/hall";
 import { outsideHall, rescuePoint } from "@/lib/hall";
+import { pushFromTower, towerReachAt } from "@/lib/morph";
 import { useGridStore } from "@/lib/store";
+import { isForward, shiftAmount, shiftFlash, shiftShade, skipShift, stepShift } from "@/lib/transition";
 import { ORIGINAL_LAYOUT, activeWorld, enterWorld } from "./activeWorld";
-import { eraLight, eraOverlay, eraWarmup } from "./eraSignals";
+import { eraFlash, eraLight, eraOverlay, eraShift, eraWarmup } from "./eraSignals";
 import { playerBody } from "./playerBody";
+import { MORPH_PLAN } from "./shiftPlan";
 
 /** 구출 암전이 시작된 시각(performance.now(), ms). 없으면 null */
 const rescue: { since: number | null } = { since: null };
@@ -27,30 +32,72 @@ function needsRescue(): boolean {
 }
 
 /**
- * 시기(진행률)에 맞춰 세계를 바꿉니다: 원작 홀(0 ~ 6)과 미래 세계(7a ~). 보이는 묶음, 걷는 영역·충돌체·C 대상(activeWorld),
- * 조명 세기(eraLight), 전환의 암전(eraOverlay)을 정합니다. 모두 진행률의 함수라 되감기도 그대로 거꾸로 갑니다.
- * 미래에서 홀로 돌아올 때 캐릭터가 홀 밖에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다(시나리오 3절).
- * 우선순위 -2: 캐릭터 이동(Player, -1)보다 먼저 돌아 같은 프레임의 이동이 새 세계의 영역을 씁니다.
- * hall과 future는 두 세계의 장면이고, 여기서 묶음(group)으로 감싸 보이고 숨깁니다.
+ * 미래 세계의 텍스처를 미리 GPU에 올림. 셰이더는 불러오는 동안 미리 만들지만(compileAsync), Trend 썸네일·하늘 스크린처럼 나중에 도착하는
+ * 텍스처는 처음 그려지는 프레임에 올라가 그 프레임이 1초쯤 멈췄습니다(WebGL2, 연출 중 하늘이 처음 보일 때와 미래 탑으로 바뀔 때, 측정).
+ * 홀 시기(연출이 없을 때)에 1초마다 미래 묶음을 훑어 아직 올리지 않은 텍스처를 모으고, 한 프레임에 하나씩 renderer.initTexture로 올립니다.
  */
-export function EraWorld({ hall: hallScene, future: futureScene }: { hall: ReactNode; future: ReactNode }) {
-  const hall = useRef<Group>(null);
-  const future = useRef<Group>(null);
-  const warming = useRef(false);
-  useFrame((state) => {
-    const store = useGridStore.getState();
-    const progress = store.era.progress;
-    const scene = eraScene(progress);
-    const mode: WorldMode = scene.world;
-    eraLight.factor = mode === "hall" ? scene.hallLight : 1;
+const warmTextures = { seen: new WeakSet<Texture>(), queue: [] as Texture[], scannedAt: 0 };
 
-    // 미리 만들기: 환경맵·모델·화면 그림이 다 오면 두 세계를 함께 보이게 한 채 compileAsync로 모든 재질의 셰이더(파이프라인)를 만듭니다.
-    // 불러오기 화면이 덮고 있는 동안이고, 끝날 때까지 불러오기의 마지막 단계(BootFrames)가 기다립니다.
+function collectTextures(groups: Array<Group | null>): void {
+  for (const group of groups) {
+    group?.traverse((object) => {
+      const material = (object as Mesh).material as (Material & { map?: Texture | null }) | Material[] | undefined;
+      for (const m of Array.isArray(material) ? material : material ? [material] : []) {
+        const map = (m as Material & { map?: Texture | null }).map;
+        if (map && map.image && !warmTextures.seen.has(map)) {
+          warmTextures.seen.add(map);
+          warmTextures.queue.push(map);
+        }
+      }
+    });
+  }
+}
+
+function setOpacity(element: HTMLDivElement | null, value: number) {
+  if (!element) return;
+  const text = value > 0.001 ? value.toFixed(3) : "0";
+  if (element.style.opacity !== text) element.style.opacity = text;
+}
+
+interface EraWorldProps {
+  /** 원작 홀(벽·천장·바닥). 미래로 바뀌는 동안 무너지는 조각은 Collapse가 그립니다. */
+  hall: ReactNode;
+  /** 원작 탑(1,003대). 바뀌는 동안은 MorphTower가 대신 그립니다. */
+  original: ReactNode;
+  /** 미래 세계의 바닥·하늘·필드 TV. 바뀌는 동안 무너지는 벽 너머로 드러납니다. */
+  future: ReactNode;
+  /** 미래 탑(901대). 바뀌는 연출의 번쩍임(swapAt)에서 MorphTower와 바뀝니다. */
+  tower: ReactNode;
+  /** NPC. 미래 세계가 다 선 뒤에 나옵니다. */
+  npc: ReactNode;
+}
+
+/**
+ * 시기에 맞춰 세계를 바꿉니다: 원작 홀(0 ~ 6)과 미래 세계(7a ~). 보이는 묶음, 걷는 영역·충돌체·C 대상(activeWorld), 조명 세기(eraLight)를 정합니다.
+ * 경계를 넘을 때의 연출(lib/transition)은 여기서 시간을 셉니다: EraScroll이 시작하면 매 프레임 stepShift로 A(eraShift.amount)를 내고,
+ * 끝나거나 건너뛰면 idle로 돌립니다. A가 정하는 것: 묶음 보이기, 홀이 어두워짐, 자라는 탑이 캐릭터를 밀어냄, 흰 번쩍임·동작 줄이기의 암전.
+ * 연출이 없으면 A는 진행률만의 함수(경계 앞 0, 뒤 1)라 되감기도 그대로 거꾸로 갑니다.
+ * 미래에서 홀로 돌아올 때(되감기를 시작할 때) 캐릭터가 홀 밖에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다(시나리오 3절).
+ * 우선순위 -2: 캐릭터 이동(Player, -1)보다 먼저 돌아 같은 프레임의 이동이 새 세계의 영역을 씁니다.
+ */
+export function EraWorld({ hall: hallScene, original, future: futureScene, tower, npc }: EraWorldProps) {
+  const hall = useRef<Group>(null);
+  const originalGroup = useRef<Group>(null);
+  const future = useRef<Group>(null);
+  const towerGroup = useRef<Group>(null);
+  const npcGroup = useRef<Group>(null);
+  const warming = useRef(false);
+  const lastRun = useRef(-1);
+  useFrame((state, delta) => {
+    const store = useGridStore.getState();
+
+    // 미리 만들기: 환경맵·모델·화면 그림이 다 오면 모든 묶음을 함께 보이게 한 채 compileAsync로 모든 재질의 셰이더(파이프라인)를 만듭니다.
+    // 불러오기 화면이 덮고 있는 동안이고, 끝날 때까지 불러오기의 마지막 단계(BootFrames)가 기다립니다. 연출용 묶음(MorphTower, Collapse)도
+    // eraWarmup.done 전에는 스스로 보이게 둡니다.
     const { marks } = store.boot;
     if (!eraWarmup.done && !warming.current && marks.models !== undefined && marks.environment !== undefined && marks.screens !== undefined) {
       warming.current = true;
-      if (hall.current) hall.current.visible = true;
-      if (future.current) future.current.visible = true;
+      for (const group of [hall, originalGroup, future, towerGroup, npcGroup]) if (group.current) group.current.visible = true;
       const renderer = state.gl as unknown as { compileAsync?: (scene: object, camera: object) => Promise<unknown> };
       Promise.resolve(renderer.compileAsync?.(state.scene, state.camera))
         .catch(() => undefined)
@@ -60,32 +107,96 @@ export function EraWorld({ hall: hallScene, future: futureScene }: { hall: React
         });
     }
     if (warming.current) return;
-    if (hall.current) hall.current.visible = mode === "hall";
-    if (future.current) future.current.visible = mode === "future";
+
+    // 연출의 시간(건너뛰기면 바로 끝)
+    const before = eraShift.state;
+    if (before.phase !== "idle") {
+      if (eraShift.run !== lastRun.current) {
+        // 연출마다 한 번: 카메라가 있는 방위(벽이 이쪽부터 무너지고 카메라가 이쪽으로 빠져나감)
+        lastRun.current = eraShift.run;
+        eraShift.azimuth = Math.atan2(state.camera.position.x, state.camera.position.z);
+      }
+      const step = eraShift.skip ? skipShift(before) : stepShift(before, Math.min(delta, 0.1));
+      eraShift.skip = false;
+      eraShift.state = step.state;
+      if (step.finished) store.setShift("idle");
+    } else {
+      eraShift.skip = false;
+    }
+    const shift = eraShift.state;
+    const progressNow = useGridStore.getState().era.progress;
+    const a = shiftAmount(shift, progressNow);
+    eraShift.amount = a;
+
+    // 걷는 세계: 앞으로 가는 연출 동안은 홀(끝나면 미래), 되감기는 시작부터 홀
+    const mode: WorldMode = isForward(shift.phase) ? "hall" : eraScene(progressNow).world;
+    const scene = eraScene(progressNow);
+    const shifting = shift.phase === "forward" || shift.phase === "reverse";
+    eraLight.factor = mode === "hall" && !shifting ? scene.hallLight : shifting ? hallDim(a) : 1;
+
+    // 보이는 묶음: 홀은 A < 1, 원작 탑은 A = 0, 미래(바닥·하늘·필드 TV)는 A > 0, 미래 탑은 번쩍임 뒤, NPC는 A = 1
+    if (hall.current) hall.current.visible = a < 1;
+    if (originalGroup.current) originalGroup.current.visible = a <= 0;
+    if (future.current) future.current.visible = a > 0;
+    if (towerGroup.current) towerGroup.current.visible = shifting ? a >= SHIFT.swapAt : a >= 1;
+    if (npcGroup.current) npcGroup.current.visible = a >= 1;
 
     const now = performance.now();
     if (mode !== activeWorld.mode) {
       enterWorld(mode);
+      // 미래로 들어설 때(연출이 끝남, 건너뜀, 동작 줄이기의 전환, `?era=`) 다 자란 탑의 밑동 밖으로 옮겨 둡니다. 연출을 끝까지 본 경우와
+      // 같은 자리라 끝 상태가 어느 길로 와도 같습니다.
+      if (mode === "future") {
+        const pushed = pushFromTower(playerBody.x, playerBody.z, playerBody.y, towerReachAt(MORPH_PLAN, 1), CHARACTER.radius, RAMP.innerRadius);
+        if (pushed) Object.assign(playerBody, pushed);
+      }
       if (mode === "hall" && needsRescue()) {
         const to = rescuePoint(playerBody.x, playerBody.z, CHARACTER);
         Object.assign(playerBody, { x: to.x, y: 0, z: to.z, vx: 0, vy: 0, vz: 0, grounded: true, jumpsUsed: 0 });
         rescue.since = now;
       }
     }
+
+    // 자라는 탑이 캐릭터를 바깥으로 밀어냄(탑 표면의 속도로, 경사로 안쪽 끝보다 더 밀지 않음, 시나리오 3절)
+    if (shift.phase === "forward") {
+      const pushed = pushFromTower(playerBody.x, playerBody.z, playerBody.y, towerReachAt(MORPH_PLAN, a), CHARACTER.radius, RAMP.innerRadius);
+      if (pushed) Object.assign(playerBody, pushed);
+    }
+
+    // 홀 시기에 미래 세계의 텍스처를 하나씩 미리 올림(연출 중의 멈춤 방지)
+    if (!shifting && mode === "hall") {
+      if (now - warmTextures.scannedAt > 1000) {
+        warmTextures.scannedAt = now;
+        collectTextures([future.current, towerGroup.current, npcGroup.current]);
+      }
+      const texture = warmTextures.queue.shift();
+      const renderer = state.gl as unknown as { initTexture?: (texture: Texture) => void };
+      if (texture) {
+        try {
+          renderer.initTexture?.(texture);
+        } catch {
+          // 아직 올릴 수 없는 텍스처(그림이 덜 옴 등)는 처음 그릴 때 올라갑니다.
+        }
+      }
+    }
+
     const rescueShade = rescue.since === null ? 0 : rescueBlackout((now - rescue.since) / 1000);
     if (rescueShade === 0) rescue.since = null;
-    const overlay = eraOverlay.element;
-    if (overlay) {
-      const opacity = Math.max(scene.blackout, rescueShade);
-      const text = opacity > 0.001 ? opacity.toFixed(3) : "0";
-      if (overlay.style.opacity !== text) overlay.style.opacity = text;
-    }
+    setOpacity(eraOverlay.element, Math.max(shiftShade(shift), rescueShade));
+    setOpacity(eraFlash.element, shiftFlash(shift, a) * SHIFT.flash.opacity);
   }, -2);
   return (
     <>
       <group ref={hall}>{hallScene}</group>
+      <group ref={originalGroup}>{original}</group>
       <group ref={future} visible={false}>
         {futureScene}
+      </group>
+      <group ref={towerGroup} visible={false}>
+        {tower}
+      </group>
+      <group ref={npcGroup} visible={false}>
+        {npc}
       </group>
     </>
   );

@@ -14,6 +14,8 @@ import {
   trackPosition,
 } from "@/lib/era";
 import { useGridStore } from "@/lib/store";
+import { beginShift, gateShown, settleAfter, shiftCaption } from "@/lib/transition";
+import { eraShift } from "@/components/canvas/eraSignals";
 
 const MARKERS = eraMarkers();
 
@@ -51,6 +53,7 @@ function scrollBehavior(): ScrollBehavior {
 export function EraScroll() {
   const stage = useGridStore((state) => state.stage);
   const zoomed = useGridStore((state) => state.focusedId !== null || state.full !== "off");
+  const shifting = useGridStore((state) => state.shift !== "idle");
   const active = useGridStore((state) => activeMarker(state.era.progress, MARKERS));
   const layout = useRef<Layout>({ anchors: [], maxScroll: 0 });
   const track = useRef<HTMLDivElement>(null);
@@ -129,11 +132,24 @@ export function EraScroll() {
       // 깨어난 첫 프레임은 지난 시각이 없으므로 한 프레임(1/60초)으로 셈합니다. 긴 끊김은 followProgress가 maxStep에서 자릅니다.
       const dt = last ? (now - last) / 1000 : 1 / 60;
       last = now;
-      const { era, setEraShown } = useGridStore.getState();
-      const shown = reduced.matches ? era.target : followProgress(era.progress, era.target, dt);
+      const state = useGridStore.getState();
+      const { era, setEraShown } = state;
+      const next = reduced.matches ? era.target : followProgress(era.progress, era.target, dt);
+      // 미래 전환 연출의 문지기(lib/transition): shown이 2022 ↔ 미래 경계를 넘는 프레임이면 연출을 시작하고 경계 앞에 붙잡습니다.
+      // 3D 장면이 돌고 있을 때만(장면이 시간을 셈) 겁니다. 3D를 쓸 수 없으면 예전처럼 진행률만 바뀝니다.
+      const scene = state.boot.marks.frame !== undefined && state.boot.failed === null;
+      const gate = scene ? gateShown(era.progress, next, state.shift, reduced.matches) : { shown: next, start: null };
+      if (gate.start) {
+        eraShift.state = beginShift(gate.start);
+        eraShift.run += 1;
+        eraShift.amount = gate.start === "reverse" || gate.start === "fade-reverse" ? 1 : 0;
+        state.setShift(gate.start);
+      }
+      const shown = gate.shown;
       setEraShown(shown);
-      paintCaption(captionFor(painted ?? null, shown, era.target));
-      if (shown === era.target) {
+      const override = shiftCaption(eraShift.state);
+      paintCaption(override === undefined ? captionFor(painted ?? null, shown, era.target) : override);
+      if (shown === era.target && useGridStore.getState().shift === "idle") {
         frame = 0;
         last = 0;
         return;
@@ -147,7 +163,18 @@ export function EraScroll() {
     paintCaption(captionFor(eraAt(start.target).id, start.progress, start.target));
     wake();
     const unsubscribe = useGridStore.subscribe((state, prev) => {
-      if (state.era.target !== prev.era.target || state.era.progress !== prev.era.progress) wake();
+      if (state.era.target !== prev.era.target || state.era.progress !== prev.era.progress || state.shift !== prev.shift) wake();
+      // 앞으로 가는 연출이 끝나면(건너뛰기 포함) 스크롤을 7a의 시작으로 옮기고 shown도 그 자리에 둡니다(lib/transition의 settleAfter).
+      // 되감기가 끝나면 붙잡아 둔 자리에서 다시 target을 따라갑니다.
+      if (state.shift === "idle" && prev.shift !== "idle") {
+        const settle = settleAfter(prev.shift);
+        if (settle !== null) {
+          layout.current = measure();
+          const { anchors, maxScroll } = layout.current;
+          window.scrollTo({ top: Math.ceil(scrollFromProgress(settle, anchors, maxScroll)), behavior: "instant" });
+          useGridStore.getState().jumpEra(Math.max(settle, progressFromScroll(window.scrollY, anchors, maxScroll)));
+        }
+      }
     });
     return () => {
       unsubscribe();
@@ -178,8 +205,9 @@ export function EraScroll() {
   }, [zoomed]);
 
   // 스크롤 잠금. 불러오는 동안·인트로 중에는 시기를 바꾸지 않고(카메라 연출과 자막이 어긋나지 않게),
-  // 줌인·Full인 동안에는 휠·밀기가 페이지를 움직이지 않게 합니다. 풀면 잠그기 전의 위치에서 이어집니다.
-  const locked = stage !== "ready" || zoomed;
+  // 줌인·Full인 동안에는 휠·밀기가 페이지를 움직이지 않게 합니다. 미래 전환 연출 중에도 잠급니다(끝나면 7a의 시작으로 옮김).
+  // 풀면 잠그기 전의 위치에서 이어집니다.
+  const locked = stage !== "ready" || zoomed || shifting;
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.scroll = locked ? "locked" : "free";

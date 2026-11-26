@@ -95,13 +95,13 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
     focusDistance: 1.47,
   },
   {
-    // 오른쪽 측면
+    // 오른쪽 측면. 홀 벽(16m)에 붙은 나선 경사로(바깥 끝 16m, 무너진 뒤에도 남음)와 겹치지 않게 반지름 약 20m에 둡니다(Phase 13a, 전에는 약 16m).
     id: 'mon-east',
     codeName: 'FLD_04 // EAST',
     label: 'FIELD MONITOR 04',
     screen: 'gradient',
     gradientId: 'plasma',
-    position: onGround(16, -1.7, 1),
+    position: onGround(20, -2.1, 1),
     rotation: [0, -1.0, 0],
     scale: 1,
     defaultVideoId: 'WhWc3b3KhnY', // Spring. 처음 값 'rUxyKA_-grg'는 종료된 라이브 스트림
@@ -109,12 +109,12 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
     focusDistance: 1.4,
   },
   {
-    // 왼쪽 측면
+    // 왼쪽 측면(반지름 약 20m, 경사로 밖)
     id: 'mon-west',
     codeName: 'FLD_05 // WEST',
     label: 'FIELD MONITOR 05',
     screen: 'youtube',
-    position: onGround(-15.6, -3.3, 1),
+    position: onGround(-19.5, -4.1, 1),
     rotation: [0, 1.1, 0],
     scale: 1,
     defaultVideoId: 'R6MlUcmOul8', // Tears of Steel. 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림
@@ -122,12 +122,12 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
     focusDistance: 1.4,
   },
   {
-    // 중앙 뒤편. 바깥(뒤쪽)을 보고 있어 한 바퀴 돌아가야 화면이 보입니다.
+    // 중앙 뒤편. 바깥(뒤쪽)을 보고 있어 한 바퀴 돌아가야 화면이 보입니다(반지름 약 20m, 경사로 밖).
     id: 'mon-back',
     codeName: 'FLD_06 // BACK',
     label: 'FIELD MONITOR 06',
     screen: 'youtube',
-    position: onGround(3, -15.7, 1),
+    position: onGround(3.75, -19.6, 1),
     rotation: [0, 2.95, 0],
     scale: 1,
     defaultVideoId: 'eRsGyueVLvQ', // Sintel. 처음 값 '5qap5aO4i9A'는 종료된 라이브 스트림이라 화면이 검게만 나옴

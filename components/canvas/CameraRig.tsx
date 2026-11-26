@@ -1,15 +1,18 @@
 import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
-import { MathUtils, Matrix4, Quaternion, Vector3 } from "three";
+import { MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from "three";
+import { CINEMA } from "@/config/transition";
 import { FOLLOW_CAMERA, INTRO } from "@/config/world";
 import { FOLLOW_MIN_CLEAR, dragView, followRig } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
-import { useGridStore } from "@/lib/store";
+import { cinematicShot } from "@/lib/cinematic";
+import { canControl, useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { findTv } from "@/lib/tvs";
 import { hallClearFraction } from "@/lib/hall";
 import { activeWorld } from "./activeWorld";
+import { eraShift } from "./eraSignals";
 import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody } from "./playerBody";
 
@@ -34,6 +37,13 @@ const lookTarget = new Vector3();
 const aimTarget = new Vector3();
 const desired = new Vector3();
 const lookMatrix = new Matrix4();
+
+/** 세로 화각을 바꿈(같으면 그대로). 연출이 끝나면 추적 카메라의 화각으로 돌아옵니다. */
+function setFov(camera: PerspectiveCamera, fov: number) {
+  if (!camera.isPerspectiveCamera || Math.abs(camera.fov - fov) < 1e-3) return;
+  camera.fov = fov;
+  camera.updateProjectionMatrix();
+}
 
 /**
  * 걷는 동안에는 캐릭터 뒤를 따라가고(시점은 드래그와 Q/E/R/F 키로 돌립니다), TV를 고르면 GSAP으로
@@ -60,6 +70,8 @@ export function CameraRig() {
   const anchor = useRef(new Vector3(playerBody.x, playerBody.y, playerBody.z));
   const clear = useRef(1);
   const follow = useRef<CameraPose>({ position: new Vector3(), quaternion: new Quaternion() });
+  /** 끝 시선(CINEMA.endPitch)을 정한 연출 번호 */
+  const endPitchRun = useRef(-1);
 
   const pullback = followPullback(size);
 
@@ -71,9 +83,9 @@ export function CameraRig() {
     let lastY = 0;
 
     function onDown(event: PointerEvent) {
-      const { focusedId: focused, stage: now } = useGridStore.getState();
-      // 인트로가 끝나기 전에는 시점을 돌리지 않습니다(누름은 인트로 건너뛰기로 쓰임, components/ui/BootScreen).
-      if (event.button !== 0 || focused !== null || now !== "ready") return;
+      const state = useGridStore.getState();
+      // 인트로가 끝나기 전에는 시점을 돌리지 않습니다(누름은 인트로 건너뛰기로 쓰임, components/ui/BootScreen). 미래 전환 연출 중에도 받지 않습니다.
+      if (event.button !== 0 || state.focusedId !== null || !canControl(state)) return;
       // 시점을 잡은 손가락이 있으면 그 손가락만 따라갑니다(둘째 손가락이 장면에 닿아도 시점이 튀지 않습니다).
       // 터치 조작의 조이스틱과 버튼은 다른 요소라 여기로 오지 않고, 포인터 id도 달라서
       // 한 손가락으로 조이스틱을 미는 동안 다른 손가락으로 시점을 돌릴 수 있습니다.
@@ -233,10 +245,28 @@ export function CameraRig() {
         flight.current = null;
         cameraFlight.active = false;
       }
+    } else if (focusedId === null && eraShift.state.phase === "forward") {
+      // 먼 자리에 있는 동안 추적 시점을 올려다보게 바꿔 둠(CINEMA.endPitch). 바뀐 추적 자세는 다음 프레임부터 돌아오는 길의 끝이 됩니다.
+      if (eraShift.amount >= CINEMA.leave[0] && endPitchRun.current !== eraShift.run) {
+        endPitchRun.current = eraShift.run;
+        followView.pitch = Math.min(followView.pitch, CINEMA.endPitch);
+      }
+      // 미래 전환 연출: 추적 자세에서 홀 안의 넓은 자리, 무너진 벽 너머 먼 자리를 거쳐 다시 추적 자세로(lib/cinematic). A 0과 1에서 추적 자세 그대로입니다.
+      const shot = cinematicShot(
+        eraShift.amount,
+        eraShift.azimuth,
+        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        size.width < size.height,
+      );
+      state.camera.position.set(...shot.position);
+      introTarget.set(...shot.target);
+      state.camera.quaternion.setFromRotationMatrix(lookMatrix.lookAt(state.camera.position, introTarget, WORLD_UP));
+      setFov(state.camera as PerspectiveCamera, shot.fov);
     } else if (focusedId === null) {
       state.camera.position.copy(pose.position);
       state.camera.quaternion.copy(pose.quaternion);
     }
+    if (eraShift.state.phase !== "forward") setFov(state.camera as PerspectiveCamera, FOLLOW_CAMERA.fov);
     // 우선순위 -0.5: Player(-1)가 캐릭터를 옮긴 뒤, 화면 DOM(drei <Html>, 우선순위 0)이 자리를 계산하기 전에 실행합니다.
     // 같은 우선순위에서는 먼저 마운트된 쪽이 먼저 실행되므로, 0으로 두면 필드 TV의 DOM 화면이 한 프레임 전의 카메라로 놓여
     // 움직이는 동안 섀시보다 늦게 따라옵니다. 음수 우선순위는 자동 렌더를 끄지 않습니다.

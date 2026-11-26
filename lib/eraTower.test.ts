@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HALL_LIGHT } from "../config/hall.ts";
 import { eraSpans } from "./era.ts";
-import { FUTURE_START, eraScene, rescueBlackout, switchBlackout, unitAt, type UnitKey } from "./eraTower.ts";
+import { FUTURE_START, eraScene, rescueBlackout, unitAt, type UnitKey } from "./eraTower.ts";
 import { buildOriginalTower, unitKey } from "./originalTower.ts";
 
 const layout = buildOriginalTower();
@@ -83,14 +83,12 @@ test("5a~5d는 2018의 꺼진 모습, 6에서 아래 줄부터 다시 켜짐(은
   assert.equal(eraScene(at("6", 0.95)).bulb, true);
 });
 
-test("7a부터 미래 세계, 경계에서 완전히 검고 앞뒤로 밝아짐", () => {
+test("7a부터 미래 세계(바뀌는 연출은 lib/transition, 진행률로는 경계에서 바로 바뀜)", () => {
   assert.equal(eraScene(FUTURE_START - 1e-6).world, "hall");
   assert.equal(eraScene(FUTURE_START).world, "future");
   assert.equal(eraScene(0.9).world, "future");
-  assert.equal(switchBlackout(FUTURE_START), 1);
-  assert.equal(switchBlackout(FUTURE_START - 0.05), 0);
-  assert.equal(switchBlackout(FUTURE_START + 0.05), 0);
-  assert.ok(switchBlackout(FUTURE_START + 0.006) > 0.4);
+  // 2022 끝과 미래의 홀 조명이 같아(1) 연출이 끝나며 조명이 튀지 않음
+  assert.equal(eraScene(FUTURE_START - 1e-6).hallLight, eraScene(FUTURE_START).hallLight);
 });
 
 test("되감기: 모습은 진행률만의 함수라 앞으로 갔다 돌아와도 같음, 구간 경계에서 끊기지 않음", () => {

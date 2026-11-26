@@ -4,7 +4,7 @@ import { Component, useEffect, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { selectOver, useGridStore } from "@/lib/store";
 import { initialScreens } from "@/lib/tvs";
-import { eraOverlay } from "./eraSignals";
+import { eraFlash, eraOverlay } from "./eraSignals";
 import type { SceneData } from "./SceneRoot";
 
 // three.js 번들은 첫 페인트 이후에 따로 받습니다. 그동안에는 불러오기 화면(components/ui/BootScreen)이 덮고 있습니다.
@@ -57,12 +57,20 @@ export function SceneLoader({ gradients, trends }: SceneData) {
       <SceneBoundary>
         <SceneRoot gradients={gradients} trends={trends} />
       </SceneBoundary>
-      {/* 원작 홀 ↔ 미래 세계 전환의 암전 막. 캔버스 위, HUD·자막 아래입니다. 불투명도는 장면(EraWorld)이 매 프레임 씁니다. */}
+      {/* 홀 밖에서 돌아올 때와 동작 줄이기의 전환에 쓰는 암전 막. 캔버스 위, HUD·자막 아래입니다. 불투명도는 장면(EraWorld)이 매 프레임 씁니다. */}
       <div
         className="era-blackout"
         aria-hidden="true"
         ref={(element) => {
           eraOverlay.element = element;
+        }}
+      />
+      {/* 미래 전환 연출 끝 무렵의 흰 번쩍임(원작 → 미래 탑이 바뀌는 순간을 덮음). 불투명도는 EraWorld가 씁니다. */}
+      <div
+        className="era-flash"
+        aria-hidden="true"
+        ref={(element) => {
+          eraFlash.element = element;
         }}
       />
     </div>

@@ -27,7 +27,7 @@ html::-webkit-scrollbar {
   display: none;
 }
 
-/* 스크롤 잠금: 불러오는 동안·인트로 중, TV에 줌인·Full인 동안(components/ui/EraScroll). 위치는 그대로 남습니다. */
+/* 스크롤 잠금: 불러오는 동안·인트로 중, TV에 줌인·Full인 동안, 미래 전환 연출 중(components/ui/EraScroll). 위치는 그대로 남습니다. */
 html[data-scroll="locked"] {
   overflow: hidden;
 }
@@ -1421,13 +1421,119 @@ html[data-boot="failed"][data-era-caption] .era-section:not([data-last]) .era-ca
   font-size: 0.9rem;
 }
 
-/* ---------- 시기 전환의 암전 ---------- */
-/* 원작 홀(1988~2022)에서 미래 세계로 바뀌는 경계와, 홀 밖에서 돌아올 때 캐릭터를 옮기는 동안 화면을 덮습니다(components/canvas/EraWorld).
-   장면 묶음(.studio-backdrop) 안이라 캔버스 위, HUD·자막 아래에 놓입니다. 불투명도는 진행률의 함수라 전환 효과(transition)를 두지 않습니다. */
-.era-blackout {
+/* ---------- 시기 전환의 암전과 번쩍임 ---------- */
+/* 암전: 홀 밖에서 돌아올 때 캐릭터를 옮기는 동안과 동작 줄이기 설정의 전환(0.6초)에 화면을 덮습니다. 번쩍임: 미래 전환 연출 끝 무렵 원작 → 미래 탑이
+   바뀌는 순간(components/canvas/EraWorld). 장면 묶음(.studio-backdrop) 안이라 캔버스 위, HUD·자막 아래에 놓입니다.
+   불투명도는 매 프레임 장면이 쓰므로 전환 효과(transition)를 두지 않습니다. */
+/* z-index: drei의 <Html occlude="blending">(필드·타워 TV의 DOM 화면)이 캔버스에 z-index 8,388,635를, DOM 화면에 그 범위(최대 16,777,271)를
+   주므로 그보다 위에 둡니다(장면 묶음 안의 쌓임 맥락이라 HUD·자막은 여전히 위). Phase 11에서는 이 값이 없어 미래 세계에서 막이 캔버스 아래에
+   깔려 보이지 않았습니다(Phase 13a에서 발견). */
+.era-blackout,
+.era-flash {
   position: absolute;
   inset: 0;
+  z-index: 16777272;
   background: #000;
   opacity: 0;
   pointer-events: none;
+}
+
+.era-flash {
+  background: radial-gradient(circle at 50% 42%, #ffffff 0%, #eef3ff 45%, #c9d6ee 100%);
+}
+
+/* ---------- 미래 전환 연출(components/ui/ShiftSkip) ---------- */
+/* 영화처럼 위아래 검은 띠가 들어와 "지금은 장면이 재생 중"임을 알립니다. 그동안 HUD·진행 표시·터치 조작은 숨깁니다(조작도 잠김). */
+.shift-bars span {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 14;
+  height: 0;
+  background: #000;
+  pointer-events: none;
+  transition: height 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.shift-bars span:first-child {
+  top: 0;
+}
+
+.shift-bars span:last-child {
+  bottom: 0;
+}
+
+.shift-bars[data-on="true"] span {
+  height: 9vh;
+}
+
+html[data-shift="cinematic"] .hud-safe,
+html[data-shift="cinematic"] .era-progress,
+html[data-shift="cinematic"] .touch-controls {
+  opacity: 0;
+  transition: opacity 0.4s ease;
+}
+
+.hud-safe,
+.era-progress {
+  transition: opacity 0.5s ease;
+}
+
+/* 연출 중 자막은 아래 띠 바로 위에 섭니다. */
+html[data-shift="cinematic"][data-era-caption] .era-section:not([data-last]) .era-caption {
+  bottom: calc(9vh + 1.25rem);
+  top: auto;
+}
+
+.shift-skip {
+  position: fixed;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(9vh + 1rem);
+  z-index: 16;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.9rem;
+  font-size: 0.68rem;
+  color: #f4f4f5;
+  cursor: pointer;
+  animation: intro-skip-in 0.6s ease 0.5s both;
+}
+
+.shift-skip-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #ffffff;
+}
+
+.shift-skip kbd {
+  padding: 0.05rem 0.35rem;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  font: inherit;
+}
+
+.shift-skip:hover,
+.shift-skip:focus-visible {
+  border-color: rgb(255 255 255 / 0.6);
+  outline: 2px solid #ffffff;
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .shift-skip {
+    top: calc(9vh + 0.75rem);
+    bottom: auto;
+  }
+
+  .shift-skip kbd {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shift-bars span {
+    transition: none;
+  }
 }

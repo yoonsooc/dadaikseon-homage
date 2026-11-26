@@ -30,16 +30,20 @@ import { useSky } from "@/lib/useSky";
 import { activeWorld } from "./activeWorld";
 import { CameraRig } from "./CameraRig";
 import { EraWorld } from "./EraWorld";
-import { eraLight, eraWarmup } from "./eraSignals";
+import { shiftPhysics } from "./shiftPlan";
+import { eraLight, eraShift, eraWarmup } from "./eraSignals";
 import { createCrtOverlayTexture } from "./crtOverlay";
 import { npcSpot } from "./field";
 import { followPullback } from "./focus";
 import { gradientAtlas } from "./gradientAtlas";
+import { Collapse } from "./Collapse";
 import { Hall } from "./Hall";
+import { MorphTower } from "./MorphTower";
 import { MonitorCluster } from "./MonitorCluster";
 import { Npc } from "./Npc";
 import { OriginalTower } from "./OriginalTower";
 import { Player } from "./Player";
+import { Ramp } from "./Ramp";
 import { cameraFlight, followView, playerBody, sceneLoop } from "./playerBody";
 import { CyberSky, SKY_SCREENS, SkyScreens } from "./Sky";
 import { TvTower } from "./TvTower";
@@ -306,6 +310,10 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         scene: debugScene,
         // 하늘: 거대 스크린의 자리(screens), 지금의 하늘 상태(state), 안개색(fog)
         sky: debugSky.current,
+        // 미래 전환 연출: 단계·지난 시간(state), A(amount), 카메라 방위(azimuth). skip = true로 건너뜀
+        shift: eraShift,
+        // 무너지는 조각·떨어지는 TV의 물리 상태(ready, 몸이 있는 조각 chunkLive, TV dropLive)
+        physics: shiftPhysics,
       },
     });
   }, []);
@@ -342,25 +350,25 @@ export function SceneRoot({ gradients, trends }: SceneData) {
     >
       <StudioLighting palette={sky.palette} />
       {/* 원작 시기(프롤로그 ~ 2022 재점등)에는 홀과 원작 탑 1,003대, 미래(7a ~)에는 지금까지의 12단 탑·필드 TV·하늘·바닥·NPC.
-          둘 다 늘 붙여 두고 EraWorld가 진행률에 따라 하나만 보입니다(전환 때 다시 만들지 않아 끊김이 없음). */}
+          모두 늘 붙여 두고 EraWorld가 보이기만 바꿉니다(전환 때 다시 만들지 않아 끊김이 없음). 두 시기 사이의 연출(약 9.5초) 동안은
+          탑이 변하는 MorphTower와 벽·천장이 무너지는 Collapse가 그 자리를 맡고, 나선 경사로(Ramp)는 두 세계에 늘 남습니다. */}
       <EraWorld
-        hall={
-          <>
-            <Hall />
-            <OriginalTower atlas={atlas} />
-          </>
-        }
+        hall={<Hall />}
+        original={<OriginalTower atlas={atlas} />}
         future={
           <>
             {skyOn && <CyberSky palette={sky.palette} />}
             {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
             <World palette={sky.palette} />
             <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} />
-            <TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />
-            <Npc onStopUser={backToGrid} />
           </>
         }
+        tower={<TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />}
+        npc={<Npc onStopUser={backToGrid} />}
       />
+      <Ramp />
+      <MorphTower atlas={atlas} />
+      <Collapse />
       <Player onInteract={activateTv} />
       <CameraRig />
       <RenderGate />

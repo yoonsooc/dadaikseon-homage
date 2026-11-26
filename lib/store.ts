@@ -8,6 +8,7 @@ import type { IntroStage } from "./intro";
 import { INITIAL_LOAD_STATE, type LoadForce, type LoadState } from "./load";
 import * as screenActions from "./screenActions";
 import type { ScreenState } from "./screens";
+import type { ShiftPhase } from "./transition";
 
 /** 진행률을 0~1로 자릅니다(NaN은 0). */
 const clampEra = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
@@ -48,6 +49,11 @@ interface GridState {
   era: { target: number; progress: number; id: EraSegmentId; local: number };
   /** HUD에서 켜고 끄는 것(components/ui/HudOverlay, lib/hudPrefs). status는 상태 정보, keys는 조작 키 안내입니다. */
   hud: HudPrefs;
+  /**
+   * 2022 → 미래 전환 연출의 단계(lib/transition). idle이 아니면 스크롤과 조작(이동·시점·점프·C·클릭·메뉴)이 잠깁니다.
+   * 바뀔 때만 다시 그리면 되는 UI(건너뛰기 버튼, 스크롤 잠금)가 고르고, 매 프레임의 시간은 components/canvas/eraSignals의 eraShift에 있습니다.
+   */
+  shift: ShiftPhase;
 
   /** TV별 현재 화면(TV id → 내용). seedScreens가 채우기 전에는 비어 있습니다. */
   screens: Record<string, ScreenState>;
@@ -103,6 +109,7 @@ interface GridState {
   /** target과 shown을 함께 옮깁니다(따라가기 없이 바로). 검증용 `?era=`만 씁니다. */
   jumpEra: (progress: number) => void;
   setHud: (prefs: Partial<HudPrefs>) => void;
+  setShift: (shift: ShiftPhase) => void;
   setFull: (full: FullMode) => void;
   focus: (id: string) => void;
   unfocus: () => void;
@@ -154,6 +161,7 @@ export const useGridStore = create<GridState>((set) => ({
   full: "off",
   era: { target: 0, progress: 0, id: eraAt(0).id, local: 0 },
   hud: HUD_DEFAULTS,
+  shift: "idle",
   screens: {},
   defaults: {},
   wake: {},
@@ -190,6 +198,7 @@ export const useGridStore = create<GridState>((set) => ({
       return { era: { target: value, progress: value, id, local } };
     }),
   setHud: (prefs) => set((state) => ({ hud: { ...state.hud, ...prefs } })),
+  setShift: (shift) => set((state) => (state.shift === shift ? state : { shift })),
   setFull: (full) => set((state) => ({ full: state.focusedId ? full : "off" })),
   // 다른 TV로 옮겨 가면 Full 모드는 풀립니다(전체 화면 요소가 그 TV의 화면이므로).
   // 잠금은 여기가 아니라 사용자가 TV를 고르는 길(useGridNavigation의 activateTv: E, 클릭, 빠른 메뉴)에서 막습니다.
@@ -271,6 +280,11 @@ export function selectLocked(state: Pick<GridState, "lockedUntil">): boolean {
 /** 부하가 임계값을 넘은 상태인지. 전환 시점은 `useGridStore.subscribe`로 이전 값과 비교해 잡습니다. */
 export function selectOver(state: Pick<GridState, "load">): boolean {
   return state.load.over;
+}
+
+/** 조작을 받는지: 시작 연출이 끝났고(ready) 미래 전환 연출 중이 아님 */
+export function canControl(state: Pick<GridState, "stage" | "shift">): boolean {
+  return state.stage === "ready" && state.shift === "idle";
 }
 
 /** 지금의 조작 모드: 걷기 → (E) 줌인 → (F) Full */

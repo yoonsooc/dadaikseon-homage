@@ -4,6 +4,7 @@ import { SceneLoader } from "@/components/canvas/SceneLoader";
 import { BootScreen } from "@/components/ui/BootScreen";
 import { EraScroll } from "@/components/ui/EraScroll";
 import { HudOverlay } from "@/components/ui/HudOverlay";
+import { ShiftSkip } from "@/components/ui/ShiftSkip";
 import { LoadMonitor } from "@/components/ui/LoadMonitor";
 import { SkyClock } from "@/components/ui/SkyClock";
 import { SITE } from "@/config/era";
@@ -57,6 +58,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <HudOverlay trends={trends} />
         {/* 스크롤 위치를 시기 진행률로 바꿔 스토어에 쓰고, 줌인·인트로 동안 스크롤을 잠그고, 오른쪽 진행 표시를 그립니다. */}
         <EraScroll />
+        {/* 2022 → 미래 전환 연출 동안의 레터박스와 건너뛰기 버튼(Esc) */}
+        <ShiftSkip />
         {/* 부하 신호를 모아 스토어에 반영합니다. 배경·안개·HUD가 그 값을 읽습니다. */}
         <LoadMonitor />
         {/* 1분마다 시각을 다시 읽어 배경색과 HUD 톤을 고칩니다. 장면의 안개·조명·무늬 색은 SceneRoot가 같은 값을 읽습니다. */}

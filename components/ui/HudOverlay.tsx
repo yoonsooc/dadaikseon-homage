@@ -114,6 +114,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
   const powerOff = useGridStore((state) => state.powerOff);
   // 불러오는 동안과 인트로 중에는 HUD를 숨기고(globals.css) 포커스·클릭도 받지 않습니다(inert). 끝나면 서서히 나타납니다.
   const stage = useGridStore((state) => state.stage);
+  const shifting = useGridStore((state) => state.shift !== "idle");
   // 상태 정보와 키 안내를 켜고 끄는 것. 처음 값은 기본값(정적 HTML과 같음)이고, 붙은 뒤 이 방문자가 저장해 둔 값으로 바꿉니다.
   const hud = useGridStore((state) => state.hud);
   const setHud = useGridStore((state) => state.setHud);
@@ -238,7 +239,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
       data-load={over ? "over" : "ok"}
       data-lock={locked ? "on" : "off"}
       data-stage={stage}
-      inert={stage !== "ready"}
+      data-shift={shifting ? "on" : "off"}
+      inert={stage !== "ready" || shifting}
     >
       {/* 카메라가 화면에 다가가는 방식의 Full 모드에서는 화면을 가리지 않게 머리말을 숨깁니다. */}
       <header className={`flex flex-col items-end gap-2 text-right ${full === "pose" ? "invisible" : ""}`}>

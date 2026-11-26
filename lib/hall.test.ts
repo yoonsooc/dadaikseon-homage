@@ -33,7 +33,9 @@ test("경사로: 2.5바퀴에 15m, 기울기 약 7%, 바닥(0m)에서 시작", (
   assert.ok(Math.abs(rampHeightAt(RAMP_SWEEP) - 15) < 1e-9);
   const slope = RAMP.rise / (RAMP_SWEEP * MID);
   assert.ok(slope > 0.065 && slope < 0.075, `기울기 ${slope}`);
-  assert.equal(RAMP_OUTER, 15);
+  // 폭 4.5m라 바깥 끝이 홀 벽(16m)에 붙음(Phase 13a, 사용자 결정). 안쪽 끝은 11.5m 그대로
+  assert.equal(RAMP_OUTER, HALL.wallRadius);
+  assert.equal(RAMP.innerRadius, 11.5);
   // 시작 방위의 sweep은 0, 한 바퀴 돌면 6m 위에 다음 바퀴
   const start = onRamp(0.001);
   assert.ok(baseSweep(start.x, start.z) < 0.01);
@@ -146,13 +148,13 @@ test("홀 밖에서 돌아올 때: 같은 방위의 홀 안쪽 바닥으로, 그
   assert.ok(!outsideHall(HALL.spawn.x, HALL.spawn.z, CHARACTER.radius));
 });
 
-test("난간벽 쪽으로 비스듬히 달려도 난간을 따라 미끄러지며 계속 오름(멈추지 않음)", () => {
+test("바깥쪽(홀 벽)으로 비스듬히 달려도 벽을 따라 미끄러지며 계속 오름(멈추지 않음)", () => {
   const sweep = 2;
   const p = onRamp(sweep);
   let state: CharacterState = { x: p.x, y: rampHeightAt(sweep), z: p.z, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
   for (let i = 0; i < 60 * 4; i++) {
     const angle = Math.atan2(state.x, state.z);
-    // 오르는 접선에서 바깥쪽으로 35° 비낀 방향(바깥 난간벽에 계속 부딪힘)
+    // 오르는 접선에서 바깥쪽으로 35° 비낀 방향(바깥 끝의 홀 벽에 계속 부딪힘)
     const tx = Math.cos(angle);
     const tz = -Math.sin(angle);
     const out = 0.7;
@@ -167,8 +169,29 @@ test("난간벽 쪽으로 비스듬히 달려도 난간을 따라 미끄러지�
     );
   }
   const r = Math.hypot(state.x, state.z);
-  assert.ok(r <= RAMP_OUTER - RAMP.parapetThickness - CHARACTER.radius + 1e-6, `난간 안 ${r}`);
+  assert.ok(r <= HALL.wallRadius - CHARACTER.radius + 1e-6, `벽 안 ${r}`);
   // 4초 동안 접선 성분(약 6 × cos 35° m/s)으로 오르면 약 1.4m. 멈추면 0
   assert.ok(state.y - rampHeightAt(sweep) > 1, `오른 높이 ${state.y - rampHeightAt(sweep)}`);
   assert.ok(state.grounded);
+});
+
+test("경사로가 벽에 붙음: 벽과 경사로 사이 틈·바깥 난간벽이 없고, 바깥 끝까지 걸을 수 있음", () => {
+  const { stepHeight, height, radius } = CHARACTER;
+  // 바깥 끝 바로 안쪽(벽에서 몸 반지름만큼)도 경사로 면이라 그 위에 서고, 막이 벽처럼 막히지 않음
+  const edge = onRamp(2, HALL.wallRadius - radius);
+  assert.ok(Math.abs(rampFloor(edge.x, edge.z, rampHeightAt(2), stepHeight, radius) - rampHeightAt(2)) < 1e-9);
+  assert.ok(!rampBlocks(edge.x, edge.z, rampHeightAt(2), stepHeight, height, radius), "바깥 끝에 난간벽이 없음");
+  // 안쪽 난간벽은 그대로
+  const inner = onRamp(2, RAMP.innerRadius + 0.05);
+  assert.ok(rampBlocks(inner.x, inner.z, rampHeightAt(2), stepHeight, height, radius));
+  // 벽 바로 안쪽의 1층 바닥(옛 1m 틈 자리)은 이제 경사로 아래: 낮은 바퀴면 막히고, 높은 바퀴면 그 아래를 지나감
+  const lowGap = onRamp(0.3, HALL.wallRadius - 0.5);
+  assert.ok(rampBlocks(lowGap.x, lowGap.z, 0, stepHeight, height, radius));
+  const highGap = onRamp(Math.PI * 1.5, HALL.wallRadius - 0.5);
+  assert.ok(!rampBlocks(highGap.x, highGap.z, 0, stepHeight, height, radius));
+  // 미래 세계(벽 없음): 바깥 끝에서 더 나가면 바닥이 없어 떨어짐(피해 없음). 가두지 않음
+  const future = hallWalkArea(CHARACTER, false, WORLD.radius);
+  assert.equal(future.radius, WORLD.radius);
+  const outside = onRamp(2, HALL.wallRadius + radius + 0.05);
+  assert.equal(future.floor!(outside.x, outside.z, rampHeightAt(2)), -Infinity);
 });

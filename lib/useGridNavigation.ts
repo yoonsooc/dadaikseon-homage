@@ -16,6 +16,8 @@ export function useGridNavigation() {
     const state = useGridStore.getState();
     // 불러오는 동안과 인트로 중에는 클릭·C·빠른 메뉴 어느 길로도 줌인하지 않습니다.
     if (state.stage !== "ready") return;
+    // 미래 전환 연출 중에는 받지 않습니다.
+    if (state.shift !== "idle") return;
     // 원작 홀 시기에는 미래 세계의 TV(필드 TV, 12단 탑)가 숨겨져 있으므로 어느 길로도 줌인하지 않습니다.
     if (state.era.progress < FUTURE_START) return;
     // NPC가 사용자를 멈춘 뒤 잠긴 동안에는 C·클릭·빠른 메뉴 어느 길로도 줌인하지 않습니다.
