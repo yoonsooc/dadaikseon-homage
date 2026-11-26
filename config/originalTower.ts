@@ -24,6 +24,24 @@ export const CRT_SPECS: Record<CrtSize, CrtSpec> = {
 
 export const CRT_SIZES: readonly CrtSize[] = [25, 20, 14, 10, 6];
 
+/** 복원(2019~2022) 때 위쪽 266대를 바꾼 LCD(public/models/lcd<크기>.glb). 브라운관과 같은 상자(원점·폭·높이·깊이)를 차지합니다. */
+export type LcdSize = 10 | 6;
+
+export interface LcdSpec {
+  size: readonly [number, number, number];
+  /** 화면(표시 영역)의 가운데와 폭·높이. 브라운관보다 앞(얇은 패널의 앞면)이고 넓습니다. */
+  screenCenter: readonly [number, number, number];
+  screenSize: readonly [number, number];
+}
+
+/** LCD 치수. assets-src/model-specs.json(lcd10, lcd6)과 같아야 합니다(테스트). */
+export const LCD_SPECS: Record<LcdSize, LcdSpec> = {
+  10: { size: [0.268, 0.2339, 0.292], screenCenter: [0, 0.1275, 0.1447], screenSize: [0.2458, 0.1843] },
+  6: { size: [0.198, 0.1447, 0.214], screenCenter: [0, 0.076, 0.1057], screenSize: [0.1326, 0.0994] },
+};
+
+export const LCD_SIZES: readonly LcdSize[] = [10, 6];
+
 /** 한 단의 바깥 벽: 같은 크기(들)의 TV를 고리로 세워 rows줄 쌓습니다. 섞인 크기는 고리 위에 고르게 흩어 둡니다. */
 export interface TierSpec {
   name: string;

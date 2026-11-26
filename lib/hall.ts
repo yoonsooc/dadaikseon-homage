@@ -69,14 +69,24 @@ export function rampSolids(x: number, z: number, bodyRadius = 0): Solid[] {
  * 겹친 바퀴가 있으면 캐릭터의 지금 높이 바로 아래 바퀴가 골라집니다(위 바퀴는 머리 위, 아래 바퀴는 그 밑).
  */
 export function rampFloor(x: number, z: number, feet: number, step: number, bodyRadius = 0): number {
-  let best = -Infinity;
-  for (const solid of rampSolids(x, z, bodyRadius)) if (solid.hi <= feet + step && solid.hi > best) best = solid.hi;
-  return best;
+  return solidsFloor(rampSolids(x, z, bodyRadius), feet, step);
 }
 
 /** 발 높이 feet, 키 height인 몸이 (x, z)에서 경사로의 옆면(판의 가장자리, 난간벽)에 막히는지 */
 export function rampBlocks(x: number, z: number, feet: number, step: number, height: number, bodyRadius = 0): boolean {
-  return rampSolids(x, z, bodyRadius).some((solid) => solid.hi > feet + step && solid.lo < feet + height);
+  return solidsBlock(rampSolids(x, z, bodyRadius), feet, step, height);
+}
+
+/** 단단한 구간들 가운데 발 높이 feet + 턱보다 높지 않은 가장 높은 윗면(없으면 -Infinity) */
+export function solidsFloor(solids: readonly Solid[], feet: number, step: number): number {
+  let best = -Infinity;
+  for (const solid of solids) if (solid.hi <= feet + step && solid.hi > best) best = solid.hi;
+  return best;
+}
+
+/** 단단한 구간이 몸(발 + 턱 ~ 발 + 키)과 세로로 겹치는지 */
+export function solidsBlock(solids: readonly Solid[], feet: number, step: number, height: number): boolean {
+  return solids.some((solid) => solid.hi > feet + step && solid.lo < feet + height);
 }
 
 /** 경사로 끝(15m)의 막이 벽 위치: 끝 방위의 띠 가운데 */
@@ -114,11 +124,24 @@ export interface HallTuning {
   stepHeight: number;
 }
 
-export function hallWalkArea(character: HallTuning, withWall: boolean, worldRadius: number): WalkArea {
+/**
+ * extra는 시기에 따라 생기는 다른 면(복원 중 비계 발판, lib/restoration의 scaffoldSolids)입니다. 경사로와 같은 규칙으로 서고 막힙니다.
+ * 처음부터 그 안에 있으면 막지 않는 규칙(lib/character의 stepCharacter, 시나리오 3절의 유령)도 같습니다.
+ */
+export function hallWalkArea(
+  character: HallTuning,
+  withWall: boolean,
+  worldRadius: number,
+  extra?: (x: number, z: number, bodyRadius: number) => Solid[],
+): WalkArea {
+  const solids = (x: number, z: number) => {
+    const ramp = rampSolids(x, z, character.radius);
+    return extra ? ramp.concat(extra(x, z, character.radius)) : ramp;
+  };
   return {
     radius: withWall ? HALL.wallRadius : worldRadius,
-    floor: (x, z, feet) => rampFloor(x, z, feet, character.stepHeight, character.radius),
-    blocks: (x, z, feet) => rampBlocks(x, z, feet, character.stepHeight, character.height, character.radius),
+    floor: (x, z, feet) => solidsFloor(solids(x, z), feet, character.stepHeight),
+    blocks: (x, z, feet) => solidsBlock(solids(x, z), feet, character.stepHeight, character.height),
   };
 }
 

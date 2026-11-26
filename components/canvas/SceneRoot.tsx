@@ -38,6 +38,8 @@ import { followPullback } from "./focus";
 import { gradientAtlas } from "./gradientAtlas";
 import { Collapse } from "./Collapse";
 import { Hall } from "./Hall";
+import { Restoration } from "./Restoration";
+import { restorePhysics } from "./restorePlan";
 import { MorphTower } from "./MorphTower";
 import { MonitorCluster } from "./MonitorCluster";
 import { Npc } from "./Npc";
@@ -314,6 +316,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         shift: eraShift,
         // 무너지는 조각·떨어지는 TV의 물리 상태(ready, 몸이 있는 조각 chunkLive, TV dropLive)
         physics: shiftPhysics,
+        // 복원 5c의 떼어 낸 TV 물리(ready, running, live, rested, spawned)
+        restore: restorePhysics,
       },
     });
   }, []);
@@ -354,7 +358,12 @@ export function SceneRoot({ gradients, trends }: SceneData) {
           탑이 변하는 MorphTower와 벽·천장이 무너지는 Collapse가 그 자리를 맡습니다. 나선 경사로(Ramp)는 무너지는 동안 서 있다가 번쩍임에서
           잔해와 함께 사라집니다(Phase 13a 뒤 사용자 결정). */}
       <EraWorld
-        hall={<Hall />}
+        hall={
+          <>
+            <Hall />
+            <Restoration />
+          </>
+        }
         ramp={<Ramp />}
         original={<OriginalTower atlas={atlas} />}
         future={

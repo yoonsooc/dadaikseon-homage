@@ -4,6 +4,8 @@ import type { WorldMode } from "@/lib/eraTower";
 import { hallWalkArea, rampEndCollider } from "@/lib/hall";
 import type { Interactable } from "@/lib/interaction";
 import { buildOriginalTower, originalTowerColliders } from "@/lib/originalTower";
+import { scaffoldSolids } from "@/lib/restoration";
+import { useGridStore } from "@/lib/store";
 import { WORLD_COLLIDERS, WORLD_TARGETS } from "./field";
 
 // 지금 시기의 세계(원작 홀 또는 미래)에 따라 바뀌는 판정 재료. 매 프레임 읽는 값이라 React 상태가 아니라 모듈 객체로 둡니다.
@@ -14,7 +16,8 @@ export const ORIGINAL_LAYOUT = buildOriginalTower();
 
 const HALL_WORLD = {
   colliders: [...originalTowerColliders(ORIGINAL_LAYOUT), rampEndCollider()] as readonly Collider[],
-  area: hallWalkArea(CHARACTER, true, WORLD.radius) as WalkArea | number,
+  // 복원 중(5a~5d)에는 비계 발판도 설 수 있는 면입니다(lib/restoration의 scaffoldSolids, 진행률을 그때그때 읽음).
+  area: hallWalkArea(CHARACTER, true, WORLD.radius, (x, z, r) => scaffoldSolids(x, z, r, useGridStore.getState().era.progress)) as WalkArea | number,
   // 원작 탑의 TV는 이번 단계에서 줌인하지 않습니다(필드 TV·미래 탑·NPC는 숨겨져 있음).
   targets: [] as readonly Interactable[],
   withWall: true,

@@ -11,6 +11,7 @@ import { canControl, useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { findTv } from "@/lib/tvs";
 import { hallClearFraction } from "@/lib/hall";
+import { restoreClearFraction } from "@/lib/restoration";
 import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
 import { BREAK_AT } from "./shiftPlan";
@@ -225,10 +226,12 @@ export function CameraRig() {
     const reachable = followRig(center, followView, distance);
     lookTarget.set(reachable.pivot.x, reachable.pivot.y, reachable.pivot.z);
     desired.set(reachable.desired.x, reachable.desired.y, reachable.desired.z);
-    // 원작 홀에서는 홀 벽·천장·나선 경사로도 시야를 막습니다(lib/hall의 hallClearFraction).
+    // 원작 홀에서는 홀 벽·천장·나선 경사로도 시야를 막고(lib/hall의 hallClearFraction), 복원 중에는 비계 발판과 짙은 장막도 막습니다
+    // (lib/restoration의 restoreClearFraction, 그 시기가 아니면 바로 1).
     const blocked = Math.min(
       clearFraction(lookTarget, desired, activeWorld.colliders),
       hallClearFraction(lookTarget, desired, activeWorld.withWall, activeWorld.withRamp),
+      activeWorld.mode === "hall" ? restoreClearFraction(lookTarget, desired, useGridStore.getState().era.progress) : 1,
     );
     const open = Math.max(FOLLOW_MIN_CLEAR, blocked);
     clear.current = open < clear.current ? open : MathUtils.damp(clear.current, open, 4, delta);

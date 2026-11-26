@@ -19,20 +19,23 @@ import {
   type Mesh,
 } from "three";
 import { CHASSIS_SIZE } from "@/config/monitors";
-import { CRT_SIZES, CRT_SPECS, type CrtSize } from "@/config/originalTower";
+import { CRT_SIZES, CRT_SPECS, LCD_SIZES, type CrtSize, type LcdSize } from "@/config/originalTower";
 import { CINEMA, MORPH, SHIFT } from "@/config/transition";
 import { ballisticBody, rewindBody } from "@/lib/collapse";
 import { cellUv, morphPose, screenStage, wholeCell, type MorphPose } from "@/lib/morph";
+import { isLcdUnit } from "@/lib/restoration";
+import { ORIGINAL_LAYOUT } from "./activeWorld";
 import { CHASSIS, createTowerChassisGeometry } from "./crtGeometry";
 import { eraShift, eraWarmup } from "./eraSignals";
 import type { GradientAtlas } from "./gradientAtlas";
-import { loadCrtModels, type CrtModels } from "./models";
+import { loadCrtModels, loadLcdModels, type CrtModels, type LcdModels } from "./models";
 import { DROP_UNITS, MORPH_PLAN, shiftPhysics } from "./shiftPlan";
 
 // 원작 탑 → 미래 탑으로 바뀌는 동안(연출의 A가 0과 swapAt 사이)에만 그리는 탑. 미래 탑(TvTower)은 그동안 숨고, 원작 탑(OriginalTower)은
 // 지지직이 다 번진 handover까지 함께 보입니다(그때까지 여기서는 원작 화면 위에 지지직 판만 얹음).
 // TV마다 자세는 lib/morph의 morphPose(A의 함수), 화면은 screenStage(원작 채널 → 지지직 → 그림 → 2×2 → 3×3 → 탑 전체 → 흰색)입니다.
-// 본체: 브라운관 다섯 크기(은색, InstancedMesh)와 미래 TV 섀시 하나(InstancedMesh).
+// 본체: 브라운관 다섯 크기(은색, InstancedMesh), 복원 때 LCD로 바뀐 위쪽 266대의 LCD 두 크기, 미래 TV 섀시 하나(InstancedMesh).
+// LCD는 브라운관과 같은 상자(원점·치수)라 같은 자세 식을 씁니다. 그래서 연출의 첫 모습이 재점등(6)이 끝난 탑(브라운관 + LCD)과 같습니다.
 // 화면: 1,003장의 판을 합친 동적 BufferGeometry 하나(드로 콜 1). 자리는 매 프레임 꼭짓점에 쓰고, 그림 자리(UV)와 밝기(꼭짓점 색)는 단계가
 // 바뀐 판만 씁니다. 그림은 아틀라스 CanvasTexture 한 장(gradient 넷의 정지 프레임 + 지지직 + 흰색 + 검정)이고 재질은 내장 MeshBasicMaterial
 // (vertexColors)이라 두 렌더러에서 같습니다. 인스턴스마다 UV를 바꾸는 일은 내장 재질로 할 수 없어 "인스턴싱 우선"의 예외입니다(AGENTS.md, 보고서 14장).
@@ -49,11 +52,18 @@ const DROP_HOMES = DROP_UNITS.map((i) => {
 });
 const DROP_SLOT = new Map(DROP_UNITS.map((unit, k) => [unit, k]));
 
-/** 묶음마다 들어갈 수 있는 최대 TV 수: 크기별 본체 */
+/** 원작 탑의 TV 번호 → LCD인지(5c 뒤) */
+const LCD_UNIT = ORIGINAL_LAYOUT.units.map(isLcdUnit);
+
+/** 묶음마다 들어갈 수 있는 최대 TV 수: 크기별 본체(브라운관, LCD) */
 const CAPACITY = (() => {
   const crt = new Map<CrtSize, number>(CRT_SIZES.map((size) => [size, 0]));
-  for (const unit of MORPH_PLAN.units) crt.set(unit.size, (crt.get(unit.size) ?? 0) + 1);
-  return { crt, chassis: MORPH_PLAN.units.filter((u) => u.to).length };
+  const lcd = new Map<LcdSize, number>(LCD_SIZES.map((size) => [size, 0]));
+  for (const unit of MORPH_PLAN.units) {
+    if (LCD_UNIT[unit.index]) lcd.set(unit.size as LcdSize, (lcd.get(unit.size as LcdSize) ?? 0) + 1);
+    else crt.set(unit.size, (crt.get(unit.size) ?? 0) + 1);
+  }
+  return { crt, lcd, chassis: MORPH_PLAN.units.filter((u) => u.to).length };
 })();
 
 // ---------- 화면 아틀라스(512×512): gradient 넷(256×192씩) + 지지직 + 흰색 + 검정 ----------
@@ -181,8 +191,10 @@ function stageCode(stage: ReturnType<typeof screenStage>): number {
 export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
   const gl = useThree((state) => state.gl);
   const [models, setModels] = useState<CrtModels | null>(null);
+  const [lcdModels, setLcdModels] = useState<LcdModels | null>(null);
   const group = useRef<Group>(null);
   const crt = useRef(new Map<CrtSize, InstancedMesh | null>());
+  const lcdMeshes = useRef(new Map<LcdSize, InstancedMesh | null>());
   const chassis = useRef<InstancedMesh>(null);
   const screenMesh = useRef<Mesh>(null);
   const codes = useRef(new Int32Array(UNITS).fill(-99));
@@ -198,6 +210,9 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
     // 원작 탑과 같은 모델(불러오기는 한 번만, 같은 약속을 나눠 씀)
     loadCrtModels(gl)
       .then((loaded) => alive && setModels(loaded))
+      .catch(() => undefined);
+    loadLcdModels(gl)
+      .then((loaded) => alive && setLcdModels(loaded))
       .catch(() => undefined);
     return () => {
       alive = false;
@@ -243,8 +258,21 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
     const physics = shiftPhysics.ready && shiftPhysics.run === eraShift.run;
     const bodies = a >= MORPH.handover;
     const counts = new Map<CrtSize, number>(CRT_SIZES.map((size) => [size, 0]));
+    const lcdCounts = new Map<LcdSize, number>(LCD_SIZES.map((size) => [size, 0]));
     let chassisCount = 0;
     const meshes = crt.current;
+    /** 브라운관 본체 하나를 씀(LCD로 바뀐 TV는 LCD 묶음, LCD 모델이 없으면 브라운관) */
+    const writeCrt = (index: number, size: CrtSize, pose: Pick<MorphPose, "center" | "quat" | "dims">) => {
+      const lcd = LCD_UNIT[index] && lcdModels ? lcdMeshes.current.get(size as LcdSize) : null;
+      if (lcd) {
+        writeBody(lcd, lcdCounts.get(size as LcdSize)!, pose, size);
+        lcdCounts.set(size as LcdSize, lcdCounts.get(size as LcdSize)! + 1);
+        return;
+      }
+      const mesh = meshes.get(size);
+      if (mesh) writeBody(mesh, counts.get(size)!, pose, size);
+      counts.set(size, counts.get(size)! + 1);
+    };
     const pos = screens.getAttribute("position") as BufferAttribute;
     const uvAttr = screens.getAttribute("uv") as BufferAttribute;
     const colorAttr = screens.getAttribute("color") as BufferAttribute;
@@ -281,16 +309,12 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
             quat = back.quat;
           } else center = [0, -100, 0];
         }
-        const mesh = meshes.get(unit.size);
-        if (mesh) writeBody(mesh, counts.get(unit.size)!, { center, quat, dims: unit.from.dims }, unit.size);
-        counts.set(unit.size, counts.get(unit.size)! + 1);
+        writeCrt(unit.index, unit.size, { center, quat, dims: unit.from.dims });
       } else {
         pose = morphPose(unit, a, MORPH_PLAN.rise);
         if (bodies) {
           if (pose.body === "crt") {
-            const mesh = meshes.get(unit.size);
-            if (mesh) writeBody(mesh, counts.get(unit.size)!, pose, unit.size);
-            counts.set(unit.size, counts.get(unit.size)! + 1);
+            writeCrt(unit.index, unit.size, pose);
           } else if (chassis.current) {
             writeBody(chassis.current, chassisCount++, pose, "future");
           }
@@ -389,6 +413,7 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
       mesh.instanceMatrix.needsUpdate = true;
     };
     for (const size of CRT_SIZES) finish(meshes.get(size), counts.get(size)!);
+    for (const size of LCD_SIZES) finish(lcdMeshes.current.get(size), lcdCounts.get(size)!);
     finish(chassis.current, chassisCount);
   });
 
@@ -399,7 +424,16 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
           <instancedMesh
             key={size}
             ref={(mesh) => void crt.current.set(size, mesh)}
-            args={[models[size].body[lod], models[size].silver, CAPACITY.crt.get(size) ?? 1]}
+            args={[models[size].body[lod], models[size].silver, Math.max(1, (CAPACITY.crt.get(size) ?? 0) + (lcdModels ? 0 : (CAPACITY.lcd.get(size as LcdSize) ?? 0)))]}
+            frustumCulled={false}
+          />
+        ))}
+      {lcdModels &&
+        LCD_SIZES.map((size) => (
+          <instancedMesh
+            key={`lcd${size}`}
+            ref={(mesh) => void lcdMeshes.current.set(size, mesh)}
+            args={[lcdModels[size].body, lcdModels[size].material, CAPACITY.lcd.get(size) ?? 1]}
             frustumCulled={false}
           />
         ))}

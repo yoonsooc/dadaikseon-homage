@@ -7,7 +7,7 @@ import { BufferAttribute, BufferGeometry, Material, Mesh, MeshStandardMaterial, 
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { CRT_SIZES, type CrtSize } from "@/config/originalTower";
+import { CRT_SIZES, LCD_SIZES, type CrtSize, type LcdSize } from "@/config/originalTower";
 
 export interface CrtModel {
   /** 본체 지오메트리(LOD0, LOD1). 원점은 바닥 가운데, 정면 +Z입니다. 노드 변환(양자화의 배율)까지 구워 넣었습니다. */
@@ -22,6 +22,17 @@ export interface CrtModel {
 }
 
 export type CrtModels = Record<CrtSize, CrtModel>;
+
+/** 복원(5c)에 위쪽 266대를 바꾼 LCD. LOD와 은색이 따로 없습니다(삼각형 178개). */
+export interface LcdModel {
+  body: BufferGeometry;
+  /** 표시 영역(UV 0~1) */
+  screen: BufferGeometry;
+  material: MeshStandardMaterial;
+  glass: MeshStandardMaterial;
+}
+
+export type LcdModels = Record<LcdSize, LcdModel>;
 
 /** 양자화(정수)된 속성을 실수로 바꾸고 노드의 월드 행렬을 구워 넣은 지오메트리 */
 function bake(mesh: Mesh): BufferGeometry {
@@ -68,14 +79,58 @@ function darkGlass(material: MeshStandardMaterial): MeshStandardMaterial {
 }
 
 let pending: Promise<CrtModels> | null = null;
+let pendingLcd: Promise<LcdModels> | null = null;
+let ktx2: KTX2Loader | null = null;
+let users = 0;
+
+/** CRT와 LCD가 함께 쓰는 로더(KTX2 전사기는 둘 다 끝나면 놓음) */
+function sharedLoader(renderer: object): { loader: GLTFLoader; release: () => void } {
+  if (!ktx2) {
+    ktx2 = new KTX2Loader().setTranscoderPath("/basis/");
+    // WebGPURenderer도 detectSupport를 받습니다(hasFeature로 압축 형식을 봄). 타입은 WebGLRenderer로 맞춥니다.
+    ktx2.detectSupport(renderer as WebGLRenderer);
+  }
+  users += 1;
+  const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+  return {
+    loader,
+    release: () => {
+      users -= 1;
+      if (users === 0 && ktx2) {
+        ktx2.dispose();
+        ktx2 = null;
+      }
+    },
+  };
+}
+
+/**
+ * LCD 두 크기(lcd10, lcd6)를 한 번만 불러옵니다. 재점등(6)과 미래 전환 연출의 첫 모습에도 쓰므로 CRT와 함께 불러오기 단계(models)에서 받습니다
+ * (나중에 받으면 그 재질의 셰이더를 불러오는 동안 미리 만들지 못함). 두 파일 약 0.38MB.
+ */
+export function loadLcdModels(renderer: object): Promise<LcdModels> {
+  if (pendingLcd) return pendingLcd;
+  const { loader, release } = sharedLoader(renderer);
+  pendingLcd = Promise.all(
+    LCD_SIZES.map(async (size): Promise<[LcdSize, LcdModel]> => {
+      const gltf = await loader.loadAsync(`/models/lcd${size}.glb`);
+      const body = find(gltf.scene, "Body");
+      const screen = find(gltf.scene, "Screen");
+      return [size, { body: bake(body), screen: bake(screen), material: standard(body.material), glass: darkGlass(standard(screen.material)) }];
+    }),
+  )
+    .then((entries) => Object.fromEntries(entries) as LcdModels)
+    .finally(release);
+  pendingLcd.catch(() => {
+    pendingLcd = null;
+  });
+  return pendingLcd;
+}
 
 /** 다섯 크기의 CRT를 한 번만 불러옵니다(같은 렌더러로 다시 부르면 같은 약속). */
 export function loadCrtModels(renderer: object): Promise<CrtModels> {
   if (pending) return pending;
-  const ktx2 = new KTX2Loader().setTranscoderPath("/basis/");
-  // WebGPURenderer도 detectSupport를 받습니다(hasFeature로 압축 형식을 봄). 타입은 WebGLRenderer로 맞춥니다.
-  ktx2.detectSupport(renderer as WebGLRenderer);
-  const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
+  const { loader, release } = sharedLoader(renderer);
   pending = Promise.all(
     CRT_SIZES.map(async (size): Promise<[CrtSize, CrtModel]> => {
       const gltf = await loader.loadAsync(`/models/crt${size}.glb`);
@@ -94,10 +149,9 @@ export function loadCrtModels(renderer: object): Promise<CrtModels> {
         },
       ];
     }),
-  ).then((entries) => {
-    ktx2.dispose();
-    return Object.fromEntries(entries) as CrtModels;
-  });
+  )
+    .then((entries) => Object.fromEntries(entries) as CrtModels)
+    .finally(release);
   pending.catch(() => {
     pending = null;
   });

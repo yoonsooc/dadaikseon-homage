@@ -27,10 +27,10 @@ test("설정의 구간: 시나리오 2절의 13구간이 순서대로 0에서 1�
   assert.equal(spans[0].start, 0);
   assert.equal(spans.at(-1)!.end, 1);
   for (let i = 1; i < spans.length; i += 1) assert.equal(spans[i].start, spans[i - 1].end);
-  // 시나리오 2절 표의 경계
+  // 시나리오 2절 표에서 시작해 조정한 경계(Phase 12 뒤: 5c 0.06 → 0.12, 0~4와 6을 줄임. 0.62부터 뒤는 그대로)
   assert.deepEqual(
     spans.map((span) => span.end),
-    [0.04, 0.13, 0.2, 0.26, 0.33, 0.38, 0.43, 0.49, 0.54, 0.62, 0.7, 0.92, 1],
+    [0.04, 0.12, 0.18, 0.23, 0.29, 0.34, 0.39, 0.51, 0.56, 0.62, 0.7, 0.92, 1],
   );
 });
 
@@ -106,9 +106,9 @@ test("진행 표시의 눈금: 1988, 2003, 2018, 2022, 미래가 각 구간의 �
     markers.map(({ label, progress }) => [label, progress]),
     [
       ["1988", 0.04],
-      ["2003", 0.2],
-      ["2018", 0.26],
-      ["2022", 0.54],
+      ["2003", 0.18],
+      ["2018", 0.23],
+      ["2022", 0.56],
       ["미래", 0.62],
     ],
   );
@@ -124,8 +124,8 @@ test("진행 표시 막대의 자리: 눈금은 고르게, 그 사이는 비례,
   assert.equal(trackPosition(0, markers), 0);
   assert.equal(trackPosition(1, markers), 1);
   markers.forEach((marker, i) => assert.ok(near(trackPosition(marker.progress, markers), (i + 0.5) / 5), marker.label));
-  // 1988(0.04)과 2003(0.2)의 가운데
-  assert.ok(near(trackPosition(0.12, markers), 0.2));
+  // 1988(0.04)과 2003(0.18)의 가운데
+  assert.ok(near(trackPosition(0.11, markers), 0.2));
   let last = -1;
   for (let p = 0; p <= 1; p += 0.01) {
     const y = trackPosition(p, markers);
@@ -239,7 +239,7 @@ test("큰 점프의 자막: 점프 중에는 비우고(지나가는 구간 자�
     [1, 0],
     [0.05, 0.6],
     [0.95, 0.3],
-    [0.04, 0.54], // 눈금 1988 → 2022: target이 구간 6의 시작(경계)에 딱 있음
+    [0.04, 0.56], // 눈금 1988 → 2022: target이 구간 6의 시작(경계)에 딱 있음
     [0.3, 0.5],
   ]) {
     const runs = captionRuns(run(from, () => to, 5));
@@ -302,12 +302,12 @@ test("경계 넘기: 앞으로·뒤로 순서대로, 경계값은 뒤 구간, �
 
 test("자막: 문턱(0.04) 안쪽이면 target 구간, 멀면 비움(같은 구간에 이미 뜬 자막만 유지)", () => {
   assert.equal(captionFor("1", 0.1, 0.1), "1");
-  assert.equal(captionFor("1", 0.12, 0.14), "2"); // 차이 0.02: 천천히 넘는 경계는 바로 다음 자막
+  assert.equal(captionFor("1", 0.11, 0.13), "2"); // 차이 0.02: 천천히 넘는 경계는 바로 다음 자막
   assert.equal(captionFor("1", 0.12, 0.9), null); // 큰 점프 시작: 떠 있던 자막도 내림
   assert.equal(captionFor(null, 0.5, 0.9), null); // 지나가는 중
   assert.equal(captionFor(null, 0.75, 0.9), null); // 빠른 스크롤에 shown이 target의 구간에 들어와도 아직 멀면 비움
   assert.equal(captionFor("7b", 0.75, 0.9), "7b"); // 같은 구간 안의 큰 이동은 그대로
-  assert.equal(captionFor(null, 0.505, 0.54), "6"); // 꼬리: 경계 앞이어도 멈출 곳
+  assert.equal(captionFor(null, 0.525, 0.56), "6"); // 꼬리: 경계 앞이어도 멈출 곳
   assert.equal(captionFor("7c", 0.95, 0.5), null);
 });
 

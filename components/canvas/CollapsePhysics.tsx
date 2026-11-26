@@ -15,8 +15,8 @@ import { playerBody } from "./playerBody";
 import { towerReachAt, towerTopAt } from "@/lib/morph";
 import { CHUNKS, DROP_UNITS, MORPH_PLAN, chunkReleases, shiftPhysics } from "./shiftPlan";
 
-// 무너지는 조각과 떨어지는 TV의 물리(Rapier, @react-three/rapier). 이 파일은 Collapse가 지연 로드하는 별도 묶음이라 WASM(약 2MB)은
-// 5c 무렵부터 받습니다. 렌더러와 상관없이 CPU(WASM)에서 돌아 WebGPU와 WebGL2가 같습니다.
+// 무너지는 조각과 떨어지는 TV의 물리(Rapier, @react-three/rapier). 이 파일은 Collapse가 5c 무렵부터 지연 로드하는 별도 묶음입니다.
+// Rapier(WASM 약 2MB) 묶음은 복원 물리(RestorePhysics)와 같은 것을 나눠 쓰며 그쪽이 진행률 0.3(5a)에 먼저 받습니다. 렌더러와 상관없이 CPU(WASM)에서 돌아 WebGPU와 WebGL2가 같습니다.
 // 몸은 React 요소가 아니라 world에 바로 만들고 지웁니다(조각 수백 개를 하나의 InstancedMesh로 그리므로, 자세만 shiftPhysics에 써 넣음).
 // - 고정 몸: 땅, 경사로(바퀴를 짧은 상자로 나눔), 미래 탑(단마다 원기둥). 경사로는 번쩍임까지 서 있어 조각이 그 위에 떨어집니다.
 //   탑의 원기둥은 변하는 탑(lib/morph)을 따라 매 프레임 반지름을 바꿉니다(아직 자라지 않은 단은 아주 가늚). 다 자란 모양으로 두면 일찍 떨어지는

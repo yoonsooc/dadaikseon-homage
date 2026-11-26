@@ -1,5 +1,6 @@
 // 스크롤 시기(era)의 구간과 자막. 사이트의 글은 모두 이 파일에 있습니다. 고치면 다시 빌드합니다(개발 서버는 자동).
-// 진행률은 0(맨 위)에서 1(맨 끝)까지이고, 구간 경계는 「다다익선 오마주 시나리오」 2절의 값입니다(비율은 추정값이라 직접 보고 조정).
+// 진행률은 0(맨 위)에서 1(맨 끝)까지이고, 구간 경계는 「다다익선 오마주 시나리오」 2절의 값에서 시작해 직접 보고 조정한 추정값입니다
+// (Phase 12 뒤: 5c를 0.06 → 0.12로 늘리고 그만큼 0~4와 6을 줄임. 7a~7c와 홀이 끝나는 0.62는 그대로).
 // 자막의 사실은 「다다익선 레퍼런스」에서 [확인]으로 표시한 것만 씁니다. 메시지 문장은 시나리오 1절의 원문에서 따왔습니다.
 // node --test에서도 불러오므로 다른 모듈을 import하지 않습니다.
 
@@ -38,7 +39,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "1",
-    end: 0.13,
+    end: 0.12,
     marker: "1988",
     caption: {
       kicker: "1988",
@@ -49,7 +50,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "2",
-    end: 0.2,
+    end: 0.18,
     caption: {
       kicker: "1988 — 2003",
       title: "노후",
@@ -58,7 +59,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "3",
-    end: 0.26,
+    end: 0.23,
     marker: "2003",
     caption: {
       kicker: "2003",
@@ -68,7 +69,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "4",
-    end: 0.33,
+    end: 0.29,
     marker: "2018",
     caption: {
       kicker: "2018",
@@ -78,7 +79,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "5a",
-    end: 0.38,
+    end: 0.34,
     caption: {
       kicker: "2019",
       title: "복원 계획",
@@ -87,7 +88,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "5b",
-    end: 0.43,
+    end: 0.39,
     caption: {
       kicker: "2019 — 2022",
       title: "장막",
@@ -96,7 +97,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "5c",
-    end: 0.49,
+    end: 0.51,
     caption: {
       kicker: "2019 — 2022",
       title: "수리",
@@ -105,7 +106,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
   },
   {
     id: "5d",
-    end: 0.54,
+    end: 0.56,
     caption: {
       kicker: "2022",
       title: "시험 가동",
