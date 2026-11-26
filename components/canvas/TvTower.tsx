@@ -1,17 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useSyncExternalStore, type ReactNode, type RefObject } from "react";
-import type { ThreeElements, ThreeEvent } from "@react-three/fiber";
+import { useFrame, type ThreeElements, type ThreeEvent } from "@react-three/fiber";
 import {
   Color,
   DoubleSide,
-  Euler,
   InstancedBufferAttribute,
   Matrix4,
-  Quaternion,
   SRGBColorSpace,
   ShapeGeometry,
   TextureLoader,
-  Vector3,
   type BufferGeometry,
+  type Group,
   type InstancedMesh,
   type Texture,
 } from "three";
@@ -26,19 +24,14 @@ import { useGridStore } from "@/lib/store";
 import { TOWER_CORES, TOWER_TIERS, TOWER_TVS, towerBigFrame, type TvUnit } from "@/lib/tvs";
 import { youtubePosterUrl } from "@/lib/youtube";
 import { createBrokenTextures } from "./brokenGlass";
-import {
-  CHASSIS,
-  DARK_GLASS,
-  FRONT_Z,
-  TRIM_SHAPE,
-  createBigChassisGeometry,
-  createScreenGeometry,
-  createTowerChassisGeometry,
-} from "./crtGeometry";
+import { CHASSIS, DARK_GLASS, FRONT_Z, TRIM_SHAPE, createBigChassisGeometry } from "./crtGeometry";
 import { CrtOverlayMaterial } from "./crtOverlay";
 import type { GradientAtlas } from "./gradientAtlas";
-import { FloorPool, GLOW_GEOMETRY, NO_RAYCAST, ScreenGlowMaterial, useTowerLight, type ScreenPoint } from "./screenLight";
+import { FloorPool, GLOW_GEOMETRY, NO_RAYCAST, ScreenGlowMaterial, useTowerLight } from "./screenLight";
 import { TvScreen, type ScreenLook } from "./TvScreen";
+import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY, SCREEN_POINTS, STEP_CHASSIS_GEOMETRY, TV_MATRICES } from "./towerParts";
+import { TowerNoise } from "./TowerNoise";
+import { noiseSignals } from "./noiseSignals";
 
 // 세계 중앙의 TV 타워(백남준 〈다다익선〉에서 가져온 단형 탑).
 //
@@ -60,25 +53,8 @@ import { TvScreen, type ScreenLook } from "./TvScreen";
 // 후처리 없이 흉내 내는 빛(screenLight.tsx): 덮개 그림에 구운 유리 반사(덮개의 인스턴스 색이 시선 각에 따른 세기),
 // 켜진 화면 둘레의 번짐(InstancedMesh 하나, 가산 혼합), 타워 밑동 바닥의 빛 웅덩이(원판 하나). 드로 콜은 둘이 늡니다.
 
-const CHASSIS_GEOMETRY = createTowerChassisGeometry();
-/** 디딤돌로 밀려 나온 TV의 섀시: 윗면이 수평이라 그 위에 선 캐릭터의 발이 뜨지 않습니다. */
-const STEP_CHASSIS_GEOMETRY = createTowerChassisGeometry({ flatTop: true });
-const SCREEN_GEOMETRY = createScreenGeometry();
 const TRIM_GEOMETRY = new ShapeGeometry(TRIM_SHAPE);
 
-/** 타워 TV의 월드 행렬(TOWER_TVS와 같은 순서). 디딤돌로 쓰는 TV는 밀려 나온 자리입니다. */
-const TV_MATRICES = TOWER_TVS.map((tv) =>
-  new Matrix4().compose(
-    new Vector3(...tv.position),
-    new Quaternion().setFromEuler(new Euler(...tv.rotation)),
-    new Vector3(tv.scale, tv.scale, tv.scale),
-  ),
-);
-/** 화면 가운데(베젤 앞면 높이)와 화면이 보는 방향. 유리 반사의 시선 각과 안개 거리를 잴 때 씁니다(TOWER_TVS와 같은 순서). */
-const SCREEN_POINTS: ScreenPoint[] = TV_MATRICES.map((matrix) => ({
-  center: new Vector3(SCREEN_CENTER[0], SCREEN_CENTER[1], FRONT_Z).applyMatrix4(matrix),
-  normal: new Vector3(0, 0, 1).transformDirection(matrix),
-}));
 /** 첫 프레임 전에 덮개의 인스턴스 색을 만들어 두는 검정(반사 0). 세기는 매 프레임 useTowerLight가 넣습니다. */
 const NO_GLASS = TOWER_TVS.map(() => new Color(0, 0, 0));
 const isStep = (tv: TvUnit) => (tv.tower?.pushed ?? 0) > 0;
@@ -405,10 +381,33 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
 
   const top = TOWER_TIERS.at(-1)?.yMax ?? 0;
 
+  // 7b ② 필터 버블이 번지게 할 그림: TV 번호의 지금 그림(gradient 판, Trend 썸네일). 꺼짐·깨짐·지지직은 없음(TowerNoise가 gradient 판으로 대신함)
+  const pictureOf = useMemo(
+    () =>
+      (index: number): Texture | null => {
+        const screen = screens[TOWER_TVS[index].id];
+        if (screen?.kind === "gradient") {
+          return atlas.texture(tileId(screen.gradientId, pickVersion(looks.screens[index].pick, atlas.versions(screen.gradientId)))) ?? null;
+        }
+        if (screen?.kind === "youtube") return thumbnails.textures.get(screen.videoId) ?? null;
+        return null;
+      },
+    [screens, atlas, looks],
+  );
+  const fallbackPicture = useMemo(() => atlas.texture(atlas.tileIds.find((id) => id !== STATIC_TILE) ?? STATIC_TILE) ?? null, [atlas]);
+
   // 유리 반사는 덮개 그림에 함께 구웠으므로 덮개가 있을 때만 켭니다(?look=plain이면 덮개도 반사도 번짐도 없음).
   const overlayMesh = useRef<InstancedMesh>(null);
   const glowMesh = useRef<InstancedMesh>(null);
   const glass = overlay !== null && look.glass > 0;
+  // 7c 질문: 화면이 모두 꺼지므로 화면 빛(번짐·바닥 웅덩이)과 주사선 덮개도 끔(꺼진 화면은 TowerNoise가 덮음)
+  const pool = useRef<Group>(null);
+  useFrame(() => {
+    const quiet = noiseSignals.state.quiet;
+    if (glowMesh.current) glowMesh.current.visible = !quiet;
+    if (overlayMesh.current) overlayMesh.current.visible = !quiet;
+    if (pool.current) pool.current.visible = !quiet;
+  });
   useTowerLight({
     points: SCREEN_POINTS,
     overlay: overlayMesh,
@@ -471,7 +470,11 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
         </Batch>
       )}
       {/* 타워 밑동 둘레 바닥의 빛 웅덩이 */}
-      <FloorPool bins={layout.poolBins} strength={palette.floorPool} />
+      <group ref={pool}>
+        <FloorPool bins={layout.poolBins} strength={palette.floorPool} />
+      </group>
+      {/* 7b 노이즈: 필터 버블의 같은 그림·먼 화면의 깜빡임, 7c에 모든 화면을 끄는 겹(드로 콜 둘) */}
+      <TowerNoise pictureOf={pictureOf} fallback={fallbackPicture} />
       <Highlights />
 
       {/* DOM 화면: 줌인했거나 스트리밍 중인 TV만 */}

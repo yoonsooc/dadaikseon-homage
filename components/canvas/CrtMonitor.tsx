@@ -21,6 +21,7 @@ import {
 } from "./crtGeometry";
 import { CrtOverlayMaterial } from "./crtOverlay";
 import type { GradientAtlas } from "./gradientAtlas";
+import { noiseSignals } from "./noiseSignals";
 import { TvScreen, type ScreenOsd } from "./TvScreen";
 
 const CHIN_Y = -OUTER_HEIGHT / 2 + CRT.bezelChin / 2;
@@ -49,6 +50,8 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
   const trim = useRef<Mesh>(null);
   const trimMaterial = useRef<MeshBasicMaterial>(null);
   const cover = useRef<Mesh>(null);
+  /** 7c 질문에 화면을 끄는 어두운 유리(DOM 화면 앞에도 놓여 썸네일을 가림) */
+  const off = useRef<Mesh>(null);
 
   const focused = useGridStore((state) => state.focusedId === tv.id);
   const hovered = useGridStore((state) => state.hoveredId === tv.id);
@@ -64,6 +67,7 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
   const osd = useMemo<ScreenOsd>(() => ({ codeName: config.codeName, label: config.label }), [config]);
 
   useFrame(({ camera, scene }, delta) => {
+    if (off.current) off.current.visible = noiseSignals.state.quiet;
     // 시야를 막는 TV는 제자리에서 줄어들어 사라졌다가, 초점이 풀리면 돌아옵니다.
     // 화면 DOM도 같은 행렬을 따르므로 함께 줄어듭니다.
     const body = presence.current;
@@ -154,6 +158,9 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
           </mesh>
         ))}
 
+        <mesh ref={off} geometry={SCREEN_GEOMETRY} position={[0, 0, 0.012]} visible={false} dispose={null} raycast={() => null}>
+          <meshStandardMaterial {...DARK_GLASS} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-8} />
+        </mesh>
         {/* 프레임 안쪽으로 들어간 화면 */}
         {dom ? (
           <TvScreen

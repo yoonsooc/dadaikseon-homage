@@ -14,6 +14,7 @@ import {
   type Texture,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { NOISE } from "@/config/noise";
 import { SKY, type SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
 import type { TrendVideo } from "@/config/trends";
@@ -41,6 +42,8 @@ import { Hall } from "./Hall";
 import { Restoration } from "./Restoration";
 import { restorePhysics } from "./restorePlan";
 import { MorphTower } from "./MorphTower";
+import { NOISE_PLAN, Noise } from "./Noise";
+import { noisePhysics, noiseSignals } from "./noiseSignals";
 import { MonitorCluster } from "./MonitorCluster";
 import { Npc } from "./Npc";
 import { OriginalTower } from "./OriginalTower";
@@ -105,6 +108,8 @@ function detectBackend(gl: object): RendererBackend {
 
 /** 부하 초과일 때의 안개색. 배경의 붉은 층(globals.css)의 중간 밝기에 맞췄습니다. 평소의 안개색은 시각에 따라 바뀝니다(config/sky.ts). */
 const FOG_OVER = new Color("#9d4743");
+/** 7c 질문의 안개색(화면이 모두 꺼진 어두운 세계) */
+const FOG_QUIET = new Color(NOISE.quiet.fog);
 /** 안개색이 바뀌는 빠르기(1/s). 배경 층의 CSS 전환(1.2초)과 비슷하게 끝납니다. */
 const FOG_RESPONSE = 3;
 
@@ -130,6 +135,8 @@ function StudioFog({ pullback, color }: { pullback: number; color: string }) {
     }
     // args가 바뀌면(창 크기) 안개 객체가 새로 만들어지므로 색은 매 프레임 넣습니다.
     fog.current?.color.lerpColors(calm, FOG_OVER, mix.current);
+    // 7c 질문: 노이즈가 한순간에 멈추므로 보간 없이 바로 어둡게
+    if (noiseSignals.state.quiet) fog.current?.color.copy(FOG_QUIET);
   });
 
   return <fog ref={fog} attach="fog" args={[calm, 30 * pullback, 150 * pullback]} />;
@@ -318,6 +325,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         physics: shiftPhysics,
         // 복원 5c의 떼어 낸 TV 물리(ready, running, live, rested, spawned)
         restore: restorePhysics,
+        // 7b 노이즈·7c 질문: 상태(state), 봇 무리(crowd: removeBot·occupancy를 붙일 곳), 물리 몸(physics), 복제·낙하 계획의 수(plan)
+        noise: { signals: noiseSignals, physics: noisePhysics, plan: NOISE_PLAN },
       },
     });
   }, []);
@@ -376,6 +385,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
           <>
             {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
             <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} />
+            {/* 7b 노이즈(봇·스팸 블록·필터 버블의 구·복제와 넘친 TV)와 7c의 빨간 전구 */}
+            <Noise atlas={atlas} />
           </>
         }
         tower={<TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />}

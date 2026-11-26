@@ -11,7 +11,9 @@ import {
   TextureLoader,
   Vector3,
   type BufferGeometry,
+  type Group,
   type InstancedMesh,
+  type MeshBasicMaterial,
   type Texture,
 } from "three";
 import { SCREEN_CENTER } from "@/config/monitors";
@@ -20,7 +22,11 @@ import type { TrendVideo } from "@/config/trends";
 import { STATIC_TILE } from "@/lib/look";
 import { crtScale, skyPatternLayout, skyScreenLayout, type SkyScreen } from "@/lib/sky";
 import { youtubePosterUrl } from "@/lib/youtube";
+import { NOISE } from "@/config/noise";
+import { hash01 } from "@/lib/noise";
+import { useGridStore } from "@/lib/store";
 import { CHASSIS, DARK_GLASS, createScreenGeometry, createTowerChassisGeometry } from "./crtGeometry";
+import { NOISE_LEVEL, noiseSignals, setInstances } from "./noiseSignals";
 import { MOTIF_COUNT, createCyberArt, motifUv } from "./cyberPattern";
 import type { GradientAtlas } from "./gradientAtlas";
 
@@ -121,6 +127,78 @@ function TrendFace({ screen, videoId }: { screen: SkyScreen; videoId: string }) 
   );
 }
 
+const SKY_REPLICA_CAP = NOISE.excess.skyReplicas[NOISE_LEVEL];
+
+/**
+ * 7b ③ 과잉: 하늘 스크린이 스스로 복제되어 둘레로 번집니다. 복제 r은 스크린 r % 16의 면 안에서 고리 차례로 한 칸씩 바깥 자리에 붙고
+ * (가로·세로 한 장 크기 간격, 고정 난수로 조금씩 비껴 섬), 그림은 필터 버블의 그림(없으면 gradient 판 하나)입니다. 드로 콜 둘(섀시, 화면).
+ * 수는 진행률의 함수(lib/noise의 replicaCount)라 되감으면 줄고, 7c에는 화면이 어두워집니다.
+ */
+function SkyReplicas({ tiles, atlas }: { tiles: string[]; atlas: GradientAtlas }) {
+  const chassis = useRef<InstancedMesh>(null);
+  const face = useRef<InstancedMesh>(null);
+  const material = useRef<MeshBasicMaterial>(null);
+  const fallback = atlas.texture(tiles[0] ?? STATIC_TILE) ?? null;
+  const layout = useMemo(() => {
+    const ring = [
+      [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1], [2, 0], [-2, 0], [2, 1], [-2, 1], [2, -1], [-2, -1],
+    ];
+    return Array.from({ length: SKY_REPLICA_CAP }, (_, r) => {
+      const screen = SKY_SCREENS[r % SKY_SCREENS.length];
+      const [cx, cy] = ring[Math.floor(r / SKY_SCREENS.length) % ring.length];
+      const q = quaternionOf(screen);
+      const right = new Vector3(1, 0, 0).applyQuaternion(q);
+      const up = new Vector3(0, 1, 0).applyQuaternion(q);
+      const gap = 1.04 + hash01(r * 5 + 1) * 0.08;
+      const center = new Vector3(...screen.position)
+        .addScaledVector(right, cx * screen.width * gap)
+        .addScaledVector(up, cy * screen.height * gap)
+        .addScaledVector(new Vector3(...screen.normal), (hash01(r * 7 + 3) - 0.5) * 1.5);
+      const tilt = new Quaternion().setFromEuler(new Euler((hash01(r * 11) - 0.5) * 0.2, (hash01(r * 13) - 0.5) * 0.3, (hash01(r * 17) - 0.5) * 0.15));
+      const rotation = q.clone().multiply(tilt);
+      const back = new Vector3(0, 0, -SKY.screenDepth / 2 + 0.05).applyQuaternion(rotation);
+      const lift = new Vector3(0, 0, 0.1).applyQuaternion(rotation);
+      return {
+        chassis: new Matrix4().compose(center.clone().add(back), rotation, new Vector3(screen.width + SKY.screenBezel * 2, screen.height + SKY.screenBezel * 2, SKY.screenDepth)),
+        face: new Matrix4().compose(center.clone().add(lift), rotation, new Vector3(screen.width, screen.height, 1)),
+      };
+    });
+  }, []);
+  useLayoutEffect(() => {
+    layout.forEach((item, r) => {
+      chassis.current?.setMatrixAt(r, item.chassis);
+      face.current?.setMatrixAt(r, item.face);
+    });
+    if (chassis.current) chassis.current.instanceMatrix.needsUpdate = true;
+    if (face.current) face.current.instanceMatrix.needsUpdate = true;
+  }, [layout]);
+  useFrame(() => {
+    const booting = useGridStore.getState().boot.marks.frame === undefined;
+    const state = noiseSignals.state;
+    const n = booting ? 1 : state.active ? state.skyReplicas : 0;
+    setInstances(chassis.current, n);
+    setInstances(face.current, n);
+    const target = material.current;
+    if (!target) return;
+    const picture = noiseSignals.picture ?? fallback;
+    if (picture && target.map !== picture) {
+      target.map = picture;
+      target.needsUpdate = true;
+    }
+    target.color.setScalar(state.quiet ? 0 : 1);
+  });
+  return (
+    <>
+      <instancedMesh ref={chassis} args={[BOX, undefined, SKY_REPLICA_CAP]} frustumCulled={false} raycast={NO_RAYCAST} dispose={null}>
+        <meshStandardMaterial {...CHASSIS} fog={false} />
+      </instancedMesh>
+      <instancedMesh ref={face} args={[PLANE, undefined, SKY_REPLICA_CAP]} frustumCulled={false} raycast={NO_RAYCAST} dispose={null}>
+        <meshBasicMaterial ref={material} map={fallback} toneMapped={false} fog={false} />
+      </instancedMesh>
+    </>
+  );
+}
+
 /**
  * 탑 위의 거대 스크린. 섀시는 생김새(얇은 스크린, 브라운관 TV)마다 InstancedMesh 하나, gradient 화면은 생김새 × 판(그림)마다
  * InstancedMesh 하나, 브라운관 TV의 주사선 덮개가 InstancedMesh 하나, Trend 썸네일은 영상마다 메시 하나입니다.
@@ -155,8 +233,36 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
     };
   }, [tiles, trends]);
 
+  // 7c 질문: 화면을 모두 끔(그림 묶음을 숨기고 어두운 유리 판을 얹음)
+  const faces = useRef<Group>(null);
+  const dark = useRef<Group>(null);
+  const darkFaces = useMemo(
+    () => ({
+      flat: SKY_SCREENS.filter((screen) => screen.model !== "crt").map(faceMatrix),
+      crt: SKY_SCREENS.filter((screen) => screen.model === "crt").map(crtMatrix),
+    }),
+    [],
+  );
+  useFrame(() => {
+    const quiet = noiseSignals.state.quiet;
+    const booting = useGridStore.getState().boot.marks.frame === undefined;
+    if (faces.current) faces.current.visible = !quiet || booting;
+    if (dark.current) dark.current.visible = quiet || booting;
+  });
+
   return (
     <group>
+      <SkyReplicas tiles={tiles} atlas={atlas} />
+      <group ref={dark} visible={false}>
+        <StaticInstances geometry={PLANE} matrices={darkFaces.flat}>
+          <meshStandardMaterial {...DARK_GLASS} fog={false} />
+        </StaticInstances>
+        {darkFaces.crt.length > 0 && (
+          <StaticInstances geometry={CRT_SCREEN} matrices={darkFaces.crt}>
+            <meshStandardMaterial {...DARK_GLASS} fog={false} />
+          </StaticInstances>
+        )}
+      </group>
       <StaticInstances geometry={BOX} matrices={groups.flatChassis}>
         <meshStandardMaterial {...CHASSIS} fog={false} />
       </StaticInstances>
@@ -165,6 +271,7 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
           <meshStandardMaterial {...CHASSIS} fog={false} />
         </StaticInstances>
       )}
+      <group ref={faces}>
       {groups.gradient.map(([key, { tile, geometry, matrices }]) => (
         <StaticInstances key={key} geometry={geometry} matrices={matrices}>
           <meshBasicMaterial map={atlas.texture(tile) ?? null} toneMapped={false} fog={false} />
@@ -173,6 +280,7 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
       {groups.posters.map(({ screen, videoId }, index) => (
         <TrendFace key={index} screen={screen} videoId={videoId} />
       ))}
+      </group>
       {/* 브라운관 TV 화면 위의 주사선·비네트 덮개(타워 TV와 같은 그림). crtOverlay.tsx의 재질(유리 반사 없는 쪽)과 같고 안개만 끕니다.
           덮개 그림의 RGB에 구운 타워용 유리 반사는 검은 재질 색으로 지웁니다. */}
       {overlay && groups.crt.length > 0 && (
@@ -229,7 +337,10 @@ export function CyberSky({ palette }: { palette: SkyPalette }) {
   const placed = useRef(false);
   const motion = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
 
+  const root = useRef<Group>(null);
   useFrame(({ clock }) => {
+    // 7c 질문: 무늬도 끔(화면이 모두 꺼지고 빨간 전구만 남음)
+    if (root.current) root.current.visible = !noiseSignals.state.quiet || useGridStore.getState().boot.marks.frame === undefined;
     if (placed.current && motion.matches) return;
     const time = motion.matches ? 0 : clock.elapsedTime;
     BY_MOTIF.forEach((patterns, motif) => {
@@ -246,7 +357,7 @@ export function CyberSky({ palette }: { palette: SkyPalette }) {
   });
 
   return (
-    <group>
+    <group ref={root}>
       {BY_MOTIF.map((patterns, motif) => (
         <instancedMesh
           key={motif}

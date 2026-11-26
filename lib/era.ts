@@ -127,11 +127,14 @@ export function activeMarker(progress: number, markers: ReturnType<typeof eraMar
   return active;
 }
 
-/** 검증용 `?era=0.9`: 0~1의 수면 그 진행률, 없거나 수가 아니면 null. 범위 밖은 0~1로 자릅니다. */
-export function eraFromQuery(search: string): number | null {
+/** 검증용 `?era=0.9`: 0~1의 수면 그 진행률, 글자가 든 구간 id(`?era=7b`, `5c`)면 그 구간의 시작, 없거나 둘 다 아니면 null. 범위 밖은 0~1로 자릅니다. */
+export function eraFromQuery(search: string, spans: readonly EraSpan[] = CONFIG_SPANS): number | null {
   const raw = new URLSearchParams(search).get("era");
   if (raw === null || raw.trim() === "") return null;
   const value = Number(raw);
+  // 수로 읽히는 값(구간 0~6의 id 포함)은 진행률로 봅니다. `?era=1`은 맨 끝입니다.
+  const segment = Number.isNaN(value) ? spans.find((span) => span.id === raw.trim()) : undefined;
+  if (segment) return segment.start;
   return Number.isFinite(value) ? clamp01(value) : null;
 }
 

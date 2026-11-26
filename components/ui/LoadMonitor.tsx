@@ -12,6 +12,7 @@ import {
   streamLimit,
   type PressureState,
 } from "@/lib/load";
+import { noiseAt } from "@/lib/noise";
 import { useGridStore } from "@/lib/store";
 
 // TypeScript의 DOM 타입에 아직 없는 것들: Compute Pressure API와 Chromium 전용 값
@@ -94,6 +95,8 @@ export function LoadMonitor() {
         frame: frameStats,
         pressure: active ? pressure : null,
         heapRatio: heap && heap.jsHeapSizeLimit > 0 ? heap.usedJSHeapSize / heap.jsHeapSizeLimit : null,
+        // 7b ③ 과잉: 장면이 일부러 넘치게 하는 노이즈 비율(진행률의 함수, lib/noise). 기기 등급과 상관없습니다.
+        noise: noiseAt(state.era.progress, "desktop").load,
         force: state.loadForce,
       };
       const result = evaluateLoad(memory, sample);
@@ -109,6 +112,7 @@ export function LoadMonitor() {
           frameLimitMs: frameStats ? round(frameLimitMs(frameStats.baselineMs), 1) : null,
           pressure: sample.pressure,
           heapRatio: sample.heapRatio === null ? null : round(sample.heapRatio, 3),
+          noise: round(sample.noise, 2),
         },
       });
     }
@@ -116,6 +120,12 @@ export function LoadMonitor() {
     const timer = window.setInterval(tick, LOAD.sampleIntervalMs);
     const unsubscribe = store.subscribe((state, previous) => {
       if (state.streamSince !== previous.streamSince || state.loadForce !== previous.loadForce) tick();
+      // 노이즈가 한도를 넘거나 내려오는 순간(③ 과잉, 7c 질문, 되감기)은 주기를 기다리지 않고 바로 반영합니다.
+      else if (state.era.progress !== previous.era.progress) {
+        const now = noiseAt(state.era.progress, "desktop").load >= LOAD.enterScore;
+        const before = noiseAt(previous.era.progress, "desktop").load >= LOAD.enterScore;
+        if (now !== before) tick();
+      }
     });
     // 전체 화면을 오갈 때는 창 크기가 바뀌며 프레임이 잠깐 튑니다. 그 구간은 표본에서 뺍니다.
     const resetFrames = () => tracker.reset();

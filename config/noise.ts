@@ -1,0 +1,118 @@
+// 7b 노이즈의 세 장면(① 증식, ② 필터 버블, ③ 과잉)과 7c 질문의 값. 계산은 lib/noise.ts·lib/crowd.ts(순수 함수와 테스트),
+// 그리기는 components/canvas/Noise.tsx·TowerNoise.tsx·Sky.tsx, 물리는 NoisePhysics.tsx(Rapier, 지연 로드)입니다.
+// 시각(l)은 7b 구간 안의 진행(0~1, 진행률 0.70~0.92)입니다. 앞 장면은 사라지지 않고 쌓입니다(「다다익선 오마주 시나리오」 2절 7b).
+// 모든 값은 직접 보고 고른 [추정]입니다. node --test에서도 불러오므로 다른 모듈을 import하지 않습니다.
+
+/** 기기 등급. 휴대폰(굵은 포인터)은 무리·블록·복제 수를 줄입니다(Phase 12의 phone 등급과 같은 판정). */
+export type NoiseLevel = "desktop" | "phone";
+
+export const NOISE = {
+  /** ① 증식: 봇 「방울」 */
+  bots: {
+    /** 첫 봇이 나오는 l */
+    firstAt: 0.02,
+    /** 처음 나오는 수 */
+    initial: 5,
+    /** 이만큼(l) 지날 때마다 수가 두 배 */
+    doubleEvery: 0.05,
+    /** 기기별 상한(그리는 수)과 Rapier 몸을 주는 가까운 봇 수 */
+    cap: { desktop: 640, phone: 160 },
+    pool: { desktop: 24, phone: 8 },
+    /** 봇 키(m)에 곱하는 배율의 범위. 모델은 0.62m */
+    scale: [0.9, 1.12] as const,
+    /** 걷는 빠르기 상한(m/s). 캐릭터가 걷는 3.2m/s보다 느려 언제든 뚫고 걸어 나갈 수 있습니다(시나리오 3절). 모델의 달리기는 1.9m/s */
+    maxSpeed: 1.7,
+    /** 빠르기를 바꾸는 가속(m/s²) */
+    accel: 5,
+    /** 서로 떨어지려는 거리(m, 몸 폭 0.26m)와 세기 */
+    separation: 0.36,
+    separationStrength: 10,
+    /** 캐릭터 둘레를 비워 두는 반지름(m). 이 안에 들어온 봇은 바로 밀려납니다(캐릭터가 밀어냄) */
+    clearance: 0.46,
+    /** 캐릭터에 이만큼 가까우면 다가오기를 멈춤(m) */
+    arrive: 0.7,
+    /** 공간 해시 칸(m) */
+    cell: 0.5,
+    /** 탑 밑동의 문: 방위(rad, 0이 +Z), 문 너비·높이(m). 봇은 문 앞에서 바깥으로 나옵니다 */
+    doors: [0.55, 2.65, -1.9] as const,
+    doorSize: [1.3, 1.7] as const,
+    /** 하늘의 갈라지는 판: 자리(m), 판 크기(m), 갈라지는 l 구간 */
+    gate: { position: [-13, 17, 9] as const, size: [7, 4.2] as const, open: [0.0, 0.06] as const },
+    /** 봇이 나오는 곳의 차례: 문 셋 + 하늘(3). 다섯째마다 하늘에서 떨어집니다 */
+    skyEvery: 5,
+    /** 한 프레임에 이보다 많이 태어나면(큰 점프·?era=) 문에서 나오지 않고 캐릭터 둘레에 바로 섭니다 */
+    burst: 12,
+    /** 바로 설 때의 원판: 안쪽 반지름과 한 마리당 넓이(m²) */
+    prewarm: { inner: 0.9, area: 0.16 },
+    /** 몸이 이보다 느리면 서 있는 자세(m/s) */
+    idleSpeed: 0.22,
+  },
+  /** ① 스팸 댓글 블록 */
+  spam: {
+    /** 비가 시작하는 l과 다 내리는 l. 블록 i는 start + span × (i/cap)^(1/curve)에 태어나 갈수록 촘촘해집니다 */
+    start: 0.06,
+    span: 0.92,
+    curve: 1.7,
+    cap: { desktop: 260, phone: 90 },
+    pool: { desktop: 24, phone: 8 },
+    /** 캐릭터 둘레의 떨어지는 반지름(m) */
+    radius: 3.4,
+    /** 떨어지기 시작하는 높이(m, 내려앉을 자리 위) */
+    dropHeight: 12,
+    /** 블록 크기(m): 글자 띠 */
+    size: [0.78, 0.26, 0.3] as const,
+    /** 쌓기 격자(m) */
+    cell: 0.42,
+    /** 글자(블록마다 하나). 반복 문구와 "좋아요". 사람·상표 이름은 넣지 않습니다 */
+    phrases: ["좋아요", "좋아요 좋아요", "ㅋㅋㅋㅋㅋ", "구독 눌러요", "LIKE ♥ LIKE", "광고 아님", "맞팔해요", "대박 대박"] as const,
+  },
+  /** ② 필터 버블 */
+  bubble: {
+    start: 0.33,
+    /** 같은 그림이 번지는 거리(m, 탑 위 화면 사이): 0에서 maxSpread까지 spreadSpan 동안. 정면에 같은 그림의 덩어리와 그 둘레의 깜빡임이 함께 보이는 크기 */
+    spreadSpan: 0.3,
+    maxSpread: 9,
+    /** 먼 화면의 깜빡임: 시작 l, 다 퍼지는 길이, 한 화면이 바뀌는 빠르기(Hz, 3 이하) */
+    flickerStart: 0.38,
+    flickerSpan: 0.26,
+    flickerHz: 2.2,
+    /** 깜빡임 색(자극적인 원색) */
+    colors: ["#ff2bd6", "#00f0ff", "#fff200", "#ff3b30", "#39ff14", "#ff8a00"] as const,
+    /** 반투명 구: 시작 l, 다 짙어지는 길이, 반지름(m, 추적 카메라 약 6.9m보다 커서 카메라가 구 안), 바깥을 흐리는 불투명도 */
+    sphereStart: 0.36,
+    sphereSpan: 0.16,
+    sphereRadius: 9,
+    sphereOpacity: 0.5,
+  },
+  /** ③ 과잉 */
+  excess: {
+    start: 0.58,
+    /** 복제 수가 cap에 닿는 l(그 뒤도 cap) */
+    full: 1,
+    /** 늘어나는 모양(지수가 클수록 끝에 몰려 늘어남) */
+    curve: 1.35,
+    replicas: { desktop: 600, phone: 200 },
+    skyReplicas: { desktop: 48, phone: 16 },
+    /** 복제가 바깥으로 자라는 줄기(부모가 앞선 복제일 확률) */
+    chain: 0.62,
+    /** 넘친 TV가 떨어지는 수, 물리 몸 수, 떨어지는 l 구간 */
+    falls: { desktop: 60, phone: 24 },
+    fallPool: { desktop: 16, phone: 6 },
+    fallWindow: [0.7, 0.98] as const,
+    /** 떨어질 때 바깥으로 튀는 빠르기(m/s) */
+    fallKick: 1.6,
+    /** HUD Load에 더하는 노이즈 비율: start에서 0, overAt에 1(초과, 배경이 붉어짐), 1에서 peak */
+    overAt: 0.8,
+    peak: 1.5,
+  },
+  /** 7c 질문: 노이즈가 한순간에 멈추고 화면이 모두 꺼짐 */
+  quiet: {
+    /** 장면 조명에 곱하는 값(홀의 어두움 0.12와 비슷) */
+    light: 0.1,
+    /** 안개색 */
+    fog: "#07070a",
+    /** 꼭대기 빨간 전구(1988의 보주): 공 반지름과 빛무리 지름(m) */
+    bulbRadius: 0.32,
+    haloSize: 7,
+  },
+} as const;

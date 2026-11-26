@@ -31,7 +31,8 @@ export type PressureState = "nominal" | "fair" | "serious" | "critical";
 /** 한도 대비 비율: serious가 한도(1)입니다. fair는 해제 기준(0.75)보다 낮아 해제를 막지 않습니다. */
 const PRESSURE_RATIO: Record<PressureState, number> = { nominal: 0, fair: 0.5, serious: 1, critical: 1.5 };
 
-export type LoadSignal = "streams" | "frame" | "pressure" | "heap";
+/** noise: 7b ③ 과잉의 연출 신호(lib/noise의 noiseLoad, 진행률의 함수). 기기의 실제 부하가 아니라 장면이 일부러 넘치게 하는 값입니다. */
+export type LoadSignal = "streams" | "frame" | "pressure" | "heap" | "noise";
 /** 초과 사유. "forced"는 `?load=over`처럼 검증용으로 강제한 경우입니다. */
 export type LoadReason = LoadSignal | "forced";
 export type LoadForce = "over" | "calm";
@@ -53,6 +54,8 @@ export interface LoadSample {
   pressure?: PressureState | null;
   /** JS 힙 사용량 / 힙 한도 (0~1) */
   heapRatio?: number | null;
+  /** 7b ③ 과잉의 노이즈 비율(1이 한도). 7b 밖은 0 또는 생략 */
+  noise?: number | null;
   force?: LoadForce | null;
 }
 
@@ -159,6 +162,8 @@ export function evaluateLoad(
     ratios.heap = sample.heapRatio / config.heap.limit;
   }
 
+  if (sample.noise !== null && sample.noise !== undefined && sample.noise > 0) ratios.noise = sample.noise;
+
   const entries = Object.entries(ratios) as [LoadSignal, number][];
   const score = Math.max(0, ...entries.map(([, ratio]) => ratio));
   const exceeding = entries.filter(([, ratio]) => ratio >= config.enterScore).map(([signal]) => signal);
@@ -175,6 +180,12 @@ export function evaluateLoad(
   } else if (exceeding.length > 0) {
     over = true;
     reasons = exceeding;
+    calmSince = null;
+  } else if (over && reasons.length > 0 && reasons.every((reason) => reason === "noise")) {
+    // 노이즈만으로 넘친 초과는 장면의 연출이라 한도 아래로 내려오는 순간 풉니다(되감기, 7c 질문에서 노이즈가 한순간에 멈춤).
+    // 기다림(exitHoldMs)은 실제 부하가 오르내리며 깜빡이지 않게 하려는 것이라 여기에는 필요 없습니다.
+    over = false;
+    reasons = [];
     calmSince = null;
   } else if (over) {
     if (score < config.exitScore) {
@@ -304,6 +315,8 @@ export interface LoadState {
     frameLimitMs: number | null;
     pressure: PressureState | null;
     heapRatio: number | null;
+    /** 7b ③ 과잉의 노이즈 비율 */
+    noise: number;
   };
 }
 
@@ -313,7 +326,7 @@ export const INITIAL_LOAD_STATE: LoadState = {
   reasons: [],
   overSince: null,
   streamLimit: LOAD.streams.desktop,
-  signals: { streams: 0, frameP95Ms: null, frameLimitMs: null, pressure: null, heapRatio: null },
+  signals: { streams: 0, frameP95Ms: null, frameLimitMs: null, pressure: null, heapRatio: null, noise: 0 },
 };
 
 /** HUD에 적는 초과 사유. 예: "Streams 6/6 · Frame 52ms" */
@@ -330,6 +343,8 @@ export function describeReasons(load: Pick<LoadState, "reasons" | "streamLimit" 
           return `CPU ${signals.pressure ?? "pressure"}`;
         case "heap":
           return signals.heapRatio === null ? "Heap" : `Heap ${Math.round(signals.heapRatio * 100)}%`;
+        case "noise":
+          return `Noise ${Math.round(signals.noise * 100)}%`;
         case "forced":
           return "Forced";
       }

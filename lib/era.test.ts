@@ -331,3 +331,11 @@ test("동작 줄이기처럼 shown이 한 번에 target으로 가도 넘은 경�
     ids.slice(0, -1).reverse(),
   );
 });
+
+test("?era=에 구간 id를 주면 그 구간의 시작(검증용)", () => {
+  assert.equal(eraFromQuery("?era=7b"), 0.7);
+  assert.equal(eraFromQuery("?era=7c"), 0.92);
+  assert.equal(eraFromQuery("?era=1"), 1, "수로 읽히는 값은 진행률(구간 1이 아님)");
+  assert.equal(eraFromQuery("?era=5c"), 0.39);
+  assert.equal(eraFromQuery("?era=9z"), null);
+});

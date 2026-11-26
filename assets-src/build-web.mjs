@@ -27,6 +27,8 @@ const OUT = process.env.MODELS_OUT ?? join(here, "..", "public", "models");
 const WEBP = process.argv.includes("--webp");
 
 const CRT_SIZES = [25, 20, 14, 10, 6];
+/** 7b 노이즈의 봇 「방울」(bot_human.py). 밝은 색 하나만 앱에 넣고, 색은 앱이 인스턴스 색으로 곱합니다. */
+const BOT_SOURCE = "bot_human_light";
 const LCD_SIZES = [10, 6];
 
 await MeshoptEncoder.ready;
@@ -92,6 +94,34 @@ async function crtDocument(size) {
   return document;
 }
 
+/** 노드 하나와 그 아래 모든 노드의 이름에 접미사를 붙입니다. */
+function renameTree(node, suffix) {
+  node.setName(`${node.getName()}${suffix}`);
+  for (const child of node.listChildren()) renameTree(child, suffix);
+}
+
+/**
+ * 봇: LOD0(노드 열 개, 클립 Run·Tumble)과 LOD1(노드 이름에 _lod1)을 한 GLB로 합칩니다. 클립은 LOD0 노드만 가리키고(두 LOD의 관절 자리가 같음),
+ * 앱은 LOD0으로 자세를 뽑아 같은 이름의 LOD1 부품에도 씁니다(components/canvas/botModel.ts). 텍스처는 LOD1이 LOD0 것을 함께 씁니다(dedup).
+ */
+async function botDocument() {
+  const document = await io.read(join(SOURCE, `${BOT_SOURCE}.glb`));
+  const lod1 = await io.read(join(SOURCE, `${BOT_SOURCE}_lod1.glb`));
+  for (const animation of lod1.getRoot().listAnimations()) {
+    for (const channel of animation.listChannels()) channel.dispose();
+    for (const sampler of animation.listSamplers()) sampler.dispose();
+    animation.dispose();
+  }
+  for (const node of lod1.getRoot().listScenes()[0].listChildren()) renameTree(node, "_lod1");
+  mergeDocuments(document, lod1);
+  const [main, ...rest] = document.getRoot().listScenes();
+  for (const scene of rest) {
+    for (const node of scene.listChildren()) main.addChild(node);
+    scene.dispose();
+  }
+  return document;
+}
+
 /** 텍스처마다 쓰임(baseColor, normal, ORM)을 보고 인코딩 방식을 고릅니다. */
 function textureRoles(document) {
   const roles = new Map();
@@ -106,13 +136,15 @@ function textureRoles(document) {
   return roles;
 }
 
-async function compressTextures(document) {
+async function compressTextures(document, { normalSize } = {}) {
   const roles = textureRoles(document);
   const report = [];
   for (const texture of document.getRoot().listTextures()) {
-    const image = texture.getImage();
+    let image = texture.getImage();
     if (!image) continue;
     const role = roles.get(texture) ?? "color";
+    // 봇의 노멀 맵은 512에서 256으로 줄입니다(키 0.62m의 봇이라 차이가 거의 안 보이고, UASTC 노멀이 GLB의 절반을 차지함)
+    if (role === "normal" && normalSize) image = new Uint8Array(await sharp(image).resize(normalSize, normalSize).png().toBuffer());
     const before = image.byteLength;
     if (WEBP) {
       const out = await sharp(image).webp(role === "color" ? { quality: 86 } : { quality: 92, smartSubsample: false }).toBuffer();
@@ -134,13 +166,14 @@ async function compressTextures(document) {
   return report;
 }
 
-async function finish(document, name) {
+async function finish(document, name, { quantizePositions = true, normalSize } = {}) {
   // keepAttributes: Screen 재질에는 텍스처가 없어 prune이 화면의 UV(TEXCOORD_0)를 지우는데, 앱이 그 UV로 채널을 그립니다.
   await document.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }));
-  const report = await compressTextures(document);
+  const report = await compressTextures(document, { normalSize });
   await document.transform(
     reorder({ encoder: MeshoptEncoder }),
-    quantize(),
+    // 봇은 노드 계층(관절)을 앱이 그대로 쓰므로 위치를 양자화하지 않습니다(양자화의 배율·이동이 노드 변환에 들어가 관절 자리가 바뀜).
+    quantizePositions ? quantize() : quantize({ pattern: /^(NORMAL|TANGENT|TEXCOORD_\d+)$/ }),
     unpartition(),
   );
   document.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({
@@ -159,6 +192,7 @@ await mkdir(OUT, { recursive: true });
 let total = 0;
 for (const size of CRT_SIZES) total += await finish(await crtDocument(size), `crt${size}`);
 for (const size of LCD_SIZES) total += await finish(await io.read(join(SOURCE, `lcd${size}.glb`)), `lcd${size}`);
+total += await finish(await botDocument(), "bot", { quantizePositions: false, normalSize: 256 });
 console.log(`[models] 합계 ${total} bytes (${WEBP ? "WebP" : "KTX2"} + meshopt)`);
 
 // 앱이 쓰는 화면 사각형과 치수를 manifest.json에서 뽑아 둡니다(config/originalTower.ts의 값과 같은지 테스트가 봅니다).

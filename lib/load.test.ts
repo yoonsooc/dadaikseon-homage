@@ -291,7 +291,7 @@ test("프레임 신호 전체: 주사율이 절반이 되어도 초과가 아니
 });
 
 test("초과 사유를 HUD 문구로 적는다", () => {
-  const signals = { streams: 6, frameP95Ms: 51.6, frameLimitMs: 42, pressure: "serious" as const, heapRatio: 0.834 };
+  const signals = { streams: 6, frameP95Ms: 51.6, frameLimitMs: 42, pressure: "serious" as const, heapRatio: 0.834, noise: 1.32 };
   assert.equal(
     describeReasons({ reasons: ["streams", "frame", "pressure", "heap"], streamLimit: 6, signals }),
     "Streams 6/6 · Frame 52ms · CPU serious · Heap 83%",
@@ -299,3 +299,33 @@ test("초과 사유를 HUD 문구로 적는다", () => {
   assert.equal(describeReasons({ reasons: ["forced"], streamLimit: 6, signals }), "Forced");
   assert.equal(describeReasons({ reasons: [], streamLimit: 6, signals }), "");
 });
+
+const SIGNALS0 = { streams: 0, frameP95Ms: null, frameLimitMs: null, pressure: null, heapRatio: null, noise: 0 };
+
+test("7b ③의 노이즈 신호: 1 이상이면 초과(사유 noise), 한도 아래로 내려오면 기다리지 않고 바로 풀림", () => {
+  const base = { streams: 0, streamLimit: 6 };
+  let memory = INITIAL_LOAD_MEMORY;
+  let result = evaluateLoad(memory, { ...base, now: 0, noise: 0.6 });
+  assert.equal(result.reading.over, false);
+  assert.equal(result.reading.ratios.noise, 0.6);
+  memory = result.memory;
+  result = evaluateLoad(memory, { ...base, now: 500, noise: 1.2 });
+  assert.equal(result.reading.over, true);
+  assert.deepEqual(result.reading.reasons, ["noise"]);
+  memory = result.memory;
+  result = evaluateLoad(memory, { ...base, now: 1000, noise: 0 });
+  assert.equal(result.reading.over, false, "질문(7c)이나 되감기에서 붉은 배경이 바로 걷힘");
+  assert.equal(result.reading.ratios.noise, undefined, "0이면 신호를 넣지 않음");
+  assert.equal(describeReasons({ reasons: ["noise"], streamLimit: 6, signals: { ...SIGNALS0, noise: 1.32 } }), "Noise 132%");
+});
+
+test("노이즈와 실제 부하가 함께 넘쳤으면 실제 부하의 해제 규칙(3초 기다림)을 따름", () => {
+  const base = { streamLimit: 6 };
+  let result = evaluateLoad(INITIAL_LOAD_MEMORY, { ...base, now: 0, streams: 6, noise: 1.2 });
+  assert.deepEqual(result.reading.reasons, ["streams", "noise"]);
+  result = evaluateLoad(result.memory, { ...base, now: 500, streams: 0, noise: 0 });
+  assert.equal(result.reading.over, true);
+  result = evaluateLoad(result.memory, { ...base, now: 4000, streams: 0, noise: 0 });
+  assert.equal(result.reading.over, false);
+});
+

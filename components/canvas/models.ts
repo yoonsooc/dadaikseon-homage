@@ -3,7 +3,7 @@
 // MeshoptDecoder를 붙인 GLTFLoader로 읽습니다. KTX2는 렌더러가 지원하는 압축 형식(BC7·ASTC·ETC2 …)으로 바뀌므로
 // 렌더러를 넘겨 detectSupport를 먼저 부릅니다(WebGPURenderer와 WebGLRenderer 모두 지원).
 
-import { BufferAttribute, BufferGeometry, Material, Mesh, MeshStandardMaterial, type Object3D, type WebGLRenderer } from "three";
+import { BufferAttribute, BufferGeometry, Material, Mesh, MeshStandardMaterial, type AnimationClip, type Object3D, type WebGLRenderer } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -156,4 +156,23 @@ export function loadCrtModels(renderer: object): Promise<CrtModels> {
     pending = null;
   });
   return pending;
+}
+
+let pendingBot: Promise<{ scene: Object3D; animations: AnimationClip[] }> | null = null;
+
+/**
+ * 7b 노이즈의 봇 「방울」(public/models/bot.glb, 약 0.22MB). 첫 화면에 받지 않고 미래 전환 연출 전(진행률 0.56, 5d) 또는 미래 세계에
+ * 들어설 때 받습니다(components/canvas/Noise). 노드 계층(관절)과 클립을 그대로 돌려주고, 부품·자세 뽑기는 botModel.ts가 합니다.
+ */
+export function loadBotModel(renderer: object): Promise<{ scene: Object3D; animations: AnimationClip[] }> {
+  if (pendingBot) return pendingBot;
+  const { loader, release } = sharedLoader(renderer);
+  pendingBot = loader
+    .loadAsync("/models/bot.glb")
+    .then((gltf) => ({ scene: gltf.scene, animations: gltf.animations }))
+    .finally(release);
+  pendingBot.catch(() => {
+    pendingBot = null;
+  });
+  return pendingBot;
 }

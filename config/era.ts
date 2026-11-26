@@ -219,3 +219,55 @@ export const ERA_MESSAGE = {
     "결국 오늘날 《다다익선》을 다시 바라보는 일은 백남준의 낙관적 비전을 그대로 추앙하는 데 그치지 않고, \"쏟아지는 화면과 데이터 속에서 우리는 여전히 인간적인 의미와 진실한 연결을 지켜내고 있는가\"라는 질문을 던지는 과정이 됩니다.",
   disclaimer: "비공식 오마주이며 국립현대미술관과 무관합니다.",
 } as const;
+
+export interface EraSource {
+  /** 출처 이름(매체·날짜). 볼트 노트에 제목·저자가 적혀 있지 않은 것은 매체만 적습니다. */
+  name: string;
+  /** 이 출처에서 가져와 자막에 쓴 사실 */
+  facts: string;
+  /** 주소(노트에 적힌 것만). 없으면 글자만 */
+  url?: string;
+}
+
+/**
+ * 마지막 판의 출처·크레딧. 출처는 자막에 쓴 [확인] 사실의 근거로 「다다익선 레퍼런스」에 적힌 것만 옮겼습니다(없는 출처를 만들지 않음).
+ * 링크는 그 노트에 주소가 있는 것만 답니다.
+ */
+export const ERA_CREDITS = {
+  sourcesTitle: "출처",
+  sources: [
+    {
+      name: "성신여자대학교 논문(pp.44–57, 글의 사실만 인용)",
+      facts: "1,003대·단별 구성, 김원의 구조 설계와 삼성전자의 TV 제공, 2003년 전면 교체와 DVD 이전, 꼭대기의 빨간 전구(보주)",
+    },
+    {
+      name: "The Korea Times, 2022-09-19",
+      facts: "1988년 9월 15일 점등, 2022년 9월 15일 재점등",
+      url: "https://www.koreatimes.co.kr/lifestyle/arts-theater/20220919/nam-june-paiks-video-tower-returns-after-3-year-restoration",
+    },
+    {
+      name: "The Korea Times, 2019-09-15",
+      facts: "2019년 9월 3개년 보존·복원 계획, 브라운관 유지 결정",
+      url: "https://www.koreatimes.co.kr/lifestyle/arts-theater/20190915/paik-nam-junes-video-tower-to-keep-crt-monitors",
+    },
+    { name: "서울신문, 2022(인터뷰)", facts: "고장이 위쪽에 몰림(열), 모니터마다 고유 번호" },
+    {
+      name: "에스콰이어 코리아, 2022",
+      facts: "복원 중 장막, 2022년 1월 17일부터 시험 가동, 맨 아래 줄부터 한 줄씩 켜짐",
+      url: "https://www.esquirekorea.co.kr/article/64212",
+    },
+    { name: "뉴시스, 2023", facts: "737대 수리·교체, 위쪽 6·10인치 266대 LCD 교체(미술관 발표)" },
+  ] as readonly EraSource[],
+  /** 비공식 오마주 알림 */
+  disclaimer: [
+    "이 페이지는 백남준 〈다다익선〉(1988)에 바치는 비공식 오마주입니다. 국립현대미술관, 작가의 유족·재단과 관계가 없고 그들의 승인이나 후원을 받지 않았습니다.",
+    "원작의 영상·사진·로고는 쓰지 않았습니다. 탑과 홀은 공개 자료의 글을 읽고 다시 만든 것이며 치수의 일부는 추정입니다.",
+  ],
+  creditsTitle: "만든 것과 쓴 것",
+  credits: [
+    "3D 모델(CRT 다섯 크기, LCD, 봇 「방울」)과 화면 그림(gradient, 시험 신호, 노이즈 장면)은 이 프로젝트에서 직접 만들었습니다(Blender 스크립트와 코드).",
+    "일부 화면의 영상: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube 인기 급상승 영상의 썸네일(저작권은 각 게시자, YouTube 임베드).",
+    "라이브러리: three.js, React Three Fiber · drei(Poimandres), Rapier(Dimforge) · @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer.",
+    "글꼴: Michroma, IBM Plex Mono(Google Fonts).",
+  ],
+} as const;
