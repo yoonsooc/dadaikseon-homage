@@ -21,14 +21,14 @@ const HALL_WORLD = {
   withRamp: true,
 };
 
-// 미래 세계: 홀 벽·천장은 무너졌고 나선 경사로만 남습니다(시나리오 0절). 경사로는 그대로 걸을 수 있고(바깥 끝은 열려 있어 떨어질 수 있음),
-// 끝의 막이 벽과 카메라 가림도 그대로입니다. 걷는 경계는 반지름 44m입니다.
+// 미래 세계: 홀 벽·천장과 나선 경사로가 모두 사라진 열린 바닥입니다(경사로를 남기지 않음, Phase 13a 뒤 사용자 결정).
+// 걷는 경계는 반지름 44m입니다.
 const FUTURE_WORLD = {
-  colliders: [...WORLD_COLLIDERS, rampEndCollider()] as readonly Collider[],
-  area: hallWalkArea(CHARACTER, false, WORLD.radius) as WalkArea | number,
+  colliders: WORLD_COLLIDERS as readonly Collider[],
+  area: WORLD.radius as WalkArea | number,
   targets: WORLD_TARGETS as readonly Interactable[],
   withWall: false,
-  withRamp: true,
+  withRamp: false,
 };
 
 export const activeWorld: { mode: WorldMode } & typeof HALL_WORLD = { mode: "hall", ...HALL_WORLD };

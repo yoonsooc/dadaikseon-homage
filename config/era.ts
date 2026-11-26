@@ -155,8 +155,8 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
 
 /**
  * 페이지 스크롤의 길이. 진행률 1만큼이 화면 높이의 몇 배인지입니다. 구간마다의 높이는 (끝 − 시작) × 이 값 × 화면 높이입니다.
- * 값이 클수록 같은 휠·밀기로 시기가 천천히 바뀝니다. 마지막 구간(질문과 원문)만은 내용 높이를 따르므로 화면 크기에 따라
- * 길이가 달라집니다(app/globals.css의 .era-section[data-last]).
+ * 값이 클수록 같은 휠·밀기로 시기가 천천히 바뀝니다. 마지막 구간(질문과 원문)은 글 판을 화면 가운데에 고정하므로 구획 높이가
+ * 이 몫에 화면 하나를 더한 값이고, 스크롤 길이는 다른 구간과 같은 몫입니다(app/globals.css의 .era-section[data-last], .era-final).
  */
 export const ERA_SCROLL_SCREENS = 16;
 

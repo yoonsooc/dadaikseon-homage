@@ -351,9 +351,11 @@ export function SceneRoot({ gradients, trends }: SceneData) {
       <StudioLighting palette={sky.palette} />
       {/* 원작 시기(프롤로그 ~ 2022 재점등)에는 홀과 원작 탑 1,003대, 미래(7a ~)에는 지금까지의 12단 탑·필드 TV·하늘·바닥·NPC.
           모두 늘 붙여 두고 EraWorld가 보이기만 바꿉니다(전환 때 다시 만들지 않아 끊김이 없음). 두 시기 사이의 연출(12.5초) 동안은
-          탑이 변하는 MorphTower와 벽·천장이 무너지는 Collapse가 그 자리를 맡고, 나선 경사로(Ramp)는 두 세계에 늘 남습니다. */}
+          탑이 변하는 MorphTower와 벽·천장이 무너지는 Collapse가 그 자리를 맡습니다. 나선 경사로(Ramp)는 무너지는 동안 서 있다가 번쩍임에서
+          잔해와 함께 사라집니다(Phase 13a 뒤 사용자 결정). */}
       <EraWorld
         hall={<Hall />}
+        ramp={<Ramp />}
         original={<OriginalTower atlas={atlas} />}
         future={
           <>
@@ -370,7 +372,6 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         tower={<TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />}
         npc={<Npc onStopUser={backToGrid} />}
       />
-      <Ramp />
       <MorphTower atlas={atlas} />
       <Collapse />
       <Player onInteract={activateTv} />

@@ -5,8 +5,8 @@ import { BufferAttribute, BufferGeometry, DoubleSide } from "three";
 import { HALL_LOOK, RAMP } from "@/config/hall";
 import { RAMP_OUTER, RAMP_SWEEP, rampEndCollider, rampHeightAt } from "@/lib/hall";
 
-// 나선 경사로(판 + 탑 쪽 난간벽 + 나무 손잡이 + 끝의 막이 벽). 홀 벽·천장이 무너진 뒤에도 남는 것이라(시나리오 0절 "나선 경사로만 남은 채")
-// 홀(Hall)과 따로 두고 두 세계에서 늘 보입니다. 모양은 lib/hall.ts의 높이 함수(rampHeightAt)를 그대로 따라 걷는 면과 보이는 면이 같습니다.
+// 나선 경사로(판 + 탑 쪽 난간벽 + 나무 손잡이 + 끝의 막이 벽). 홀 벽·천장이 무너지는 동안에도 서 있다가 번쩍임 꼭대기에 잔해와 함께
+// 사라지므로(Phase 13a 뒤 사용자 결정, EraWorld) 홀(Hall)과 따로 둡니다. 모양은 lib/hall.ts의 높이 함수(rampHeightAt)를 그대로 따라 걷는 면과 보이는 면이 같습니다.
 // 폭 4.5m로 바깥 끝(16m)이 홀 벽에 붙어 바깥 난간벽이 없습니다(Phase 13a).
 
 /** 경사로를 나누는 칸 수(한 바퀴에 96칸). 칸 하나가 약 0.87m(가운데 줄)입니다. */

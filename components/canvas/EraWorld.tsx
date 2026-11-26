@@ -27,6 +27,8 @@ const rescue: { since: number | null } = { since: null };
 function needsRescue(): boolean {
   const { x, y, z } = playerBody;
   if (outsideHall(x, z, CHARACTER.radius)) return true;
+  // 미래 세계에는 경사로가 없어 그 아래 바닥(11.5~16m)에 설 수 있습니다. 홀로 돌아오면 그 자리는 경사로 판 속이라 옮깁니다.
+  if (Math.hypot(x, z) > RAMP.innerRadius - CHARACTER.radius) return true;
   if (y > HALL.ceiling - CHARACTER.height) return true;
   return y > 0.05 && Math.hypot(x, z) < ORIGINAL_LAYOUT.base.radius + CHARACTER.radius;
 }
@@ -62,6 +64,8 @@ function setOpacity(element: HTMLDivElement | null, value: number) {
 interface EraWorldProps {
   /** 원작 홀(벽·천장·바닥). 미래로 바뀌는 동안 무너지는 조각은 Collapse가 그립니다. */
   hall: ReactNode;
+  /** 나선 경사로. 홀이 무너지는 동안 서 있다가 번쩍임 꼭대기(swapAt)에 잔해와 함께 사라집니다. */
+  ramp: ReactNode;
   /** 원작 탑(1,003대). 바뀌는 동안은 MorphTower가 대신 그립니다. */
   original: ReactNode;
   /** 미래 세계의 바닥·하늘. 바뀌는 동안 무너지는 벽 너머로 드러납니다. */
@@ -79,11 +83,12 @@ interface EraWorldProps {
  * 경계를 넘을 때의 연출(lib/transition)은 여기서 시간을 셉니다: EraScroll이 시작하면 매 프레임 stepShift로 A(eraShift.amount)를 내고,
  * 끝나거나 건너뛰면 idle로 돌립니다. A가 정하는 것: 묶음 보이기, 홀이 어두워짐, 자라는 탑이 캐릭터를 밀어냄, 흰 번쩍임·동작 줄이기의 암전.
  * 연출이 없으면 A는 진행률만의 함수(경계 앞 0, 뒤 1)라 되감기도 그대로 거꾸로 갑니다.
- * 미래에서 홀로 돌아올 때(되감기를 시작할 때) 캐릭터가 홀 밖에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다(시나리오 3절).
+ * 미래에서 홀로 돌아올 때(되감기를 시작할 때) 캐릭터가 홀 밖이나 경사로 아래에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다(시나리오 3절).
  * 우선순위 -2: 캐릭터 이동(Player, -1)보다 먼저 돌아 같은 프레임의 이동이 새 세계의 영역을 씁니다.
  */
-export function EraWorld({ hall: hallScene, original, future: futureScene, extras, tower, npc }: EraWorldProps) {
+export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: futureScene, extras, tower, npc }: EraWorldProps) {
   const hall = useRef<Group>(null);
+  const rampGroup = useRef<Group>(null);
   const originalGroup = useRef<Group>(null);
   const future = useRef<Group>(null);
   const extrasGroup = useRef<Group>(null);
@@ -102,7 +107,7 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, extra
     const { marks } = store.boot;
     if (!eraWarmup.done && !warming.current && marks.models !== undefined && marks.environment !== undefined && marks.screens !== undefined) {
       warming.current = true;
-      for (const group of [hall, originalGroup, future, extrasGroup, towerGroup, npcGroup]) if (group.current) group.current.visible = true;
+      for (const group of [hall, rampGroup, originalGroup, future, extrasGroup, towerGroup, npcGroup]) if (group.current) group.current.visible = true;
       const renderer = state.gl as unknown as { compileAsync?: (scene: object, camera: object) => Promise<unknown> };
       Promise.resolve(renderer.compileAsync?.(state.scene, state.camera))
         .catch(() => undefined)
@@ -133,16 +138,18 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, extra
     const a = shiftAmount(shift, progressNow);
     eraShift.amount = a;
 
-    // 걷는 세계: 앞으로 가는 연출 동안은 홀(끝나면 미래), 되감기는 시작부터 홀
-    const mode: WorldMode = isForward(shift.phase) ? "hall" : eraScene(progressNow).world;
     const scene = eraScene(progressNow);
     const shifting = shift.phase === "forward" || shift.phase === "reverse";
+    const swapped = shifting ? a >= SHIFT.swapAt : a >= 1;
+    // 걷는 세계: 앞으로 가는 연출 동안은 번쩍임 꼭대기(경사로가 사라짐)까지 홀, 그 뒤 미래. 되감기는 시작부터 홀
+    const mode: WorldMode =
+      shift.phase === "forward" ? (swapped ? "future" : "hall") : isForward(shift.phase) ? "hall" : scene.world;
     eraLight.factor = mode === "hall" && !shifting ? scene.hallLight : shifting ? hallLight(a, BREAK_AT) : 1;
 
     // 보이는 묶음: 홀은 A < 1, 원작 탑은 지지직이 다 번질 때까지(handover, 그 뒤는 MorphTower), 미래 바닥·하늘은 A > 0,
     // 미래 탑·하늘 스크린·필드 TV는 번쩍임 꼭대기 뒤, NPC는 A = 1
-    const swapped = shifting ? a >= SHIFT.swapAt : a >= 1;
     if (hall.current) hall.current.visible = a < 1;
+    if (rampGroup.current) rampGroup.current.visible = !swapped;
     if (originalGroup.current) originalGroup.current.visible = shifting ? a < MORPH.handover : a <= 0;
     if (future.current) future.current.visible = a > 0;
     if (extrasGroup.current) extrasGroup.current.visible = swapped;
@@ -157,6 +164,8 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, extra
       if (mode === "future") {
         const pushed = pushFromTower(playerBody.x, playerBody.z, playerBody.y, towerReachAt(MORPH_PLAN, 1), CHARACTER.radius, RAMP.innerRadius);
         if (pushed) Object.assign(playerBody, pushed);
+        // 경사로 위에 있었다면 경사로가 사라지므로 같은 자리의 바닥으로 내림(연출 중이면 흰 번쩍임에 가려짐)
+        if (playerBody.y > 0.05) Object.assign(playerBody, { y: 0, vy: 0, grounded: true, jumpsUsed: 0 });
       }
       if (mode === "hall" && needsRescue()) {
         // 같은 방위의 탑과 경사로 사이(10.6m)로 옮기고, 암전 동안 추적 시선을 탑 쪽으로 돌려 둡니다(되감기 카메라가 마지막에 여기로 돌아옴)
@@ -206,6 +215,7 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, extra
   return (
     <>
       <group ref={hall}>{hallScene}</group>
+      <group ref={rampGroup}>{rampScene}</group>
       <group ref={originalGroup}>{original}</group>
       <group ref={future} visible={false}>
         {futureScene}
