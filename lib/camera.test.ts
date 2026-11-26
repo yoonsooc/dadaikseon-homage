@@ -13,8 +13,8 @@ const HEAD_TOP = 1.05;
 /** 넓은 화면과, 추적 카메라가 가장 멀리 물러나는 세로 화면(components/canvas/focus.ts의 FOLLOW_MAX_PULLBACK) */
 const PULLBACKS = [1, 1.5];
 
-// 시작 지점 정면의 PROJECT INDEX TV. 화면 개구부의 위치와 아래쪽 끝 높이를 배치에서 구합니다.
-const FRONT_TV = INITIAL_MONITORS.find((monitor) => monitor.id === "mon-projects")!;
+// 시작 지점 정면의 필드 TV(FLD_01). 화면 개구부의 위치와 아래쪽 끝 높이를 배치에서 구합니다.
+const FRONT_TV = INITIAL_MONITORS.find((monitor) => monitor.id === "mon-front")!;
 const SCREEN_Z = FRONT_TV.position[2] + SCREEN_CENTER[2] * FRONT_TV.scale;
 const SCREEN_BOTTOM = FRONT_TV.position[1] + (SCREEN_CENTER[1] - CRT_DIMENSIONS.screenHeight / 2) * FRONT_TV.scale;
 /** 시작 지점의 캐릭터에서 그 화면까지의 거리 */

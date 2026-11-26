@@ -14,7 +14,7 @@ const SceneRoot = dynamic(() => import("./SceneRoot").then((mod) => mod.SceneRoo
 
 /**
  * 장면이 오류로 멈추면(WebGL·WebGPU를 쓸 수 없어 렌더러를 만들지 못함, 장면 코드를 받지 못함) 장면만 내리고
- * 불러오기 화면이 3D 없는 안내로 바뀌게 합니다. 이 경계가 없으면 오류가 HUD와 글 패널까지 함께 내립니다.
+ * 불러오기 화면이 3D 없는 안내로 바뀌게 합니다. 이 경계가 없으면 오류가 HUD와 자막까지 함께 내립니다.
  */
 class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
   state = { failed: false };
@@ -36,7 +36,7 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
  * 루트 레이아웃에 한 번만 놓이는 3D 장면의 자리입니다.
  * fixed + z-index로 쌓임 맥락을 만들어 drei <Html>의 큰 z-index가 HUD 위로 새지 않게 합니다.
  */
-export function SceneLoader({ posts, gradients, trends }: SceneData) {
+export function SceneLoader({ gradients, trends }: SceneData) {
   const seedScreens = useGridStore((state) => state.seedScreens);
   const over = useGridStore(selectOver);
 
@@ -54,7 +54,7 @@ export function SceneLoader({ posts, gradients, trends }: SceneData) {
     // 부하가 임계값을 넘으면 배경에 붉은 층이 얹힙니다(globals.css). 장면의 안개색은 SceneRoot가 맞춥니다.
     <div className="studio-backdrop fixed inset-0 z-0" data-load={over ? "over" : undefined}>
       <SceneBoundary>
-        <SceneRoot posts={posts} gradients={gradients} trends={trends} />
+        <SceneRoot gradients={gradients} trends={trends} />
       </SceneBoundary>
     </div>
   );

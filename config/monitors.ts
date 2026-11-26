@@ -1,14 +1,17 @@
-export type MonitorActionType = 'youtube' | 'blog' | 'projects' | 'about';
+/** 필드 TV의 처음 화면 종류. gradient는 텍스처 화면, youtube는 썸네일(줌인하면 재생)입니다. */
+export type MonitorScreenType = 'gradient' | 'youtube';
 
 export interface MonitorConfig {
   id: string;
-  codeName: string; // Y2K HUD 표시용 코드명 (예: MON_01)
+  codeName: string; // Y2K HUD 표시용 코드명 (예: FLD_01)
   label: string;    // 화면 제목
-  actionType: MonitorActionType;
+  screen: MonitorScreenType;
+  /** screen이 'gradient'일 때 띄울 gradient(content/gradients의 파일 이름에서 gradient_를 뗀 값) */
+  gradientId?: string;
   position: [number, number, number];
   rotation: [number, number, number]; // 라디안(Radian) 단위 [X, Y, Z]
   scale: number;
-  defaultVideoId: string; // 기본 재생할 유튜브 영상 ID
+  defaultVideoId: string; // 영상 TV의 기본 유튜브 영상 ID(gradient TV는 Feed URL로 영상을 지정하기 전까지 쓰지 않음)
   accentColor: string;    // HUD 및 반사광 포인트 컬러
   focusDistance: number;  // 줌인할 때 카메라가 화면 정면에서 떨어지는 거리
 }
@@ -51,10 +54,11 @@ function onGround(x: number, z: number, scale: number): [number, number, number]
 export const INITIAL_MONITORS: MonitorConfig[] = [
   {
     // 시작 지점 정면에 서 있는 첫 화면
-    id: 'mon-projects',
-    codeName: 'SYS_03 // WORKS',
-    label: 'PROJECT INDEX',
-    actionType: 'projects',
+    id: 'mon-front',
+    codeName: 'FLD_01 // FRONT',
+    label: 'FIELD MONITOR 01',
+    screen: 'gradient',
+    gradientId: 'halo',
     position: onGround(0, 30.4, 1.15),
     rotation: [0, 0, 0],
     scale: 1.15,
@@ -63,26 +67,26 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
     focusDistance: 1.6,
   },
   {
-    // 시작 지점에서 왼쪽 앞. 대표 프로젝트 데모 영상
-    id: 'mon-main',
-    codeName: 'SYS_01 // FEATURED',
-    label: 'FEATURED SHOWCASE',
-    actionType: 'youtube',
+    // 시작 지점에서 왼쪽 앞
+    id: 'mon-left',
+    codeName: 'FLD_02 // LEFT',
+    label: 'FIELD MONITOR 02',
+    screen: 'youtube',
     position: onGround(-4.6, 28.6, 1.2),
     rotation: [0, 0.75, 0],
     scale: 1.2,
-    // 원하는 대표 프로젝트 데모 유튜브 ID로 교체.
-    // 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림이라 재생되지 않아 Blender 오픈 무비(Big Buck Bunny)로 바꿨습니다.
+    // Blender 오픈 무비(Big Buck Bunny). 처음 값 'jfKfPfyJRdk'는 종료된 라이브 스트림이라 재생되지 않았습니다.
     defaultVideoId: 'aqz-KE-bpKQ',
     accentColor: '#ef4444',
     focusDistance: 1.68,
   },
   {
     // 시작 지점에서 오른쪽 앞
-    id: 'mon-blog',
-    codeName: 'SYS_02 // ARCHIVE',
-    label: 'TECH BLOG & LOGS',
-    actionType: 'blog',
+    id: 'mon-right',
+    codeName: 'FLD_03 // RIGHT',
+    label: 'FIELD MONITOR 03',
+    screen: 'gradient',
+    gradientId: 'rays',
     position: onGround(4.2, 29.4, 1.05),
     rotation: [0, -0.6, 0],
     scale: 1.05,
@@ -92,10 +96,11 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
   },
   {
     // 오른쪽 측면
-    id: 'mon-about',
-    codeName: 'SYS_04 // PROFILE',
-    label: 'ABOUT & STACK',
-    actionType: 'about',
+    id: 'mon-east',
+    codeName: 'FLD_04 // EAST',
+    label: 'FIELD MONITOR 04',
+    screen: 'gradient',
+    gradientId: 'plasma',
     position: onGround(16, -1.7, 1),
     rotation: [0, -1.0, 0],
     scale: 1,
@@ -105,10 +110,10 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
   },
   {
     // 왼쪽 측면
-    id: 'mon-sub-left',
-    codeName: 'SYS_05 // LABS',
-    label: '3DGS & SHADER LAB',
-    actionType: 'youtube',
+    id: 'mon-west',
+    codeName: 'FLD_05 // WEST',
+    label: 'FIELD MONITOR 05',
+    screen: 'youtube',
     position: onGround(-15.6, -3.3, 1),
     rotation: [0, 1.1, 0],
     scale: 1,
@@ -118,10 +123,10 @@ export const INITIAL_MONITORS: MonitorConfig[] = [
   },
   {
     // 중앙 뒤편. 바깥(뒤쪽)을 보고 있어 한 바퀴 돌아가야 화면이 보입니다.
-    id: 'mon-sub-right',
-    codeName: 'SYS_06 // LINKS',
-    label: 'GITHUB & CONTACT',
-    actionType: 'youtube',
+    id: 'mon-back',
+    codeName: 'FLD_06 // BACK',
+    label: 'FIELD MONITOR 06',
+    screen: 'youtube',
     position: onGround(3, -15.7, 1),
     rotation: [0, 2.95, 0],
     scale: 1,

@@ -3,7 +3,6 @@ import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { MathUtils, NoBlending, Quaternion, Vector3, type Group, type PerspectiveCamera } from "three";
 import { CRT_DIMENSIONS as CRT, SCREEN_CENTER, SCREEN_PIXELS } from "@/config/monitors";
-import type { PostSummary } from "@/lib/mdx";
 import { STATIC_TILE } from "@/lib/look";
 import type { ScreenState } from "@/lib/screens";
 import { YOUTUBE_EMBED_ORIGIN, youtubeEmbedUrl, youtubePosterUrl } from "@/lib/youtube";
@@ -11,7 +10,7 @@ import { SCREEN_LIFT } from "./crtGeometry";
 import { attachGradientSurface } from "./gradientAtlas";
 
 // TV 화면의 DOM 버전. 필드 TV와 타워 TV가 함께 씁니다.
-// DOM 화면은 비싸므로(변환된 DOM + 구멍 면 + iframe) 줌인한 TV, 스트리밍 중인 TV, 글 목록을 보여 주는
+// DOM 화면은 비싸므로(변환된 DOM + 구멍 면 + iframe) 줌인한 TV, 스트리밍 중인 TV, 영상 썸네일을 보여 주는
 // 필드 TV에만 붙이고, 나머지 화면은 텍스처로 그립니다.
 
 // drei <Html transform>은 distanceFactor 10일 때 400px을 10 월드 단위로 그립니다.
@@ -131,9 +130,6 @@ function GradientSurface({ tile, look }: { tile: string; look?: ScreenLook }) {
 export interface ScreenOsd {
   codeName: string;
   label: string;
-  /** 이 TV에 실린 글(최신순). 필드의 블로그·프로젝트·소개 TV만 씁니다. */
-  posts?: PostSummary[];
-  onOpenPost?: (slug: string) => void;
 }
 
 interface ScreenSurfaceProps {
@@ -155,7 +151,6 @@ interface ScreenSurfaceProps {
 function ScreenSurface({ screen, streaming, interactive, accent, title, osd, look, dimRef, glareRef, scanRef }: ScreenSurfaceProps) {
   const root = useRef<HTMLDivElement>(null);
   const playing = screen.kind === "youtube" && streaming;
-  const posts = screen.kind === "panel" ? (osd.posts ?? []) : [];
 
   // Full 모드(Fullscreen API)에서는 이 요소가 뷰포트 크기로 늘어납니다. 640×480 기준으로 잡은 안내 글자가
   // 같은 비율로 커지도록 배율을 CSS 변수로 넘깁니다.
@@ -191,7 +186,7 @@ function ScreenSurface({ screen, streaming, interactive, accent, title, osd, loo
       {screen.kind === "gradient" && <GradientSurface tile={look?.tile ?? screen.gradientId} look={look} />}
       {/* 지지직 화면은 안내 글자 없이 노이즈만 둡니다(걷는 동안의 텍스처 화면과 같은 모습). */}
       {screen.kind === "static" && <GradientSurface tile={STATIC_TILE} look={look} />}
-      {(screen.kind === "youtube" || screen.kind === "panel") && (
+      {screen.kind === "youtube" && (
         <>
           <div className="crt-test-pattern" />
           {playing ? (
@@ -211,30 +206,11 @@ function ScreenSurface({ screen, streaming, interactive, accent, title, osd, loo
           </div>
         </div>
       )}
-      {(screen.kind === "panel" || (screen.kind === "youtube" && !playing)) && (
+      {screen.kind === "youtube" && !playing && (
         <div className="crt-osd">
           <span className="text-[17px] tracking-[0.18em]">{osd.codeName}</span>
           <div>
             <strong className="crt-osd-label">{osd.label}</strong>
-            {posts.length > 0 && (
-              <ol className="crt-index">
-                {posts.slice(0, 4).map((post) => (
-                  <li key={post.slug}>
-                    {/* 이 DOM은 별도 React 루트라 next/link를 쓸 수 없어, 실제 href를 두고 클릭만 가로챕니다. */}
-                    <a
-                      href={`/posts/${post.slug}`}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        osd.onOpenPost?.(post.slug);
-                      }}
-                    >
-                      <time dateTime={post.date}>{post.date.slice(5).replace("-", ".")}</time>
-                      {post.title}
-                    </a>
-                  </li>
-                ))}
-              </ol>
-            )}
           </div>
         </div>
       )}

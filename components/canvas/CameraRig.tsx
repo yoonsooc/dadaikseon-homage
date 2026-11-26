@@ -45,7 +45,6 @@ export function CameraRig() {
   // pointer-events를 끄기 때문에, 드래그는 캔버스가 아니라 이 요소에서 받아야 합니다.
   const surface = useThree((state) => state.events.connected) as HTMLElement | undefined;
   const focusedId = useGridStore((state) => state.focusedId);
-  const postOpen = useGridStore((state) => state.postOpen);
   // Fullscreen API를 쓸 수 없는 환경의 Full 모드는 카메라가 화면에 바짝 다가가는 것으로 대신합니다.
   const closeUp = useGridStore((state) => state.full === "pose");
   const stage = useGridStore((state) => state.stage);
@@ -84,7 +83,11 @@ export function CameraRig() {
     }
     function onMove(event: PointerEvent) {
       if (event.pointerId !== pointer) return;
-      Object.assign(followView, dragView(followView, event.clientX - lastX, event.clientY - lastY));
+      // 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 시점은 가로(좌우 회전)만 받습니다. 캔버스 자리가
+      // touch-action: pan-y라서 세로로 밀면 브라우저가 스크롤을 맡고 이 포인터를 pointercancel로 끝냅니다.
+      // 위아래 시점은 터치 조작의 버튼(TouchControls)이 맡습니다. 마우스와 펜은 전처럼 두 축 다 받습니다.
+      const dy = event.pointerType === "touch" ? 0 : event.clientY - lastY;
+      Object.assign(followView, dragView(followView, event.clientX - lastX, dy));
       lastX = event.clientX;
       lastY = event.clientY;
     }
@@ -106,10 +109,10 @@ export function CameraRig() {
 
   useEffect(() => {
     const tv = findTv(focusedId);
-    const view = focusView(size, postOpen);
+    const view = focusView(size);
     // 추적 자세는 매 프레임 구하므로, 창 크기만 바뀌어서는 추적 중에 다시 비행하지 않습니다.
     const key = tv
-      ? `${tv.id}:${closeUp ? "full" : "zoom"}:${view.width}x${view.height}:${view.panelWidth}`
+      ? `${tv.id}:${closeUp ? "full" : "zoom"}:${view.width}x${view.height}`
       : "follow";
     if (key === destination.current) return;
     const firstMount = destination.current === null;
@@ -136,7 +139,7 @@ export function CameraRig() {
         if (tv) useGridStore.getState().activate(tv.id);
       },
     });
-  }, [camera, closeUp, focusedId, postOpen, size]);
+  }, [camera, closeUp, focusedId, size]);
 
   // 시작 연출. 인트로를 재생할 접속이면 불러오는 동안(boot)에도 카메라를 시작 구도에 세워 두어, 불러오기 화면이 걷히면
   // 바로 그 구도가 보이고 첫 프레임들도 그 구도로 그려집니다. intro 단계가 되면 GSAP으로 진행률을 0→1로 옮기고, 끝나면 ready로 넘깁니다.

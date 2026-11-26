@@ -1,16 +1,11 @@
 "use client";
 
 import { useEffect, useState, type CSSProperties } from "react";
-import Link from "next/link";
+import { SITE } from "@/config/era";
 import { BOOT } from "@/config/world";
 import { BOOT_LABELS, BOOT_STEPS, bootProgress, bootVerdict } from "@/lib/boot";
 import { IntroInputGate, shouldPlayIntro, type GateVerdict } from "@/lib/intro";
 import { useGridStore } from "@/lib/store";
-
-interface BootScreenProps {
-  /** 3D를 쓸 수 없을 때 안내에 적는 글 목록 */
-  posts: { slug: string; title: string }[];
-}
 
 /**
  * 불러오기 화면과 인트로의 건너뛰기.
@@ -18,7 +13,7 @@ interface BootScreenProps {
  * 색은 <head>의 하늘 스크립트가 심은 --sky-0~3·data-sky-tone을 그대로 씁니다.
  * 장면 쪽(SceneRoot)이 단계마다 스토어에 시각을 적으면(markBoot), 여기서 준비를 판정해 인트로나 조작 단계로 넘깁니다.
  */
-export function BootScreen({ posts }: BootScreenProps) {
+export function BootScreen() {
   const marks = useGridStore((state) => state.boot.marks);
   const failed = useGridStore((state) => state.boot.failed);
   const stage = useGridStore((state) => state.stage);
@@ -43,7 +38,7 @@ export function BootScreen({ posts }: BootScreenProps) {
   }, []);
 
   // 준비되면(또는 시간 상한에 렌더러만이라도 떴으면) 인트로로, 인트로가 없으면 바로 조작 단계로 넘어갑니다.
-  // 실패해도 조작 단계로 둡니다. 그래야 HUD의 메뉴가 열려 3D 없이 TV와 글에 닿을 수 있습니다.
+  // 실패해도 조작 단계로 둡니다. 그래야 페이지가 스크롤되어 3D 없이도 시기별 자막을 읽을 수 있습니다.
   useEffect(() => {
     const store = useGridStore.getState();
     if (store.stage !== "boot" || verdict === "loading") return;
@@ -108,22 +103,18 @@ export function BootScreen({ posts }: BootScreenProps) {
       <div className="boot-screen" data-state={state} hidden={gone && !covering}>
         <div className="boot-card">
           <p className="boot-wordmark" aria-hidden="true">
-            GRID SYSTEM
+            {SITE.wordmark}
           </p>
           {state === "failed" ? (
             <div className="boot-panel boot-failure hud-plate" role="alert">
               <p className="text-white">3D SCENE UNAVAILABLE</p>
               <p className="boot-note">
-                이 브라우저에서 3D 장면(WebGPU·WebGL2)을 시작하지 못했습니다. 오른쪽 위 <strong>≡ Menu</strong>나 아래 글
-                목록에서 모든 글을 읽을 수 있습니다.
+                이 브라우저에서 3D 장면(WebGPU·WebGL2)을 시작하지 못했습니다. 아래로 스크롤하면 시기별 자막과 메시지 원문을
+                읽을 수 있습니다.
               </p>
-              <ul className="boot-links">
-                {posts.map((post) => (
-                  <li key={post.slug}>
-                    <Link href={`/posts/${post.slug}`}>{post.title}</Link>
-                  </li>
-                ))}
-              </ul>
+              <p className="boot-links">
+                <a href="#era-0">↓ 자막으로</a>
+              </p>
             </div>
           ) : (
             <div className="boot-panel hud-plate">

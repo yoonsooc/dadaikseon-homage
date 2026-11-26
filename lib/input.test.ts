@@ -10,6 +10,7 @@ import {
   readLook,
   readMove,
   resetInput,
+  setTouchTilt,
   setStick,
   stickVector,
 } from "./input.ts";
@@ -170,4 +171,22 @@ test("resetInput은 눌린 키, 조이스틱, 대기 동작을 모두 비운다"
   assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
   assert.equal(consume("jump"), false);
   assert.equal(consume("interact"), false);
+});
+
+test("터치의 위·아래 시점 버튼은 R·F와 같은 기울기를 내고, 손을 떼거나 입력을 비우면 0", () => {
+  setTouchTilt(1);
+  assert.deepEqual(readLook(), { turn: 0, tilt: 1 });
+  setTouchTilt(-1);
+  assert.deepEqual(readLook(), { turn: 0, tilt: -1 });
+  // 키보드와 함께 눌러도 한 방향이면 1을 넘지 않고, 반대로 누르면 서로 지움
+  keyDown("KeyF");
+  assert.deepEqual(readLook(), { turn: 0, tilt: -1 });
+  setTouchTilt(1);
+  assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
+  keyUp("KeyF");
+  setTouchTilt(0);
+  assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
+  setTouchTilt(1);
+  resetInput();
+  assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
 });

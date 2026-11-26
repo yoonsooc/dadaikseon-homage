@@ -2,13 +2,13 @@ import type { Metadata, Viewport } from "next";
 import { IBM_Plex_Mono, Michroma } from "next/font/google";
 import { SceneLoader } from "@/components/canvas/SceneLoader";
 import { BootScreen } from "@/components/ui/BootScreen";
+import { EraScroll } from "@/components/ui/EraScroll";
 import { HudOverlay } from "@/components/ui/HudOverlay";
 import { LoadMonitor } from "@/components/ui/LoadMonitor";
 import { SkyClock } from "@/components/ui/SkyClock";
+import { SITE } from "@/config/era";
 import { getGradients } from "@/lib/gradients";
-import { getAllPosts } from "@/lib/mdx";
 import { skyBootScript } from "@/lib/sky";
-import { SITE_NAME } from "@/lib/title";
 import { getTrends } from "@/lib/trends";
 import "./globals.css";
 
@@ -20,10 +20,10 @@ const mono = IBM_Plex_Mono({ weight: ["400", "500"], subsets: ["latin"], variabl
 // 페이지는 정적 프리렌더라 서버는 방문자의 시각을 모릅니다. 이 스크립트가 없으면 기본색이 잠깐 보였다가 바뀝니다.
 const SKY_BOOT = skyBootScript();
 
+// 사이트는 한 장짜리라 제목 템플릿 없이 한 제목만 씁니다(404 화면도 같은 제목). 글은 config/era.ts의 SITE에 있습니다.
 export const metadata: Metadata = {
-  title: { default: SITE_NAME, template: `%s — ${SITE_NAME}` },
-  description:
-    "TV 타워가 선 작은 세계를 걸어 다니며 작업과 글을 둘러보는 3D 인터랙티브 개발자 포트폴리오와 기술 블로그.",
+  title: SITE.title,
+  description: SITE.description,
 };
 
 export const viewport: Viewport = {
@@ -33,7 +33,6 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const posts = getAllPosts();
   // gradient 정의는 content/gradients에서, Trend 목록은 YouTube Data API에서 빌드할 때 한 번 받습니다.
   // 사이트는 정적 내보내기라 둘 다 HTML에 고정되고, 바꾸려면 다시 빌드합니다(docs/deploy.md의 예약 재빌드).
   const gradients = getGradients();
@@ -45,13 +44,19 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         {/* 파싱 중에 동기로 돌아 첫 페인트 전에 끝납니다(Next 문서 「Preventing Flash」의 Themes 방식). */}
         <script dangerouslySetInnerHTML={{ __html: SKY_BOOT }} />
+        {/* JS가 꺼져 있으면 불러오기 덮개를 걷을 코드가 돌지 않으므로 덮개를 숨겨, 정적 HTML의 시기 자막과 메시지 원문이 보이게 합니다. */}
+        <noscript>
+          <style>{".boot-screen{display:none}"}</style>
+        </noscript>
       </head>
       <body>
         {/* 불러오기 화면. 정적 HTML에 처음부터 들어 있어 장면이 준비될 때까지 덮고, 준비되면 인트로로 넘깁니다. */}
-        <BootScreen posts={posts.map(({ slug, title }) => ({ slug, title }))} />
-        {/* 3D 캔버스와 HUD는 루트 레이아웃에 한 번만 마운트되어 라우트가 바뀌어도 유지됩니다. */}
-        <SceneLoader posts={posts} gradients={gradients} trends={trends} />
-        <HudOverlay posts={posts} trends={trends} />
+        <BootScreen />
+        {/* 3D 캔버스는 화면에 고정되어 뒤에 깔리고, 그 위로 페이지(시기별 구획, app/page.tsx)가 스크롤됩니다. */}
+        <SceneLoader gradients={gradients} trends={trends} />
+        <HudOverlay trends={trends} />
+        {/* 스크롤 위치를 시기 진행률로 바꿔 스토어에 쓰고, 줌인·인트로 동안 스크롤을 잠그고, 오른쪽 진행 표시를 그립니다. */}
+        <EraScroll />
         {/* 부하 신호를 모아 스토어에 반영합니다. 배경·안개·HUD가 그 값을 읽습니다. */}
         <LoadMonitor />
         {/* 1분마다 시각을 다시 읽어 배경색과 HUD 톤을 고칩니다. 장면의 안개·조명·무늬 색은 SceneRoot가 같은 값을 읽습니다. */}

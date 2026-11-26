@@ -75,7 +75,7 @@ export interface ParsedGradient extends Omit<GradientDefinition, "shader"> {
 
 /**
  * gradient HTML 하나를 읽습니다. 형식이 예상과 다르면 조용히 넘기지 않고 오류를 던져 빌드를 멈춥니다
- * (lib/mdx.ts의 frontmatter 검증과 같은 방침).
+ * (설정이 어긋나면 빌드를 멈춘다는 방침).
  */
 export function parseGradientHtml(file: string, html: string): ParsedGradient {
   const fail = (message: string): never => {

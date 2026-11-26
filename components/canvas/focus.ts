@@ -1,5 +1,4 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from "three";
-import { POST_DRAWER_DOCK_MIN_WIDTH, POST_DRAWER_WIDTH } from "@/config/layout";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "@/config/monitors";
 import { FOLLOW_CAMERA } from "@/config/world";
 import { FIELD_TVS, type TvUnit } from "@/lib/tvs";
@@ -37,51 +36,42 @@ export function followPullback(size: { width: number; height: number }): number 
 export interface FocusView {
   width: number;
   height: number;
-  /** 장면 오른쪽에 나란히 놓인 글 패널의 폭. 패널이 없거나 장면을 덮는 좁은 화면에서는 0입니다. */
-  panelWidth: number;
 }
 
-export function focusView(size: { width: number; height: number }, postOpen: boolean): FocusView {
-  const docked = postOpen && size.width >= POST_DRAWER_DOCK_MIN_WIDTH;
-  return { width: size.width, height: size.height, panelWidth: docked ? POST_DRAWER_WIDTH : 0 };
+export function focusView(size: { width: number; height: number }): FocusView {
+  return { width: size.width, height: size.height };
 }
 
 const TAN_HALF_FOV = Math.tan(MathUtils.degToRad(FOLLOW_CAMERA.fov) / 2);
 /** 모니터 앞면 둘레에 남기는 여백 비율 */
 const FOCUS_MARGIN = 1.12;
 
-/** 폭 width, 높이 height인 면이 패널을 뺀 영역에 다 들어오는 가장 가까운 거리 */
+/** 폭 width, 높이 height인 면이 화면에 다 들어오는 가장 가까운 거리 */
 function fitDistance(width: number, height: number, view: FocusView): number {
-  const freeAspect = (view.width - view.panelWidth) / view.height;
-  return Math.max(width / (2 * TAN_HALF_FOV * freeAspect), height / (2 * TAN_HALF_FOV));
+  const aspect = view.width / view.height;
+  return Math.max(width / (2 * TAN_HALF_FOV * aspect), height / (2 * TAN_HALF_FOV));
 }
 
 /**
  * 화면 정면에서 distance만큼 떨어져 화면을 똑바로 바라보는 자세.
  * 카메라는 자신의 -Z를 바라보므로, 화면 법선(+Z) 위에 놓고 TV와 같은 회전을 주면 화면이 뷰포트에 반듯하게 정렬됩니다.
  */
-function poseAt(tv: TvPlacement, view: FocusView, distance: number): CameraPose {
+function poseAt(tv: TvPlacement, distance: number): CameraPose {
   const quaternion = monitorQuaternion(tv);
-
-  // 패널 폭의 절반만큼 카메라를 오른쪽으로 옮기면 화면이 남은 영역의 가운데에 옵니다.
-  // 방향은 그대로라서 화면은 계속 반듯한 직사각형으로 보입니다.
-  const worldPerPixel = (2 * distance * TAN_HALF_FOV) / view.height;
-  const shift = (view.panelWidth / 2) * worldPerPixel;
-
   const position = new Vector3(...SCREEN_CENTER)
     .multiplyScalar(tv.scale)
-    .add(new Vector3(shift, 0, distance))
+    .add(new Vector3(0, 0, distance))
     .applyQuaternion(quaternion)
     .add(new Vector3(...tv.position));
   return { position, quaternion };
 }
 
 /**
- * 줌인 자세. TV 앞면(베젤 포함)이 패널을 뺀 영역에 다 들어오도록, 필요하면 설정 거리보다 더 물러납니다.
+ * 줌인 자세. TV 앞면(베젤 포함)이 화면에 다 들어오도록, 필요하면 설정 거리보다 더 물러납니다.
  */
 export function focusPose(tv: TvPlacement, view: FocusView): CameraPose {
   const fit = fitDistance(CHASSIS_SIZE[0] * tv.scale * FOCUS_MARGIN, CHASSIS_SIZE[1] * tv.scale * FOCUS_MARGIN, view);
-  return poseAt(tv, view, Math.max(tv.focusDistance, fit));
+  return poseAt(tv, Math.max(tv.focusDistance, fit));
 }
 
 /**
@@ -90,7 +80,7 @@ export function focusPose(tv: TvPlacement, view: FocusView): CameraPose {
  */
 export function fullPose(tv: TvPlacement, view: FocusView): CameraPose {
   const { screenWidth, screenHeight } = CRT_DIMENSIONS;
-  return poseAt(tv, view, fitDistance(screenWidth * tv.scale, screenHeight * tv.scale, view));
+  return poseAt(tv, fitDistance(screenWidth * tv.scale, screenHeight * tv.scale, view));
 }
 
 const SIGHT_GRID = [-1, -0.5, 0, 0.5, 1];

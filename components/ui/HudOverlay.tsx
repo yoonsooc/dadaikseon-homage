@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { playerBody } from "@/components/canvas/playerBody";
+import { SITE } from "@/config/era";
 import { NPC } from "@/config/npc";
 import type { TrendVideo } from "@/config/trends";
 import { canFullscreen, focusedScreenElement, isScreenFullscreen } from "@/lib/fullscreen";
+import { HUD_TOGGLE_KEYS, readHudPrefs, writeHudPrefs, type HudPrefs } from "@/lib/hudPrefs";
 import { isTyping } from "@/lib/input";
 import { describeReasons } from "@/lib/load";
-import type { PostSummary } from "@/lib/mdx";
 import { NPC_ID } from "@/lib/npc";
 import { isTvLocked, selectLocked, selectMode, selectOver, useGridStore } from "@/lib/store";
 import { FIELD_TVS, TOWER_TVS, describeScreen, findTv, towerEntrance } from "@/lib/tvs";
@@ -49,22 +49,48 @@ function LockCountdown({ until }: { until: number }) {
   return <span ref={output} className="ml-2 tabular-nums" aria-hidden="true" data-lock-remaining="" />;
 }
 
+/** localStorage 꺼내기. 접근만 해도 오류가 나는 환경이 있어 lib/hudPrefs가 이 함수를 try 안에서 부릅니다. */
+const localStore = () => window.localStorage;
+
+/** HUD가 화면 위·아래에서 차지하는 높이를 <html>의 --hud-top·--hud-bottom(px)에 적습니다. 자막이 이 값으로 HUD를 피해 섭니다(globals.css). */
+function useHudInsets(top: RefObject<HTMLElement | null>, bottom: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = document.documentElement;
+    const paint = () => {
+      if (top.current) root.style.setProperty("--hud-top", `${Math.round(top.current.getBoundingClientRect().bottom)}px`);
+      if (bottom.current) {
+        const gap = window.innerHeight - bottom.current.getBoundingClientRect().top;
+        root.style.setProperty("--hud-bottom", `${Math.round(Math.max(0, gap))}px`);
+      }
+    };
+    paint();
+    const observer = new ResizeObserver(paint);
+    if (top.current) observer.observe(top.current);
+    if (bottom.current) observer.observe(bottom.current);
+    window.addEventListener("resize", paint);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", paint);
+      root.style.removeProperty("--hud-top");
+      root.style.removeProperty("--hud-bottom");
+    };
+  }, [top, bottom]);
+}
+
 interface HudOverlayProps {
-  posts: PostSummary[];
   /** 타워의 Trend 영상. 화면 상태를 적을 때 제목을 찾는 데 씁니다. */
   trends: TrendVideo[];
 }
 
 /**
  * 3D 장면 위에 얹는 2D HUD. 컨테이너는 포인터를 통과시키고 버튼과 메뉴만 받습니다.
- * 빠른 메뉴는 3D 조작 없이 TV와 글에 닿는 경로이므로, 닫혀 있어도 DOM에는 항상 있습니다.
+ * 빠른 메뉴는 3D 조작 없이 TV에 닿는 경로이므로, 닫혀 있어도 DOM에는 항상 있습니다.
  */
-export function HudOverlay({ posts, trends }: HudOverlayProps) {
+export function HudOverlay({ trends }: HudOverlayProps) {
   const hoveredId = useGridStore((state) => state.hoveredId);
   const nearbyId = useGridStore((state) => state.nearbyId);
   const blockedId = useGridStore((state) => state.blockedId);
   const focusedId = useGridStore((state) => state.focusedId);
-  const postOpen = useGridStore((state) => state.postOpen);
   const full = useGridStore((state) => state.full);
   const mode = useGridStore(selectMode);
   const rendererBackend = useGridStore((state) => state.rendererBackend);
@@ -84,7 +110,13 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
   const powerOff = useGridStore((state) => state.powerOff);
   // 불러오는 동안과 인트로 중에는 HUD를 숨기고(globals.css) 포커스·클릭도 받지 않습니다(inert). 끝나면 서서히 나타납니다.
   const stage = useGridStore((state) => state.stage);
-  const { activateTv, stepBack, backToGrid } = useGridNavigation(posts);
+  // 상태 정보와 키 안내를 켜고 끄는 것. 처음 값은 기본값(정적 HTML과 같음)이고, 붙은 뒤 이 방문자가 저장해 둔 값으로 바꿉니다.
+  const hud = useGridStore((state) => state.hud);
+  const setHud = useGridStore((state) => state.setHud);
+  const { activateTv, stepBack, backToGrid } = useGridNavigation();
+  const topRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLElement>(null);
+  useHudInsets(topRef, bottomRef);
   const [menuOpen, setMenuOpen] = useState(false);
   const [urlModalOpen, setUrlModalOpen] = useState(false);
   const menuId = useId();
@@ -112,6 +144,20 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
   const focusedOff = useGridStore((state) => (focusedId ? state.screens[focusedId]?.kind === "off" : false));
   // 걷는 동안 Feed URL을 누르면 바로 앞의 TV를, 없으면 대화상자에서 필드 TV를 고릅니다.
   const feedTarget = focused ?? nearby ?? null;
+
+  useEffect(() => {
+    setHud(readHudPrefs(localStore));
+  }, [setHud]);
+
+  /** 상태 정보(I)·키 안내(K) 켜고 끄기. 저장에 실패해도(저장소 차단) 이번 방문 동안은 화면에 그대로 반영됩니다. */
+  const toggleHud = useCallback(
+    (name: keyof HudPrefs) => {
+      const next = { ...useGridStore.getState().hud, [name]: !useGridStore.getState().hud[name] };
+      setHud(next);
+      writeHudPrefs(localStore, next);
+    },
+    [setHud],
+  );
 
   /** 줌인 중의 F 키와 FULL 버튼: 줌인한 화면을 Full 모드로 올리거나 되돌립니다(걷는 동안의 F는 시점 아래로, lib/input). */
   const toggleFull = useCallback(() => {
@@ -151,7 +197,7 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
     if (!focusedId && isScreenFullscreen()) void document.exitFullscreen();
   }, [focusedId]);
 
-  // ESC는 가장 위에 열린 것부터 한 단계씩 닫습니다: 대화상자 → 메뉴 → Full → 글 패널 → 줌인.
+  // ESC는 가장 위에 열린 것부터 한 단계씩 닫습니다: 대화상자 → 메뉴 → Full → 줌인.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -171,11 +217,15 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
         if (!useGridStore.getState().focusedId) return;
         event.preventDefault();
         toggleFull();
+      } else if (Object.hasOwn(HUD_TOGGLE_KEYS, event.code) && !event.repeat && !isTyping(event.target)) {
+        // HUD가 숨어 있는 동안(불러오기·인트로)에는 받지 않습니다.
+        if (useGridStore.getState().stage !== "ready") return;
+        toggleHud(HUD_TOGGLE_KEYS[event.code]);
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [menuOpen, stepBack, toggleFull]);
+  }, [menuOpen, stepBack, toggleFull, toggleHud]);
 
   return (
     <div
@@ -188,74 +238,96 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
     >
       {/* 카메라가 화면에 다가가는 방식의 Full 모드에서는 화면을 가리지 않게 머리말을 숨깁니다. */}
       <header className={`flex flex-col items-end gap-2 text-right ${full === "pose" ? "invisible" : ""}`}>
-        <Link href="/" className="hud-wordmark pointer-events-auto" onClick={unfocus}>
-          GRID SYSTEM
-        </Link>
-        <p className="hud-rule font-mono text-[0.65rem] tracking-[0.28em] text-studio-100 uppercase">
-          3D Portfolio // Tech Log — Ver 0.3
-        </p>
-        <ul className="flex flex-wrap justify-end gap-1.5 text-[0.62rem] sm:text-xs" aria-label="시스템 상태">
-          <li className="hud-plate px-2 py-1">
-            <span className="mr-1.5 text-lime-400" aria-hidden="true">
-              ●
-            </span>
-            Online
-          </li>
-          <li className="hud-plate px-2 py-1">Render:{rendererBackend ?? "boot"}</li>
-          <li className="hud-plate px-2 py-1">Mon {pad(FIELD_TVS.length)}</li>
-          <li className="hud-plate px-2 py-1">Twr {TOWER_TVS.length}</li>
-          <li className="hud-plate px-2 py-1" data-streams={streamCount}>
-            Live {pad(streamCount)}
-          </li>
-          <li className="hud-plate px-2 py-1">Log {pad(posts.length)}</li>
-          {/* 부하 점수(한도 대비 %). 초과는 색과 함께 글자(Over)와 기호로도 알립니다. */}
-          <li className="hud-plate px-2 py-1 tabular-nums" data-load={over ? "over" : "ok"}>
+        {/* 이 묶음의 아래 끝이 --hud-top입니다(터치 기기에서 자막이 그 아래에 섬). 열린 메뉴는 자막 위를 덮으므로 넣지 않습니다. */}
+        <div ref={topRef} className="flex flex-col items-end gap-2">
+          {/* 사이트 이름. 누르면 줌인을 풀고 페이지 맨 위(첫 시기)로 돌아갑니다. */}
+          <button
+            type="button"
+            className="hud-wordmark pointer-events-auto"
+            aria-label={`${SITE.wordmark} — 맨 위로`}
+            onClick={(event) => {
+              // 마우스·터치로 누른 뒤에는 포커스를 풀어, 다음 스페이스가 이 버튼을 다시 누르지 않고 점프가 되게 합니다.
+              if (event.detail > 0) event.currentTarget.blur();
+              unfocus();
+              window.scrollTo({ top: 0, behavior: "instant" });
+            }}
+          >
+            {SITE.wordmark}
+          </button>
+          <p className="hud-rule font-mono text-[0.65rem] tracking-[0.28em] text-studio-100 uppercase">{SITE.tagline}</p>
+          <div className="flex gap-2">
+            {/* 상태 정보 켜고 끄기(I). 기본은 끔이고 선택은 이 브라우저에 남습니다(lib/hudPrefs). */}
+            <button
+              type="button"
+              className="hud-toggle"
+              aria-pressed={hud.status}
+              aria-keyshortcuts="I"
+              title={hud.status ? "상태 정보 숨기기 (I)" : "상태 정보 보기 (I)"}
+              onClick={(event) => {
+                if (event.detail > 0) event.currentTarget.blur();
+                toggleHud("status");
+              }}
+            >
+              Status <kbd>I</kbd>
+            </button>
+            <button
+              type="button"
+              className="hud-toggle"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? "× Close" : "≡ Menu"}
+            </button>
+          </div>
+          {/* 상태 정보: 칩을 나열하지 않고 판 하나에 두 줄로 묶습니다. 부하 초과는 이것을 숨겨도 배경(붉은 층)과 아래 알림으로 알립니다. */}
+          {hud.status && (
+            <ul className="hud-status" aria-label="시스템 상태">
+              <li>
+                <span className="hud-status-dot" aria-hidden="true" />
+                Online
+              </li>
+              <li>Render {rendererBackend ?? "boot"}</li>
+              <li>Mon {pad(FIELD_TVS.length)}</li>
+              <li>Twr {TOWER_TVS.length}</li>
+              <li data-streams={streamCount}>Live {pad(streamCount)}</li>
+              {/* 부하 점수(한도 대비 %). 초과는 색과 함께 글자(Over)와 기호로도 알립니다. */}
+              <li className="tabular-nums" data-load={over ? "over" : "ok"}>
+                {over && <span aria-hidden="true">▲ </span>}
+                Load {loadPercent}%{over ? " Over" : ""}
+              </li>
+              <li className="tabular-nums">
+                <PositionReadout />
+              </li>
+            </ul>
+          )}
+          {/* 초과 사유, 조작 잠금, NPC의 대답. 상태 정보를 꺼도 늘 보입니다. 알림 영역은 늘 DOM에 두어, 내용이 생길 때 화면 낭독기가 읽게 합니다. */}
+          <div role="status" className="flex flex-col items-end gap-2">
             {over && (
-              <span className="mr-1.5" aria-hidden="true">
-                ▲
-              </span>
+              <p className="hud-plate hud-alert" data-load="over">
+                <span className="mr-1.5" aria-hidden="true">
+                  ▲
+                </span>
+                Overload — {overReasons}
+              </p>
             )}
-            Load {loadPercent}%{over ? " Over" : ""}
-          </li>
-          <li className="hud-plate px-2 py-1 tabular-nums">
-            <PositionReadout />
-          </li>
-        </ul>
-        {/* 초과 사유, 조작 잠금, NPC의 대답. 알림 영역은 늘 DOM에 두어, 내용이 생길 때 화면 낭독기가 읽게 합니다. */}
-        <div role="status" className="flex flex-col items-end gap-2">
-          {over && (
-            <p className="hud-plate px-2 py-1 text-[0.62rem] sm:text-xs" data-load="over">
-              <span className="mr-1.5" aria-hidden="true">
-                ▲
-              </span>
-              Overload — {overReasons}
-            </p>
-          )}
-          {locked && (
-            <p className="hud-plate px-2 py-1 text-[0.62rem] sm:text-xs" data-lock="on">
-              <span className="mr-1.5" aria-hidden="true">
-                ■
-              </span>
-              Locked — TV 조작 잠금
-              <span className="sr-only"> {NPC.lockMs / 1000}초</span>
-              <LockCountdown until={lockedUntil} />
-            </p>
-          )}
-          {npcTalking && (
-            <p className="hud-plate px-2 py-1 text-[0.62rem] sm:text-xs" data-npc="talking">
-              숨은 나 — “…”<span className="sr-only"> 말없이 쳐다보기만 합니다</span>
-            </p>
-          )}
+            {locked && (
+              <p className="hud-plate hud-alert" data-lock="on">
+                <span className="mr-1.5" aria-hidden="true">
+                  ■
+                </span>
+                Locked — TV 조작 잠금
+                <span className="sr-only"> {NPC.lockMs / 1000}초</span>
+                <LockCountdown until={lockedUntil} />
+              </p>
+            )}
+            {npcTalking && (
+              <p className="hud-plate hud-alert" data-npc="talking">
+                숨은 나 — “…”<span className="sr-only"> 말없이 쳐다보기만 합니다</span>
+              </p>
+            )}
+          </div>
         </div>
-        <button
-          type="button"
-          className="hud-plate hud-button px-3 py-2 text-white"
-          aria-expanded={menuOpen}
-          aria-controls={menuId}
-          onClick={() => setMenuOpen((open) => !open)}
-        >
-          {menuOpen ? "× Close" : "≡ Menu"}
-        </button>
 
         <nav id={menuId} hidden={!menuOpen} aria-label="빠른 메뉴" className="hud-plate hud-menu pointer-events-auto">
           <section>
@@ -298,26 +370,15 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
               </li>
             </ul>
           </section>
-          <section>
-            <h2>Logs</h2>
-            <ul>
-              {posts.map((post) => (
-                <li key={post.slug}>
-                  <Link href={`/posts/${post.slug}`} className="hud-menu-item" onClick={() => setMenuOpen(false)}>
-                    <time dateTime={post.date}>{post.date.replaceAll("-", ".")}</time>
-                    <span className="tracking-normal text-white normal-case">{post.title}</span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          </section>
         </nav>
       </header>
 
-      <footer className="flex flex-col items-start gap-2">
+      {/* 이 묶음의 위 끝이 --hud-bottom입니다(데스크톱에서 자막이 그 위에 섬). */}
+      <footer ref={bottomRef} className="flex flex-col items-start gap-2">
+        {/* 앞에 있는 TV·NPC의 이름. 대상이 없으면 비워 두고(CSS가 숨김) 알림 영역만 남깁니다. 데스크톱에서는 왼쪽 위로 올립니다(globals.css). */}
         <p
           aria-live="polite"
-          className="hud-plate border-l-2 border-l-(--accent) px-3 py-2"
+          className="hud-plate hud-target border-l-2 border-l-(--accent) px-3 py-2"
           style={
             {
               "--accent": target?.accentColor ?? (nearNpc ? NPC.color.accent : "rgb(255 255 255 / 0.4)"),
@@ -328,7 +389,7 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
             <>
               <span className="text-white">{target.codeName}</span>
               <span className="ml-3 text-studio-300">{target.label}</span>
-              {targetScreen && targetScreen.kind !== "panel" && (
+              {targetScreen && (
                 <span className="ml-3 text-studio-300 normal-case" data-screen={targetScreen.kind}>
                   [{describeScreen(targetScreen, trends)}]
                 </span>
@@ -339,12 +400,10 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
               <span className="text-white">NPC // HIDDEN ME</span>
               <span className="ml-3 text-studio-300">숨은 나{npcAlert ? " · 경고 중" : ""}</span>
             </>
-          ) : (
-            <span className="text-studio-300">Walk the field · find a screen</span>
-          )}
+          ) : null}
         </p>
-        {/* 걷는 동안의 조작 키. 넓은 화면에서만 보이고, 터치 기기에서는 TouchControls가 대신합니다(globals.css). */}
-        {!focusedId && !postOpen && (
+        {/* 걷는 동안의 조작 키. 넓은 화면에서만 보이고, 터치 기기에서는 TouchControls가 대신합니다(globals.css). K로 켜고 끕니다. */}
+        {!focusedId && hud.keys && (
           <ul className="hud-keys hidden sm:flex" aria-label="조작 키">
             <li>
               <kbd>W</kbd>
@@ -362,11 +421,17 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
             <li>
               <kbd>R</kbd>
               <kbd>F</kbd>
-              <span>Look up/down</span>
+              <span>Look</span>
             </li>
             <li>
               <kbd>Shift</kbd>
               <span>Run</span>
+            </li>
+            {/* 휠(과 PageUp/PageDown)은 페이지 스크롤이고, 스크롤은 시기만 바꿉니다(카메라는 움직이지 않음). */}
+            <li title="휠이나 PageUp·PageDown으로 시기를 바꿉니다">
+              <kbd>Wheel</kbd>
+              <span>Era</span>
+              <span className="sr-only"> — 스크롤하면 시기가 바뀝니다</span>
             </li>
             {/* 타워는 밀려 나온 TV(디딤돌)를 더블점프로 밟고 오릅니다. 띠를 늘리지 않게 설명은 툴팁과 낭독용 글자로만 둡니다. */}
             <li title="더블점프. 타워에서 밀려 나온 TV를 밟고 오릅니다">
@@ -407,8 +472,24 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
           >
             ▶ Feed URL
           </button>
+          {/* 키 안내 켜고 끄기(K). 걷는 동안 데스크톱에서만 보입니다(터치 기기에는 키 안내가 없음). */}
+          {!focusedId && (
+            <button
+              type="button"
+              className="hud-toggle hud-keys-toggle"
+              aria-pressed={hud.keys}
+              aria-keyshortcuts="K"
+              title={hud.keys ? "조작 키 안내 숨기기 (K)" : "조작 키 안내 보기 (K)"}
+              onClick={(event) => {
+                if (event.detail > 0) event.currentTarget.blur();
+                toggleHud("keys");
+              }}
+            >
+              Keys <kbd>K</kbd>
+            </button>
+          )}
           {/* 줌인한 동안의 Full과 나가기는 터치 기기에서 TouchControls의 큰 버튼이 맡으므로, 거기서는 이 둘을 숨깁니다
-              (hud-touch-dup). 글 패널만 열린 상태의 나가기는 터치 버튼이 없어 그대로 둡니다. */}
+              (hud-touch-dup). */}
           {focused && (
             <button
               type="button"
@@ -420,10 +501,10 @@ export function HudOverlay({ posts, trends }: HudOverlayProps) {
               ⛶ {full === "off" ? "Full" : "Full 해제"} <kbd className="ml-2 font-mono text-studio-300">F</kbd>
             </button>
           )}
-          {(focusedId || postOpen) && (
+          {focusedId && (
             <button
               type="button"
-              className={`hud-plate hud-button px-3 py-2 text-white ${focusedId ? "hud-touch-dup" : ""}`}
+              className="hud-plate hud-button hud-touch-dup px-3 py-2 text-white"
               onClick={backToGrid}
             >
               나가기 / 필드로 <kbd className="ml-2 font-mono text-studio-300">ESC</kbd>

@@ -1,5 +1,5 @@
 // 정적 내보내기 결과(out/)를 로컬에서 띄우는 미리보기 서버. Node 내장 모듈만 씁니다.
-// 주소를 파일로 찾는 규칙은 Cloudflare Pages와 같게 맞췄습니다: `/posts/grid-system` → posts/grid-system.html,
+// 주소를 파일로 찾는 규칙은 Cloudflare Pages와 같게 맞췄습니다: `/about` → about.html(지금 사이트는 한 장이라 index.html뿐),
 // `/` → index.html, 없는 주소 → 404.html을 상태 404로.
 //   npm run preview                 → http://localhost:3000
 //   npm run preview -- --port 3211  (또는 -p 3211, PORT=3211 npm run preview)

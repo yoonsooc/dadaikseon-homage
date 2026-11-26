@@ -8,8 +8,6 @@ export type ScreenState =
   | { kind: "gradient"; gradientId: string }
   /** YouTube 영상. 스트리밍(플레이어)을 시작하기 전에는 썸네일만 보입니다. */
   | { kind: "youtube"; videoId: string }
-  /** 필드 TV 전용: 썸네일 위에 제목과 글 목록을 얹은 안내 화면. 스트리밍하지 않습니다. */
-  | { kind: "panel"; videoId: string }
   /** 지지직거리는 화면(신호 없음). 동작하는 TV라서 줌인·전원·영상 지정이 됩니다. */
   | { kind: "static" }
   /** 깨진 화면. 고장 난 TV라서 어떤 조작도 받지 않습니다. pattern은 금 간 유리 그림의 번호(0부터)입니다. */
@@ -33,8 +31,7 @@ export function sameScreen(a: ScreenState | undefined, b: ScreenState | undefine
     case "gradient":
       return b.kind === "gradient" && a.gradientId === b.gradientId;
     case "youtube":
-    case "panel":
-      return b.kind === a.kind && a.videoId === b.videoId;
+      return b.kind === "youtube" && a.videoId === b.videoId;
     case "static":
       return b.kind === "static";
     case "broken":

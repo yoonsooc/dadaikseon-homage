@@ -11,7 +11,7 @@ import { npcSpot, sidePoint } from "./field";
 import { playerBody } from "./playerBody";
 
 interface NpcProps {
-  /** 사용자를 멈출 때: 줌인·Full을 풀고 글 패널도 닫습니다. 라우터가 필요해 캔버스 밖에서 받습니다. */
+  /** 사용자를 멈출 때: 줌인·Full을 풉니다(HUD와 같은 동작을 캔버스 밖에서 받습니다). */
   onStopUser: () => void;
 }
 

@@ -143,12 +143,12 @@ test("Full 모드의 사용자도 먼저 멈춘다", () => {
 test("스트림 없이 초과하면(강제) 제자리에서 경고만 한다", () => {
   const world = createWorld();
   world.force = "over";
-  world.focusedId = "mon-about"; // 줌인 중이어도 끌 화면이 없으면 멈추지 않습니다
+  world.focusedId = "mon-east"; // 줌인 중이어도 끌 화면이 없으면 멈추지 않습니다
   world.advance(6000);
   assert.equal(world.over, true);
   assert.deepEqual({ phase: world.npc.phase, at: world.npc.at }, { phase: "alert", at: null });
   assert.deepEqual(world.done(), []);
-  assert.equal(world.focusedId, "mon-about");
+  assert.equal(world.focusedId, "mon-east");
 });
 
 test("강제 초과라도 점수가 낮으면 켜져 있는 화면을 끄지 않는다", () => {

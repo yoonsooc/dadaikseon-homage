@@ -94,11 +94,14 @@ export function towerEntrance(screens: Record<string, ScreenState>): TvUnit | un
   return findTv(pickEntrance(row, screens, TOWER_TIERS[0].columns)?.id);
 }
 
-/** 필드 TV의 기본 화면: 영상 TV는 YouTube, 블로그·프로젝트·소개 TV는 글 목록 패널 */
-function fieldDefault(monitor: MonitorConfig): ScreenState {
-  return monitor.actionType === "youtube"
-    ? { kind: "youtube", videoId: monitor.defaultVideoId }
-    : { kind: "panel", videoId: monitor.defaultVideoId };
+/**
+ * 필드 TV의 기본 화면: 설정(config/monitors.ts의 screen)이 gradient면 그 gradient, 영상이면 YouTube 썸네일입니다.
+ * 설정한 gradient가 content/gradients에 없으면 첫 gradient로 대신합니다(gradient가 하나도 없으면 꺼짐).
+ */
+function fieldDefault(monitor: MonitorConfig, gradientIds: readonly string[]): ScreenState {
+  if (monitor.screen === "youtube") return { kind: "youtube", videoId: monitor.defaultVideoId };
+  const gradientId = monitor.gradientId && gradientIds.includes(monitor.gradientId) ? monitor.gradientId : gradientIds[0];
+  return gradientId ? { kind: "gradient", gradientId } : { kind: "off" };
 }
 
 /** 모든 TV의 처음 화면과, 처음에 꺼져 있던 TV를 켰을 때의 화면 */
@@ -117,7 +120,7 @@ export function initialScreens(
       trendShare: TOWER.big.trendShare,
     },
   );
-  for (const monitor of INITIAL_MONITORS) initial[monitor.id] = fieldDefault(monitor);
+  for (const monitor of INITIAL_MONITORS) initial[monitor.id] = fieldDefault(monitor, gradientIds);
   return { defaults: initial, wake };
 }
 
@@ -128,8 +131,6 @@ export function describeScreen(screen: ScreenState | undefined, trends: readonly
       return `Gradient · ${screen.gradientId}`;
     case "youtube":
       return `YouTube · ${trends.find((trend) => trend.videoId === screen.videoId)?.title ?? screen.videoId}`;
-    case "panel":
-      return "Index";
     case "static":
       return "Static · no signal";
     case "broken":

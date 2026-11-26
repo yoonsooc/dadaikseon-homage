@@ -13,14 +13,16 @@ function elevation(aim: ReturnType<typeof introStart>): number {
   return (Math.atan2(q.y - p.y, Math.hypot(q.x - p.x, q.z - p.z)) * 180) / Math.PI;
 }
 
-test("인트로는 메인에서만, 동작 줄이기·글 주소·?intro=off·?full=pose에서는 재생하지 않음", () => {
+test("인트로는 메인에서만, 동작 줄이기·다른 주소·?intro=off·?full=pose에서는 재생하지 않음", () => {
   const base = { pathname: "/", search: "", reducedMotion: false };
   assert.equal(shouldPlayIntro(base), true);
   assert.equal(shouldPlayIntro({ ...base, pathname: "/index.html" }), true);
   assert.equal(shouldPlayIntro({ ...base, search: "?debug&time=14&renderer=webgl" }), true);
   assert.equal(shouldPlayIntro({ ...base, reducedMotion: true }), false);
+  // 사이트는 한 장이라 다른 주소는 404 화면뿐입니다(예전 글 주소도 이제 404).
   assert.equal(shouldPlayIntro({ ...base, pathname: "/posts/grid-system" }), false);
-  assert.equal(shouldPlayIntro({ ...base, pathname: "/posts/grid-system/" }), false);
+  assert.equal(shouldPlayIntro({ ...base, pathname: "/404" }), false);
+  assert.equal(shouldPlayIntro({ ...base, search: "?era=0.9" }), true);
   assert.equal(shouldPlayIntro({ ...base, search: "?debug&intro=off" }), false);
   assert.equal(shouldPlayIntro({ ...base, search: "?full=pose" }), false);
 });

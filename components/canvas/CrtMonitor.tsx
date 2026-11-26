@@ -5,7 +5,6 @@ import { MathUtils, Vector3, type Fog, type Group, type Mesh, type MeshBasicMate
 import { CRT_DIMENSIONS as CRT, type MonitorConfig } from "@/config/monitors";
 import { TOWER } from "@/config/tower";
 import { fogFade, glassStrength } from "@/lib/light";
-import type { PostSummary } from "@/lib/mdx";
 import { useGridStore } from "@/lib/store";
 import type { TvUnit } from "@/lib/tvs";
 import {
@@ -33,8 +32,6 @@ const toEye = new Vector3();
 
 interface CrtMonitorProps {
   tv: TvUnit & { monitor: MonitorConfig };
-  /** 이 TV에 실린 글(최신순). 화면에 목록으로 보여 줍니다. */
-  posts: PostSummary[];
   /** 다른 TV의 초점 시야를 막고 있어 잠시 비켜 있어야 하는지 */
   ducked: boolean;
   atlas: GradientAtlas;
@@ -43,11 +40,10 @@ interface CrtMonitorProps {
   /** 유리 반사의 최대 세기(look.glass, 덮개가 없으면 0). 타워 TV와 같은 곡선으로 덮개의 재질 색에 넣습니다. */
   glass: number;
   onActivate: (tv: TvUnit) => void;
-  onOpenPost: (slug: string) => void;
 }
 
 /** 필드에 세워 둔 CRT TV 한 대 */
-export function CrtMonitor({ tv, posts, ducked, atlas, overlay, glass, onActivate, onOpenPost }: CrtMonitorProps) {
+export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: CrtMonitorProps) {
   const config = tv.monitor;
   const presence = useRef<Group>(null);
   const trim = useRef<Mesh>(null);
@@ -63,12 +59,9 @@ export function CrtMonitor({ tv, posts, ducked, atlas, overlay, glass, onActivat
   const streaming = useGridStore((state) => tv.id in state.streamSince);
   const setHovered = useGridStore((state) => state.setHovered);
 
-  // 글 목록과 포스터는 DOM이라 항상 붙여 두고, 꺼진 화면과 gradient는 줌인했을 때만 DOM으로 바꿉니다.
-  const dom = screen !== undefined && (focused || screen.kind === "panel" || screen.kind === "youtube");
-  const osd = useMemo<ScreenOsd>(
-    () => ({ codeName: config.codeName, label: config.label, posts, onOpenPost }),
-    [config, posts, onOpenPost],
-  );
+  // 영상 썸네일(포스터)은 DOM이라 항상 붙여 두고, 꺼진 화면과 gradient는 줌인했을 때만 DOM으로 바꿉니다.
+  const dom = screen !== undefined && (focused || screen.kind === "youtube");
+  const osd = useMemo<ScreenOsd>(() => ({ codeName: config.codeName, label: config.label }), [config]);
 
   useFrame(({ camera, scene }, delta) => {
     // 시야를 막는 TV는 제자리에서 줄어들어 사라졌다가, 초점이 풀리면 돌아옵니다.

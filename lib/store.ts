@@ -1,10 +1,16 @@
 import { create } from "zustand";
 import { NPC } from "@/config/npc";
+import type { EraSegmentId } from "@/config/era";
 import type { BootMarks, BootStep } from "./boot";
+import { eraAt } from "./era";
+import { HUD_DEFAULTS, type HudPrefs } from "./hudPrefs";
 import type { IntroStage } from "./intro";
 import { INITIAL_LOAD_STATE, type LoadForce, type LoadState } from "./load";
 import * as screenActions from "./screenActions";
 import type { ScreenState } from "./screens";
+
+/** 진행률을 0~1로 자릅니다(NaN은 0). */
+const clampEra = (value: number) => (Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : 0);
 
 export type RendererBackend = "webgpu" | "webgl2";
 
@@ -29,8 +35,19 @@ interface GridState {
   focusedId: string | null;
   /** 줌인한 TV를 Full 모드로 보고 있는지 */
   full: FullMode;
-  /** 글 패널(PostDrawer)이 열려 있는지. 패널이 마운트·표시될 때 스스로 알립니다. */
-  postOpen: boolean;
+  /**
+   * 시기(config/era.ts). EraScroll이 씁니다.
+   * - `target`: 스크롤 위치에서 바로 나온 진행률(0~1). 스크롤할 때마다 바뀝니다.
+   * - `progress`: 장면·자막·진행 표시가 쓰는 진행률(shown). target을 부드럽게, 1초에 ERA_FOLLOW.maxRate 이하로 따라갑니다
+   *   (lib/era의 followProgress). 큰 점프에서도 구간을 차례로 지나가므로, 사건은 이 값이 경계를 넘을 때(lib/era의 eraCrossings로
+   *   이전 값과 비교) 걸면 순서대로 일어납니다.
+   * - `id`, `local`: progress가 속한 구간과 그 구간 안의 진행(0~1)
+   * 장면 쪽은 useFrame 안에서 `useGridStore.getState().era`로 읽으면 React를 다시 그리지 않습니다.
+   * 구간이 바뀔 때만 다시 그리면 되는 곳은 `state.era.id`만 고릅니다.
+   */
+  era: { target: number; progress: number; id: EraSegmentId; local: number };
+  /** HUD에서 켜고 끄는 것(components/ui/HudOverlay, lib/hudPrefs). status는 상태 정보, keys는 조작 키 안내입니다. */
+  hud: HudPrefs;
 
   /** TV별 현재 화면(TV id → 내용). seedScreens가 채우기 전에는 비어 있습니다. */
   screens: Record<string, ScreenState>;
@@ -79,7 +96,13 @@ interface GridState {
   setHovered: (id: string | null) => void;
   setNearby: (id: string | null) => void;
   setBlocked: (id: string | null) => void;
-  setPostOpen: (open: boolean) => void;
+  /** 스크롤 위치에서 나온 진행률(target)을 적습니다. shown(progress)은 EraScroll의 따라가기가 setEraShown으로 옮깁니다. */
+  setEraTarget: (target: number) => void;
+  /** 장면·자막이 쓰는 진행률(shown)을 적습니다. 구간과 구간 안의 진행은 lib/era.ts의 eraAt으로 함께 구합니다. */
+  setEraShown: (progress: number) => void;
+  /** target과 shown을 함께 옮깁니다(따라가기 없이 바로). 검증용 `?era=`만 씁니다. */
+  jumpEra: (progress: number) => void;
+  setHud: (prefs: Partial<HudPrefs>) => void;
   setFull: (full: FullMode) => void;
   focus: (id: string) => void;
   unfocus: () => void;
@@ -129,7 +152,8 @@ export const useGridStore = create<GridState>((set) => ({
   blockedId: null,
   focusedId: null,
   full: "off",
-  postOpen: false,
+  era: { target: 0, progress: 0, id: eraAt(0).id, local: 0 },
+  hud: HUD_DEFAULTS,
   screens: {},
   defaults: {},
   wake: {},
@@ -147,11 +171,28 @@ export const useGridStore = create<GridState>((set) => ({
   setHovered: (hoveredId) => set({ hoveredId }),
   setNearby: (nearbyId) => set({ nearbyId }),
   setBlocked: (blockedId) => set({ blockedId }),
-  setPostOpen: (postOpen) => set({ postOpen }),
+  setEraTarget: (target) =>
+    set((state) => {
+      const value = clampEra(target);
+      return state.era.target === value ? state : { era: { ...state.era, target: value } };
+    }),
+  setEraShown: (progress) =>
+    set((state) => {
+      const value = clampEra(progress);
+      if (state.era.progress === value) return state;
+      const { id, local } = eraAt(value);
+      return { era: { ...state.era, progress: value, id, local } };
+    }),
+  jumpEra: (progress) =>
+    set(() => {
+      const value = clampEra(progress);
+      const { id, local } = eraAt(value);
+      return { era: { target: value, progress: value, id, local } };
+    }),
+  setHud: (prefs) => set((state) => ({ hud: { ...state.hud, ...prefs } })),
   setFull: (full) => set((state) => ({ full: state.focusedId ? full : "off" })),
   // 다른 TV로 옮겨 가면 Full 모드는 풀립니다(전체 화면 요소가 그 TV의 화면이므로).
   // 잠금은 여기가 아니라 사용자가 TV를 고르는 길(useGridNavigation의 activateTv: E, 클릭, 빠른 메뉴)에서 막습니다.
-  // 글 주소로 들어와 그 글의 TV에 줌인하는 것(PostDrawer)은 TV 조작이 아니라 글 읽기라서 잠그지 않습니다.
   // 고장 난 TV(깨진 화면)에는 어느 길로도 줌인하지 않습니다.
   focus: (focusedId) =>
     set((state) =>

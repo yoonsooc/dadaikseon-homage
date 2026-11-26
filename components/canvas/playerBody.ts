@@ -28,7 +28,7 @@ export const cameraFlight = { active: false, intro: -1 };
 
 /**
  * 3D 장면의 렌더 루프가 돌고 있는지. RenderGate가 쓰고, 부하 수집기가 읽습니다.
- * 장면을 그리지 않는 동안(시작 전, Full 모드, 글 패널이 덮은 좁은 화면)의 프레임은 장면의 부하와 무관하므로
+ * 장면을 그리지 않는 동안(시작 전, Full 모드)의 프레임은 장면의 부하와 무관하므로
  * 프레임 신호에 넣지 않습니다.
  */
 export const sceneLoop = { running: false };

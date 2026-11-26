@@ -15,17 +15,24 @@
   --color-signal: #ef4444;
 }
 
-html,
-body {
-  height: 100%;
-}
-
 html {
-  color-scheme: dark; /* 스크롤바와 폼 컨트롤도 어두운 UI에 맞춥니다 */
+  color-scheme: dark; /* 폼 컨트롤도 어두운 UI에 맞춥니다 */
+  /* 페이지는 시기마다 구획을 쌓은 긴 스크롤 문서이고, 3D 캔버스는 뒤에 고정되어 있습니다(app/page.tsx).
+     스크롤 막대는 숨기고 오른쪽 진행 표시(.era-progress)가 대신합니다. 막대가 폭을 차지하지 않으므로
+     스크롤을 잠갔다 풀어도 캔버스 크기가 바뀌지 않습니다(줌인 비행이 창 크기를 열쇠로 다시 시작하지 않게). */
+  scrollbar-width: none;
+}
+
+html::-webkit-scrollbar {
+  display: none;
+}
+
+/* 스크롤 잠금: 불러오는 동안·인트로 중, TV에 줌인·Full인 동안(components/ui/EraScroll). 위치는 그대로 남습니다. */
+html[data-scroll="locked"] {
+  overflow: hidden;
 }
 
 body {
-  overflow: hidden;
   background: var(--color-studio-900);
   color: var(--color-studio-100);
 }
@@ -47,7 +54,7 @@ body {
 /* ---------- 불러오기 화면과 인트로 ---------- */
 /* 정적 HTML에 처음부터 있는 덮개(components/ui/BootScreen). 배경은 스튜디오 배경과 같은 하늘 그라데이션이라 걷힐 때 이어지고,
    색은 <head>의 하늘 스크립트가 첫 페인트 전에 심은 --sky-0~3과 data-sky-tone을 씁니다.
-   z-index는 HUD(10)와 글 패널(20) 사이: 글 주소로 들어오면 글 패널은 불러오는 동안에도 읽을 수 있습니다. */
+   z-index는 HUD(10)와 진행 표시(9), 자막(5)보다 위입니다. */
 .boot-screen {
   position: fixed;
   inset: 0;
@@ -77,10 +84,11 @@ body {
     visibility 0s linear 0.6s;
 }
 
-/* 3D를 쓸 수 없을 때: 덮개는 투명하게 두고 안내 판만 받습니다. HUD의 메뉴가 그대로 보이고 눌립니다. */
+/* 3D를 쓸 수 없을 때: 덮개는 투명하게 두고 안내 판만 받습니다. 판은 아래쪽에 두어 그 뒤로 스크롤되는 자막을 덜 가립니다. */
 .boot-screen[data-state="failed"] {
   background: transparent;
   pointer-events: none;
+  place-items: end center;
 }
 
 .boot-card {
@@ -340,43 +348,6 @@ html[data-sky-tone="light"] .boot-wordmark {
   letter-spacing: 0.06em;
 }
 
-/* 블로그·프로젝트·소개 모니터의 글 목록(블로그 미리보기) */
-.crt-index {
-  margin-top: 14px;
-  border-top: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
-  font-size: 17px;
-  line-height: 1.3;
-}
-
-.crt-index a {
-  pointer-events: auto;
-  display: flex;
-  gap: 14px;
-  overflow: hidden;
-  padding: 7px 4px;
-  border-bottom: 1px solid rgb(255 255 255 / 0.16);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.crt-index a:hover,
-.crt-index a:focus-visible {
-  background: var(--accent);
-  color: #000;
-  text-shadow: none;
-  outline: none;
-}
-
-.crt-index time {
-  flex: none;
-  color: var(--accent);
-}
-
-.crt-index a:hover time,
-.crt-index a:focus-visible time {
-  color: #000;
-}
-
 /* 시야각에 따라 useFrame이 opacity를 직접 갱신하는 두 레이어 */
 .crt-dim {
   pointer-events: none;
@@ -588,44 +559,169 @@ html[data-sky-tone="light"] .boot-wordmark {
   outline-offset: 4px;
 }
 
-/* 조작 키 안내: 키캡 모양의 kbd와 그 동작 */
-.hud-keys {
+/* ---------- HUD 판: 상태 정보, 켜고 끄기 버튼, 알림, 앞의 대상 ---------- */
+/* 자막과 같은 결로 조용하게: 테두리 없는 어두운 판(0.62) 하나에 작은 모노 글자. 판 뒤가 흰색이어도 판은 약 rgb(104 104 105)라
+   글자 #f4f4f5가 5.0:1입니다. 칩을 여럿 나열하지 않고 판 하나에 묶습니다. */
+.hud-status {
+  display: flex;
+  max-width: min(21rem, calc(100vw - 2rem));
   flex-wrap: wrap;
-  gap: 0.35rem 1rem;
+  justify-content: flex-end;
+  gap: 0.2rem 0.85rem;
+  padding: 0.4rem 0.65rem;
+  background: rgb(11 11 13 / 0.62);
+  backdrop-filter: blur(8px);
+  color: #f4f4f5;
   font-family: var(--font-mono);
-  font-size: 0.65rem;
+  font-size: 0.64rem;
+  line-height: 1.5;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.hud-status li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.hud-status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #a3e635;
+}
+
+/* 부하 초과: 글자(Over)와 기호에 붉은 바탕(흰 글자 약 7.9:1). 판을 꺼도 배경의 붉은 층과 Overload 알림은 그대로입니다. */
+.hud-status li[data-load="over"] {
+  margin-inline: -0.3rem;
+  padding-inline: 0.3rem;
+  background: rgb(127 29 29 / 0.9);
+  color: #fff;
+}
+
+/* 켜고 끄는 작은 버튼(Status·Keys·Menu). 켜져 있으면(aria-pressed) 단축키 칸이 흰색으로 찹니다. */
+.hud-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(11 11 13 / 0.62);
+  backdrop-filter: blur(8px);
+  color: #f4f4f5;
+  cursor: pointer;
+  font-family: var(--font-mono);
+  font-size: 0.64rem;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: var(--color-studio-100);
-  text-shadow: 0 1px 8px rgb(0 0 0 / 0.55);
+  pointer-events: auto;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+
+.hud-toggle kbd {
+  min-width: 1.1rem;
+  padding: 0 0.2rem;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 2px;
+  font: inherit;
+  letter-spacing: 0;
+  text-align: center;
+}
+
+.hud-toggle[aria-pressed="true"] {
+  border-color: rgb(255 255 255 / 0.45);
+}
+
+.hud-toggle[aria-pressed="true"] kbd {
+  border-color: #fff;
+  background: #fff;
+  color: var(--color-ink);
+}
+
+.hud-toggle:hover {
+  border-color: rgb(255 255 255 / 0.5);
+  background: rgb(30 31 35 / 0.9);
+}
+
+.hud-toggle:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* 키 안내는 넓은 화면(40rem 이상)의 정밀한 포인터에서만 있으므로, 그 켜고 끄기 버튼도 거기서만 보입니다. */
+.hud-keys-toggle {
+  display: none;
+}
+
+@media (min-width: 40rem) and (not (pointer: coarse)) {
+  .hud-keys-toggle {
+    display: inline-flex;
+  }
+}
+
+.hud-alert {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.62rem;
+}
+
+@media (min-width: 40rem) {
+  .hud-alert {
+    font-size: 0.72rem;
+  }
+}
+
+/* 앞에 있는 TV·NPC의 이름. 대상이 없으면 비어 있어 숨깁니다. 데스크톱에서는 아래 가운데의 자막과 겹치지 않게 왼쪽 위에 둡니다. */
+.hud-target:empty {
+  display: none;
+}
+
+@media not all and (pointer: coarse) {
+  .hud-target {
+    position: absolute;
+    top: max(var(--hud-pad), env(safe-area-inset-top));
+    left: max(var(--hud-pad), env(safe-area-inset-left));
+    max-width: min(32rem, calc(100vw - 22rem));
+  }
+}
+
+/* 조작 키 안내: 판 하나 위에 얇은 테두리의 키캡과 그 동작. 판은 상태 정보와 같은 어두운 판이라 하늘 톤과 상관없이 같습니다. */
+.hud-keys {
+  max-width: min(44rem, calc(100vw - 3rem));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.3rem 0.95rem;
+  padding: 0.4rem 0.65rem;
+  background: rgb(11 11 13 / 0.62);
+  backdrop-filter: blur(8px);
+  color: #f4f4f5;
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
 }
 
 .hud-keys li {
   display: flex;
   align-items: center;
-  gap: 0.25rem;
+  gap: 0.2rem;
 }
 
 .hud-keys kbd {
-  min-width: 1.5rem;
-  border: 1px solid rgb(255 255 255 / 0.3);
-  border-bottom-width: 2px;
-  background: rgb(11 11 13 / 0.8);
-  padding: 0.2rem 0.4rem;
-  text-align: center;
+  min-width: 1.2rem;
+  padding: 0.05rem 0.28rem;
+  border: 1px solid rgb(255 255 255 / 0.4);
+  border-radius: 2px;
   font: inherit;
+  letter-spacing: 0.04em;
+  text-align: center;
   color: #fff;
 }
 
 .hud-keys span {
-  margin-left: 0.3rem;
-}
-
-/* 어두운 하늘(저녁·밤): 바닥의 밝은 곳 위에서도 대비 4.5 이상이 되게 키 안내 글자에 어두운 반투명 바탕을 깝니다.
-   밝은 하늘에서는 아래 규칙이 흰 바탕으로 바꿉니다. */
-.hud-keys span:not(.sr-only) {
-  background: rgb(11 11 13 / 0.72);
-  padding: 0.1rem 0.3rem;
+  margin-left: 0.25rem;
 }
 
 /* 지금 누를 수 있는 키는 대상 모니터의 강조색으로 켭니다 */
@@ -639,8 +735,8 @@ html[data-sky-tone="light"] .boot-wordmark {
   color: #fff;
 }
 
-/* 밝은 하늘(data-sky-tone="light", 낮과 새벽): 판(hud-plate) 없이 장면 위에 바로 놓인 글자를 어둡게 하고,
-   바닥처럼 중간 밝기인 곳에서도 읽히도록 키 안내의 글자에는 옅은 흰 바탕을 깝니다. 판 위의 글자는 그대로입니다. */
+/* 밝은 하늘(data-sky-tone="light", 낮과 새벽): 판 없이 장면 위에 바로 놓인 글자(사이트 이름, 부제)를 어둡게 합니다.
+   판 위의 글자(상태 정보, 키 안내, 버튼)는 그대로입니다. */
 html[data-sky-tone="light"] .hud-wordmark {
   color: var(--color-ink);
   text-shadow: 0 1px 12px rgb(255 255 255 / 0.75);
@@ -657,20 +753,6 @@ html[data-sky-tone="light"] .hud-rule {
     linear-gradient(90deg, var(--color-ink) 0 1px, transparent 1px),
     linear-gradient(var(--color-ink), var(--color-ink));
   text-shadow: none;
-}
-
-html[data-sky-tone="light"] .hud-keys {
-  color: var(--color-ink);
-  text-shadow: none;
-}
-
-html[data-sky-tone="light"] .hud-keys span:not(.sr-only) {
-  background: rgb(255 255 255 / 0.72);
-  padding: 0.1rem 0.3rem;
-}
-
-html[data-sky-tone="light"] .hud-keys li[data-active="true"] span {
-  color: var(--color-ink);
 }
 
 /* 부제 아래의 눈금자 장식 */
@@ -753,6 +835,7 @@ html[data-sky-tone="light"] .hud-keys li[data-active="true"] span {
 
   /* HUD의 버튼과 메뉴 항목도 손가락이 닿는 크기(44px)로 키웁니다. */
   .hud-button,
+  .hud-toggle,
   .hud-menu-item {
     min-width: 2.75rem;
     min-height: 2.75rem;
@@ -896,252 +979,437 @@ html[data-sky-tone="light"] .hud-keys li[data-active="true"] span {
   }
 }
 
-/* ---------- 글 패널 ---------- */
-.post-drawer {
-  position: fixed;
-  inset-block: 0;
-  right: 0;
-  /* 화면을 가장자리까지 쓰는 기기(viewport-fit=cover)에서 노치와 홈 인디케이터를 피합니다. */
-  padding-right: env(safe-area-inset-right);
-  padding-bottom: env(safe-area-inset-bottom);
-  z-index: 20;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border-left: 1px solid rgb(255 255 255 / 0.16);
-  background: rgb(11 11 13 / 0.95);
-  backdrop-filter: blur(14px);
-  color: #f1f2f4;
-  font-family: var(--font-sans);
-  outline: none;
-  animation: drawer-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+/* ---------- 시기 구획과 자막 ---------- */
+/* 구획 높이는 구간 길이(--era-span) × 스크롤 길이(--era-screens, config/era.ts) × 화면 높이입니다.
+   화면 높이는 svh(주소 막대가 펼쳐진 높이)라 모바일에서 주소 막대가 접혀도 구획 높이가 바뀌지 않습니다.
+   페이지는 포인터를 통과시켜 뒤의 3D 장면이 클릭·드래그를 받고, 자막만 포인터를 받아 글자를 고를 수 있습니다. */
+.era-page {
+  position: relative;
+  z-index: 5;
+  pointer-events: none;
 }
 
-/* 화면 밖(translateX(100%))에서 끌어오면 패널이 열리는 순간 프레임 생성이 약 1초 멈추는 것을
-   측정으로 확인했습니다. 짧은 이동과 페이드로 여는 쪽은 멈춤이 없습니다. */
-@keyframes drawer-in {
-  from {
-    transform: translateX(48px);
-    opacity: 0;
+/* 자막이 붙는 높이(--era-caption-top)만큼 구획 위를 비워, 구획 윗변이 화면 위에 닿는 순간(그 구간이 시작하는 순간)
+   자막이 제자리에 섭니다(JS가 없을 때의 붙임 방식과 마지막 구간). */
+.era-page {
+  --era-caption-top: max(9.5rem, 26svh);
+}
+
+.era-section {
+  min-height: calc(var(--era-span) * var(--era-screens) * 100svh);
+  padding-top: var(--era-caption-top);
+  padding-inline: max(1rem, env(safe-area-inset-left)) 5.5rem;
+}
+
+/* 마지막 구간(질문과 메시지 원문)은 내용 높이를 그대로 씁니다. 진행률 1은 맨 아래까지 내린 위치라, 끝에서는 원문의 끝과
+   무관 문구가 화면 아래쪽에 보입니다. 이 구간의 스크롤 길이는 설정값이 아니라 (구획 높이 − 화면 높이)이고,
+   진행률은 그 길이 안에서 0.92 → 1로 고르게 갑니다(lib/era의 progressFromScroll). 화면 하나보다는 늘 깁니다.
+   아래 여백은 HUD의 조작 띠(터치 기기에서는 조이스틱과 버튼)에 원문 끝이 가리지 않게 하는 몫입니다. */
+.era-section[data-last] {
+  min-height: max(calc(var(--era-span) * var(--era-screens) * 100svh), calc(100svh + 4rem));
+  padding-bottom: max(9rem, 18svh);
+}
+
+@media (pointer: coarse) {
+  .era-section[data-last] {
+    padding-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 20rem);
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .post-drawer {
-    animation: none;
-  }
-}
-
-.post-drawer-bar {
+/* 자막: 영화 자막처럼 가운데 정렬한 큰 흰 글자. 상자 대신 가장자리가 흐린 어두운 막(::before)을 글자 뒤에만 깝니다.
+   막은 글자 상자보다 위아래 3rem·좌우 4rem 크고 흐림(20px, 표준편차)이 그 바깥 띠에서 사라지므로, 글자가 놓인 자리는 늘
+   막의 불투명도 0.62의 99% 이상입니다. 하늘의 낮·밤 톤(data-sky-tone)과 상관없이 같은 막과 흰 글자입니다(영화 자막처럼).
+   가장 나쁜 경우인 흰 배경 위에서도 막은 약 rgb(104 104 105)라 본문(#fff) 5.6:1, 머리글·인용(#f4f4f5) 5.1:1, 글자 상자 가장자리
+   (불투명도 99.2%)에서도 5.0:1입니다(뒤가 검정이면 18~20:1). JS가 없으면 구획마다 화면 위쪽에 붙어(sticky) 차례로 지나갑니다. */
+.era-caption {
   position: sticky;
-  top: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  border-bottom: 1px solid rgb(255 255 255 / 0.12);
-  background: rgb(11 11 13 / 0.94);
-  padding: 0.8rem 1.25rem;
-  font-family: var(--font-mono);
-  font-size: 0.68rem;
-  letter-spacing: 0.22em;
-  color: var(--color-studio-300);
+  top: var(--era-caption-top);
+  isolation: isolate;
+  width: fit-content;
+  max-width: min(36em, 100%);
+  margin-inline: auto;
+  padding: 0.2rem 0.4rem;
+  color: #fff;
+  font-family: var(--font-sans);
+  /* 휴대폰(390px) 17px, 1024px 약 20px, 1440px 약 23px, 상한 24px */
+  font-size: clamp(1.0625rem, 0.9rem + 0.6vw, 1.5rem);
+  line-height: 1.5;
+  text-align: center;
+  text-wrap: balance;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 1px 2px rgb(0 0 0 / 0.55),
+    0 0 16px rgb(0 0 0 / 0.4);
+  pointer-events: auto;
 }
 
-.post-article,
-.post-index,
-.post-loading {
-  padding-inline: clamp(1.25rem, 5vw, 2.5rem);
+.era-caption::before {
+  content: "";
+  position: absolute;
+  inset: -3rem -4rem;
+  z-index: -1;
+  background: rgb(11 11 13 / 0.62);
+  filter: blur(20px);
+  pointer-events: none;
 }
 
-.post-loading {
-  padding-block: 3rem;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  letter-spacing: 0.3em;
-  color: var(--color-studio-300);
-}
-
-.post-article {
-  padding-top: 2.2rem;
-}
-
-.post-meta,
-.post-tags {
+/* 작은 머리글: 연도(구간 이름)와 제목을 한 줄로, 자막 줄 위에 */
+.era-head {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.9rem;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.16em;
-  color: var(--color-studio-300);
+  align-items: baseline;
+  justify-content: center;
+  gap: 0.1rem 0.6rem;
 }
 
-.post-article h1 {
-  margin-top: 0.9rem;
-  font-size: clamp(1.6rem, 4.5vw, 2.05rem);
-  font-weight: 700;
-  line-height: 1.28;
-  letter-spacing: -0.01em;
-  word-break: keep-all;
-  text-wrap: balance;
+.era-kicker {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #f4f4f5;
+}
+
+.era-title {
+  padding-left: 0.6rem;
+  border-left: 1px solid rgb(255 255 255 / 0.55);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.02em;
   color: #fff;
 }
 
-.post-summary {
-  margin-top: 0.9rem;
-  font-size: 1.05rem;
-  line-height: 1.75;
-  word-break: keep-all;
+.era-body {
+  margin-top: 0.3rem;
+  font-weight: 500;
+}
+
+/* 메시지에서 따온 문장: 본문보다 작고 한 줄 띄웁니다. */
+.era-quote {
+  margin-top: 0.35rem;
+  font-size: 0.88em;
+  line-height: 1.55;
+  color: #f4f4f5;
+}
+
+/* JS가 지금 자막을 알려 준 뒤(<html data-era-caption>, components/ui/EraScroll)에는 자막을 화면의 한 자리에 고정하고
+   그 자막만 보이게 합니다. 자리는 데스크톱(정밀한 포인터)에서 아래 가운데, HUD의 키 안내·조작 띠 위(--hud-bottom,
+   components/ui/HudOverlay)이고, 터치 기기에서는 아래쪽을 조이스틱·버튼이 차지하므로 위 가운데, HUD 머리말 아래(--hud-top)입니다.
+   3D를 쓸 수 없을 때(data-boot="failed")도 아래 가운데에 안내 판이 있어 위로 올립니다.
+   바뀔 때는 서서히 사라지고 나타납니다(살짝 떠오름). 글자는 늘 DOM에 있어 낭독·검색에 걸립니다.
+   마지막 구간(질문과 원문)은 길어서 그대로 스크롤합니다. */
+.era-caption {
+  transition:
+    opacity 0.45s ease,
+    transform 0.45s ease;
+}
+
+/* 가운데 맞춤은 left·right 0 + margin auto로 합니다(left 50%면 고정 요소가 쓸 수 있는 폭이 화면의 반으로 줄어 줄이 짧아짐). */
+html[data-era-caption] .era-section:not([data-last]) .era-caption {
+  position: fixed;
+  top: auto;
+  right: max(1rem, env(safe-area-inset-right));
+  bottom: calc(var(--hud-bottom, 6rem) + 1.75rem);
+  left: max(1rem, env(safe-area-inset-left));
+  margin-inline: auto;
+}
+
+html[data-era-caption] .era-section:not([data-current]) .era-caption,
+html[data-era-zoom] .era-section .era-caption {
+  opacity: 0;
+  transform: translateY(0.6rem);
+  pointer-events: none;
+}
+
+/* 터치 기기: 오른쪽의 진행 표시(폭 5rem) 자리를 비워, 긴 자막이 눈금과 겹치지 않게 합니다. 자막은 남은 폭의 가운데에 섭니다. */
+@media (pointer: coarse) {
+  html[data-era-caption] .era-section:not([data-last]) .era-caption {
+    top: calc(var(--hud-top, 7rem) + 2rem);
+    right: calc(max(0.5rem, env(safe-area-inset-right)) + 5.5rem);
+    bottom: auto;
+  }
+
+  html[data-era-caption] .era-section:not([data-current]) .era-caption {
+    transform: translateY(-0.6rem);
+  }
+}
+
+html[data-boot="failed"][data-era-caption] .era-section:not([data-last]) .era-caption {
+  top: calc(var(--hud-top, 7rem) + 2rem);
+  bottom: auto;
+}
+
+/* 동작 줄이기: 움직임 없이 불투명도만 짧게 바꿉니다. */
+@media (prefers-reduced-motion: reduce) {
+  .era-caption {
+    transition: opacity 0.2s linear;
+  }
+
+  html[data-era-caption] .era-section:not([data-current]) .era-caption,
+  html[data-era-zoom] .era-section .era-caption {
+    transform: none;
+  }
+}
+
+/* 마지막 구간: 질문과 그 아래의 메시지 원문 전체는 길어서 붙여 두지 않고 그대로 스크롤하며, 읽기 쉬운 판을 씁니다
+   (판 뒤가 흰색이어도 약 rgb(55 55 57)이라 본문 #f4f4f5 10.8:1, 머리글 #c9ccd2 7.4:1). */
+.era-section[data-last] .era-caption {
+  position: relative;
+  top: auto;
+  width: min(30rem, 100%);
+  max-width: none;
+  margin-inline: 0;
+  padding: 0.9rem 1.1rem 1rem;
+  border: 1px solid rgb(255 255 255 / 0.14);
+  border-left: 2px solid rgb(255 255 255 / 0.7);
+  background: rgb(11 11 13 / 0.82);
+  backdrop-filter: blur(10px);
+  color: #f4f4f5;
+  font-size: 1rem;
+  line-height: 1.5;
+  text-align: left;
+  text-wrap: wrap;
+  text-shadow: none;
+}
+
+.era-section[data-last] .era-caption::before {
+  content: none;
+}
+
+.era-section[data-last] .era-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.3rem;
+}
+
+.era-section[data-last] .era-kicker {
+  font-size: 0.68rem;
   color: #c9ccd2;
 }
 
-.post-tags {
-  margin-top: 1.1rem;
-  letter-spacing: 0.06em;
-}
-
-.post-body {
-  margin-top: 2rem;
-  border-top: 1px solid rgb(255 255 255 / 0.14);
-  padding-top: 0.6rem;
-  font-size: 1rem;
-  line-height: 1.85;
-  word-break: keep-all;
-}
-
-.post-body > * {
-  margin-top: 1.15rem;
-}
-
-.post-body h2 {
-  margin-top: 2.6rem;
-  font-size: 1.28rem;
-  font-weight: 700;
-  line-height: 1.4;
+.era-section[data-last] .era-title {
+  padding-left: 0;
+  border-left: 0;
+  font-size: 1.25rem;
   color: #fff;
 }
 
-.post-body ul,
-.post-body ol {
-  padding-left: 1.35rem;
-}
-
-.post-body ul {
-  list-style: square;
-}
-
-.post-body ol {
-  list-style: decimal;
-}
-
-.post-body li + li {
-  margin-top: 0.35rem;
-}
-
-.post-body li::marker {
-  color: var(--color-studio-300);
-}
-
-.post-body a {
-  color: #fff;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.post-body strong {
-  color: #fff;
-}
-
-.post-body :not(pre) > code {
-  border-radius: 3px;
-  background: rgb(255 255 255 / 0.12);
-  padding: 0.12em 0.38em;
-  font-family: var(--font-mono);
-  font-size: 0.86em;
-}
-
-/* rehype-pretty-code(Shiki)가 빌드 때 색을 인라인 스타일로 넣어 둡니다. */
-.post-body pre {
-  overflow-x: auto;
-  border: 1px solid rgb(255 255 255 / 0.18);
-  padding: 1rem 1.1rem;
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
-  line-height: 1.7;
-}
-
-.post-body pre:focus-visible {
-  outline: 2px solid #fff;
-  outline-offset: 2px;
-}
-
-.post-body figcaption {
-  border: 1px solid rgb(255 255 255 / 0.18);
-  border-bottom: 0;
-  background: rgb(255 255 255 / 0.06);
-  padding: 0.4rem 1.1rem;
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.08em;
-  color: var(--color-studio-300);
-}
-
-.post-body table {
-  width: 100%;
-  border-collapse: collapse;
+.era-section[data-last] .era-body {
+  margin-top: 0.45rem;
   font-size: 0.92rem;
-  line-height: 1.6;
+  font-weight: 400;
+  line-height: 1.65;
 }
 
-.post-body th,
-.post-body td {
-  border: 1px solid rgb(255 255 255 / 0.18);
-  padding: 0.5rem 0.75rem;
-  text-align: left;
-  vertical-align: top;
+.era-section[data-last] .era-message {
+  display: grid;
+  gap: 0.8rem;
+  width: min(38rem, 100%);
+  margin-top: 1rem;
+  font-size: 0.9rem;
+  line-height: 1.75;
 }
 
-.post-body th {
-  background: rgb(255 255 255 / 0.06);
+.era-message h3 {
+  margin-top: 0.3rem;
+  font-size: 0.95rem;
   font-weight: 600;
   color: #fff;
 }
 
-.post-index {
-  margin-top: 3rem;
-  border-top: 1px solid rgb(255 255 255 / 0.14);
-  padding-block: 1.6rem 3rem;
+.era-message ul {
+  display: grid;
+  gap: 0.55rem;
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.era-disclaimer {
+  margin-top: 0.4rem;
+  padding-top: 0.7rem;
+  border-top: 1px solid rgb(255 255 255 / 0.2);
+  font-size: 0.8rem;
+  color: #d4d4d8;
+}
+
+.era-caption ::selection {
+  background: #fff;
+  color: var(--color-ink);
+  text-shadow: none;
+}
+
+/* ---------- 시기 진행 표시 ---------- */
+/* 오른쪽 가운데의 세로 막대. 채움은 EraScroll이 --era-progress(0~1, lib/era의 trackPosition, 장면과 같은 shown)로 고치고,
+   눈금(--at)은 고르게 띄워 둡니다. 채움이 눈금에 닿는 순간이 그 시기가 시작하는 순간입니다.
+   눈금 하나는 높이 44px(2.75rem) 이상의 버튼이고, 글자 판과 막대 위의 점이 함께 들어 있어 어디를 눌러도 됩니다.
+   지금 시기는 흰 판에 검은 글자(19:1)와 큰 점으로 켭니다. 나머지 글자는 #f4f4f5에 어두운 판(0.62)이라 뒤가 흰색이어도 5.0:1입니다.
+   HUD(10)보다 아래라 열린 메뉴가 이 위를 덮습니다. 불러오는 동안·인트로 중에는 HUD처럼 숨깁니다. */
+.era-progress {
+  position: fixed;
+  top: 50%;
+  right: max(0.75rem, env(safe-area-inset-right));
+  z-index: 9;
+  width: 6.5rem;
+  height: min(22rem, 52svh);
+  translate: 0 -50%;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+.era-progress[data-stage="boot"],
+.era-progress[data-stage="intro"] {
+  opacity: 0;
+}
+
+/* 막대의 가운데는 오른쪽에서 11px. 눈금의 점(22px 칸의 가운데)도 같은 자리입니다. */
+.era-track {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: 10px;
+  width: 2px;
+  background: rgb(255 255 255 / 0.3);
+  box-shadow: 0 0 0 1px rgb(11 11 13 / 0.35);
+}
+
+.era-fill {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  transform: scaleY(var(--era-progress, 0));
+  transform-origin: top;
+}
+
+.era-progress ol {
+  position: absolute;
+  inset: 0;
+}
+
+.era-progress li {
+  position: absolute;
+  top: calc(var(--at) * 100%);
+  right: 0;
+  translate: 0 -50%;
+}
+
+.era-marker {
+  display: flex;
+  min-width: 4.5rem;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.45rem;
+  padding-left: 0.4rem;
+  cursor: pointer;
   font-family: var(--font-mono);
   font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: #f4f4f5;
+  pointer-events: auto;
 }
 
-.post-index h2 {
-  font-size: 0.65rem;
-  letter-spacing: 0.3em;
-  text-transform: uppercase;
-  color: var(--color-studio-300);
+.era-marker-label {
+  padding: 0.22rem 0.45rem;
+  background: rgb(11 11 13 / 0.62);
+  line-height: 1.2;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
 }
 
-.post-index a {
-  display: flex;
-  gap: 1rem;
-  border-bottom: 1px solid rgb(255 255 255 / 0.1);
-  padding: 0.7rem 0.25rem;
-  font-family: var(--font-sans);
-  font-size: 0.92rem;
+.era-marker-dot {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
 }
 
-.post-index a:hover,
-.post-index a:focus-visible {
-  background: rgb(255 255 255 / 0.08);
+.era-marker-dot::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid rgb(255 255 255 / 0.85);
+  border-radius: 50%;
+  background: rgb(11 11 13);
+  transition:
+    width 0.2s,
+    height 0.2s,
+    background-color 0.2s;
+}
+
+.era-marker:hover .era-marker-label {
+  background: rgb(11 11 13 / 0.85);
+  color: #fff;
+}
+
+.era-marker[aria-current="step"] .era-marker-label {
+  background: #fff;
+  color: var(--color-ink);
+  font-weight: 500;
+}
+
+.era-marker[aria-current="step"] .era-marker-dot::before {
+  width: 13px;
+  height: 13px;
+  border-color: #fff;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgb(11 11 13 / 0.45);
+}
+
+.era-marker:focus-visible {
   outline: none;
 }
 
-.post-index time {
-  flex: none;
-  font-family: var(--font-mono);
-  font-size: 0.75rem;
-  line-height: 1.9;
-  color: var(--color-studio-300);
+.era-marker:focus-visible .era-marker-label {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* 터치 기기: 오른쪽 아래의 상호작용·점프 버튼(아래 여백 + 7.25rem 위에 높이 10rem) 바로 위에 붙여, 버튼과 겹치지 않고
+   위 가운데의 자막과도 떨어지게 합니다. 눈금 다섯 개의 간격은 16rem이면 51px로 손가락 크기(44px)보다 넓습니다. */
+@media (pointer: coarse) {
+  .era-progress {
+    top: auto;
+    right: max(0.5rem, env(safe-area-inset-right));
+    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem + 10rem + 1rem);
+    height: min(16rem, 34svh);
+    translate: none;
+  }
+
+  .era-progress {
+    width: 5rem;
+  }
+
+  .era-marker {
+    min-width: 0;
+    font-size: 0.76rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .era-progress,
+  .era-marker-label,
+  .era-marker-dot::before {
+    transition: none;
+  }
+}
+
+/* ---------- 터치: 위·아래 시점 버튼 ---------- */
+/* 걷는 동안 오른쪽 아래 점프·상호작용 버튼의 왼쪽에 세로로 둡니다. 세로 밀기는 페이지 스크롤이라 위아래 시점은 이 버튼이 맡습니다. */
+.touch-look {
+  position: absolute;
+  right: calc(max(1rem, env(safe-area-inset-right)) + 5.75rem);
+  bottom: var(--touch-bottom);
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.touch-button-look {
+  min-width: 3rem;
+  min-height: 3rem;
+  font-size: 0.9rem;
 }

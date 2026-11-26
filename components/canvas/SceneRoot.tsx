@@ -4,14 +4,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree, type GLProps } from "@react-three/fiber";
 import { Color, MathUtils, PMREMGenerator, WebGLRenderer, type Camera, type Fog, type Texture } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
-import { POST_DRAWER_DOCK_MIN_WIDTH } from "@/config/layout";
 import { SKY, type SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
 import type { TrendVideo } from "@/config/trends";
 import { BOOT, FOLLOW_CAMERA, RENDER, WORLD } from "@/config/world";
 import type { GradientSet } from "@/lib/gradients";
 import { lookFromQuery } from "@/lib/look";
-import type { PostSummary } from "@/lib/mdx";
 import { isBroken } from "@/lib/screens";
 import { skyAt } from "@/lib/sky";
 import { useGridStore, type RendererBackend } from "@/lib/store";
@@ -173,19 +171,16 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
 
 /**
  * 장면이 완전히 가려지는 동안에는 렌더 루프를 멈춰 보이지 않는 장면을 매 프레임 그리지 않습니다.
- * 좁은 화면에서 글 패널이 장면을 덮을 때와, Full 모드로 TV 화면 하나가 브라우저 전체를 차지할 때입니다.
+ * Full 모드로 TV 화면 하나가 브라우저 전체를 차지할 때입니다.
  */
 function RenderGate() {
   const setFrameloop = useThree((state) => state.setFrameloop);
-  const narrow = useThree((state) => state.size.width < POST_DRAWER_DOCK_MIN_WIDTH);
-  const postOpen = useGridStore((state) => state.postOpen);
-  const fullscreen = useGridStore((state) => state.full === "native");
-  const covered = (postOpen && narrow) || fullscreen;
+  const covered = useGridStore((state) => state.full === "native");
 
   useEffect(() => {
     setFrameloop(covered ? "never" : "always");
     sceneLoop.running = !covered;
-    // 장면이 가려진 채로 시작하면(좁은 화면에서 글 주소로 들어옴) 첫 프레임을 기다릴 까닭이 없습니다.
+    // 장면이 가려진 채로 시작하면 첫 프레임을 기다릴 까닭이 없습니다.
     if (covered) useGridStore.getState().markBoot("frame");
     return () => {
       sceneLoop.running = false;
@@ -212,17 +207,16 @@ function BootFrames() {
 }
 
 export interface SceneData {
-  posts: PostSummary[];
   /** content/gradients에서 뽑은 gradient 정의 */
   gradients: GradientSet;
   /** 타워의 Trend 화면에 쓸 영상 */
   trends: TrendVideo[];
 }
 
-export function SceneRoot({ posts, gradients, trends }: SceneData) {
+export function SceneRoot({ gradients, trends }: SceneData) {
   const setRendererBackend = useGridStore((state) => state.setRendererBackend);
-  // 라우터는 캔버스 바깥(일반 React 트리)에서 잡아 콜백으로 내려보냅니다.
-  const { activateTv, openPost, backToGrid } = useGridNavigation(posts);
+  // 줌인·되돌아가기는 HUD와 같은 훅에서 받아 콜백으로 내려보냅니다.
+  const { activateTv, backToGrid } = useGridNavigation();
   // gradient 화면을 그리는 단일 렌더러. 장면이 떠 있는 동안에만 그리기 루프를 돌립니다.
   // TV마다 다른 모습의 설정. 비교와 측정을 위해 주소의 쿼리(`?look=plain`, `?palettes=N`)로 덮어쓸 수 있습니다.
   const look = useMemo(() => lookFromQuery(window.location.search, TOWER.look), []);
@@ -295,8 +289,9 @@ export function SceneRoot({ posts, gradients, trends }: SceneData) {
       // 첫 프레임에 CameraRig가 추적 자세로 옮기므로 위치는 그 근처면 됩니다.
       camera={{ position: [WORLD.spawn.x, 2.5, WORLD.spawn.z + 5], fov: FOLLOW_CAMERA.fov, near: 0.1, far: 400 }}
       scene={{ environmentIntensity: 0.3 }}
-      // 터치 드래그가 페이지 스크롤·확대로 가지 않고 시점 회전으로 오게 합니다.
-      style={{ cursor, touchAction: "none" }}
+      // 손가락의 세로 밀기는 브라우저가 페이지 스크롤(시기 바꾸기)로 처리하고, 가로 밀기만 시점 회전으로 옵니다
+      // (CameraRig). 두 손가락 확대는 받지 않습니다. 조이스틱과 버튼은 따로 touch-action: none입니다(globals.css).
+      style={{ cursor, touchAction: "pan-y" }}
       onCreated={({ gl, camera }) => {
         debugCamera.current = camera;
         debugRenderer.current = gl;
@@ -308,7 +303,7 @@ export function SceneRoot({ posts, gradients, trends }: SceneData) {
       {skyOn && <CyberSky palette={sky.palette} />}
       {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
       <World palette={sky.palette} />
-      <MonitorCluster posts={posts} atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} onOpenPost={openPost} />
+      <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} />
       <TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />
       <Player onInteract={activateTv} />
       <Npc onStopUser={backToGrid} />

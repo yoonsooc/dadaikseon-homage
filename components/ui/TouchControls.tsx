@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
 import { NPC } from "@/config/npc";
-import { queue, setStick, stickVector } from "@/lib/input";
+import { queue, setStick, setTouchTilt, stickVector } from "@/lib/input";
 import { NPC_ID } from "@/lib/npc";
 import { selectLocked, selectMode, useGridStore } from "@/lib/store";
 import { findTv } from "@/lib/tvs";
@@ -105,6 +105,43 @@ function JumpButton() {
   );
 }
 
+/**
+ * 위·아래 시점 버튼(키보드의 R·F). 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 이 버튼이 맡습니다.
+ * 누르고 있는 동안 기울이고, 떼거나 손가락이 버튼 밖으로 나가 취소되면 멈춥니다.
+ */
+function LookButtons() {
+  // 사라질 때(줌인, 메뉴 열기) 누르던 기울기가 남지 않게 합니다.
+  useEffect(() => () => setTouchTilt(0), []);
+  const hold = (tilt: number) => ({
+    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
+      if (event.button !== 0) return;
+      try {
+        event.currentTarget.setPointerCapture(event.pointerId);
+      } catch {
+        // 이미 끝난 포인터면 잡을 수 없습니다.
+      }
+      setTouchTilt(tilt);
+    },
+    onPointerUp: () => setTouchTilt(0),
+    onPointerCancel: () => setTouchTilt(0),
+    onLostPointerCapture: () => setTouchTilt(0),
+    // 길게 눌렀을 때 뜨는 메뉴를 막습니다.
+    onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
+  });
+  return (
+    <div className="touch-look" role="group" aria-label="시점 위아래">
+      <button type="button" className="touch-button touch-button-look" {...hold(1)}>
+        <span aria-hidden="true">▲</span>
+        <span className="sr-only">시점 위로(누르고 있는 동안)</span>
+      </button>
+      <button type="button" className="touch-button touch-button-look" {...hold(-1)}>
+        <span aria-hidden="true">▼</span>
+        <span className="sr-only">시점 아래로(누르고 있는 동안)</span>
+      </button>
+    </div>
+  );
+}
+
 /** 상호작용 버튼의 글자와 화면 낭독기용 설명. HUD의 [C] 안내와 같은 갈래입니다. */
 const INTERACT = {
   talk: { label: "말 걸기", detail: "숨은 나" },
@@ -117,14 +154,14 @@ const INTERACT = {
 interface TouchControlsProps {
   /** Full로 올리거나 되돌립니다(HUD의 F 키·FULL 버튼과 같은 동작) */
   onToggleFull: () => void;
-  /** 줌인과 글 패널을 정리하고 걷는 상태로 돌아갑니다(HUD의 나가기 버튼과 같은 동작) */
+  /** 줌인을 풀고 걷는 상태로 돌아갑니다(HUD의 나가기 버튼과 같은 동작) */
   onExit: () => void;
 }
 
 /**
  * 터치 화면용 조작. 거친 포인터(손가락)가 주 입력인 기기에서만 보입니다(globals.css의 .touch-controls).
- * 걷는 동안에는 왼쪽 조이스틱과 오른쪽의 상호작용·점프 버튼, 줌인한 동안에는 Full과 나가기 버튼입니다.
- * 나머지 영역을 끄는 것은 시점 회전이고 CameraRig가 받습니다.
+ * 걷는 동안에는 왼쪽 조이스틱과 오른쪽의 상호작용·점프 버튼·위아래 시점 버튼, 줌인한 동안에는 Full과 나가기 버튼입니다.
+ * 나머지 영역을 가로로 끄는 것은 좌우 시점 회전(CameraRig), 세로로 미는 것은 페이지 스크롤(시기 바꾸기)입니다.
  *
  * 조이스틱과 버튼은 키보드와 같은 입력 상태에 쓰기만 합니다. 대상에 따른 분기(TV 줌인, NPC에게 말 걸기)와
  * 조작 잠금은 그 입력을 읽는 쪽(Player, activateTv)에 이미 있어 그대로 적용됩니다.
@@ -165,6 +202,7 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   return (
     <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode}>
       <MoveStick />
+      <LookButtons />
       <div className="touch-pad">
         {/* 대상이 없거나 잠긴 동안에도 누를 수는 있습니다. 눌러도 아무 일이 없다는 것만 알립니다. */}
         <button

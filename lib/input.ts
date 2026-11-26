@@ -30,6 +30,11 @@ const pressed = new Set<string>();
 /** 가상 조이스틱의 지금 값. 키보드의 이동 입력에 더해집니다. */
 const stick = { right: 0, forward: 0, run: false };
 /**
+ * 터치 조작의 위·아래 시점 버튼을 누르고 있는 동안의 기울기(위 +1, 아래 −1, 뗌 0). 키보드의 R·F에 더해집니다.
+ * 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 버튼으로 옮겼습니다.
+ */
+let touchTilt = 0;
+/**
  * 한 번 누를 때마다 한 번 처리할 동작의 대기 횟수. 읽는 쪽이 consume()으로 하나씩 가져갑니다.
  * 켜짐/꺼짐이 아니라 횟수로 둡니다. 프레임 하나가 길면 그 사이에 점프가 두 번 눌릴 수 있는데,
  * 켜짐/꺼짐으로 두면 한 번으로 합쳐져 더블점프가 한 번의 점프로 끝납니다.
@@ -89,6 +94,11 @@ export function setStick(right: number, forward: number, run = false): void {
   stick.run = run;
 }
 
+/** 터치 조작의 위·아래 시점 버튼. 누르는 동안 1(위)이나 −1(아래), 손을 떼면 0을 넣습니다. */
+export function setTouchTilt(tilt: number): void {
+  touchTilt = Math.sign(tilt);
+}
+
 /** 지금의 이동 의도. right/forward는 -1~1이고 카메라 기준입니다. 시점은 돌리지 않습니다(시점은 readLook). */
 export function readMove(): { right: number; forward: number; run: boolean } {
   let right = 0;
@@ -122,13 +132,14 @@ export function readLook(): { turn: number; tilt: number } {
       tilt += axis[1];
     }
   }
-  return { turn: Math.sign(turn), tilt: Math.sign(tilt) };
+  return { turn: Math.sign(turn), tilt: Math.sign(tilt + touchTilt) };
 }
 
 /** 눌린 키, 조이스틱, 대기 중인 동작을 모두 비웁니다(모드가 바뀌거나 창이 포커스를 잃을 때). */
 export function resetInput(): void {
   pressed.clear();
   setStick(0, 0, false);
+  touchTilt = 0;
   queued.jump = 0;
   queued.interact = 0;
 }
@@ -176,9 +187,10 @@ function isControl(target: EventTarget | null): target is HTMLElement {
 }
 
 /**
- * 키보드 입력을 연결합니다. `isWalking`이 false인 동안(TV에 줌인한 상태 등)에는 키를 가로채지 않아,
- * 방향키로 글 패널을 스크롤하는 것 같은 페이지 본래 동작이 그대로 됩니다. 줌인 중의 Q·E·R·C가 아무 일도
- * 하지 않는 것과, 같은 F가 걷는 동안에는 시점 아래로·줌인 중에는 Full(HudOverlay가 받음)인 것도 이 때문입니다.
+ * 키보드 입력을 연결합니다. `isWalking`이 false인 동안(TV에 줌인한 상태 등)에는 키를 가로채지 않습니다
+ * (그동안 페이지 스크롤은 잠겨 있습니다, components/ui/EraScroll). 걷는 동안 막는 기본 동작은 방향키와 스페이스의
+ * 페이지 스크롤뿐이고, 입력 칸에 포커스가 있으면 막지 않으며, PageUp·PageDown·Home·End는 그대로 페이지를 스크롤해
+ * 시기를 바꿉니다. 줌인 중의 Q·E·R·C가 아무 일도 하지 않는 것과, 같은 F가 걷는 동안에는 시점 아래로·줌인 중에는 Full(HudOverlay가 받음)인 것도 이 때문입니다.
  */
 export function attachKeyboard(isWalking: () => boolean): () => void {
   function onKeyDown(event: KeyboardEvent) {
