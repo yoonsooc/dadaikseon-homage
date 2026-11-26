@@ -42,3 +42,6 @@ next-env.d.ts
 
 # tool cache (absolute paths and session ids)
 .impeccable/
+
+# 에셋 원본 빌드 결과(Blender가 다시 만듦, assets-src/README.md)
+assets-src/build/

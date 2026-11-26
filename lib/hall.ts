@@ -1,0 +1,168 @@
+// 홀과 나선 경사로의 판정: 경사로 높이(해석식), 설 수 있는 바닥, 막는 면, 카메라 가림, 홀 밖에서 돌아올 때 옮길 자리.
+// three.js에 기대지 않는 순수 계산이라 node --test로 검증합니다. 치수는 config/hall.ts.
+//
+// 경사로는 축 둘레를 도는 띠(반지름 innerRadius ~ innerRadius + width)이고, 바닥에서 시작한 방위로부터 돈 각(sweep)에
+// 비례해 오릅니다. 위에서 보면 한 자리(x, z) 위에 바퀴가 여러 겹(6m 간격) 겹치므로, 높이는 바퀴마다 하나씩 나옵니다.
+// 캐릭터가 설 바닥은 "발 높이(+ 턱)보다 낮거나 같은 면 가운데 가장 높은 것"이라 겹친 바퀴 중 바로 아래 바퀴가 골라집니다.
+
+import { ERA_SWITCH, HALL, RAMP } from "../config/hall.ts";
+import type { Collider, WalkArea } from "./character.ts";
+
+const TAU = Math.PI * 2;
+
+/** 경사로가 시작에서 끝까지 도는 각(라디안) */
+export const RAMP_SWEEP = TAU * RAMP.turns;
+export const RAMP_OUTER = RAMP.innerRadius + RAMP.width;
+
+/** 방위: +z가 0, +x가 π/2(atan2(x, z)). config/hall.ts의 startAngle과 같은 기준입니다. */
+export function azimuth(x: number, z: number): number {
+  return Math.atan2(x, z);
+}
+
+/** 돈 각(sweep, 0 ~ RAMP_SWEEP)의 경사로 윗면 높이 */
+export function rampHeightAt(sweep: number): number {
+  return (RAMP.rise * Math.min(RAMP_SWEEP, Math.max(0, sweep))) / RAMP_SWEEP;
+}
+
+/** 이 방위가 시작 방위에서 오르는 쪽으로 몇 라디안 떨어져 있는지(0 이상 2π 미만). 첫 바퀴의 sweep입니다. */
+export function baseSweep(x: number, z: number): number {
+  const turned = (azimuth(x, z) - RAMP.startAngle) * RAMP.direction;
+  return ((turned % TAU) + TAU) % TAU;
+}
+
+/** (x, z) 위의 경사로 바퀴마다의 sweep(아래 바퀴부터). 방위만 보므로 반지름과는 상관이 없습니다. */
+export function rampSweeps(x: number, z: number): number[] {
+  const sweeps: number[] = [];
+  for (let s = baseSweep(x, z); s <= RAMP_SWEEP + 1e-9; s += TAU) sweeps.push(s);
+  return sweeps;
+}
+
+/** 단단한 구간 하나(세로 [lo, hi]). 경사로 판이나 난간벽입니다. */
+export interface Solid {
+  lo: number;
+  hi: number;
+}
+
+/**
+ * (x, z)에 반지름 bodyRadius인 몸이 서 있을 때 겹치는 경사로의 단단한 구간들. 판은 띠 안쪽 끝~바깥 끝, 난간벽은 양쪽 끝의
+ * parapetThickness 폭입니다. 몸의 반지름만큼 띠를 넓혀 보므로 가장자리에 반쯤 걸쳐도 그 위에 서거나 막힙니다(상자 충돌과 같은 규칙).
+ * 방위는 몸 가운데의 것만 봅니다(경사로가 아주 완만해서 몸 폭 안의 높이 차는 2cm 안쪽).
+ */
+export function rampSolids(x: number, z: number, bodyRadius = 0): Solid[] {
+  const r = Math.hypot(x, z);
+  const near = r - bodyRadius;
+  const far = r + bodyRadius;
+  if (far < RAMP.innerRadius || near > RAMP_OUTER) return [];
+  const overlaps = (a: number, b: number) => far >= a && near <= b;
+  const onInner = overlaps(RAMP.innerRadius, RAMP.innerRadius + RAMP.parapetThickness);
+  const onOuter = overlaps(RAMP_OUTER - RAMP.parapetThickness, RAMP_OUTER);
+  const solids: Solid[] = [];
+  for (const sweep of rampSweeps(x, z)) {
+    const h = rampHeightAt(sweep);
+    const top = onInner || onOuter ? h + RAMP.parapetHeight : h;
+    solids.push({ lo: h - RAMP.thickness, hi: top });
+  }
+  return solids;
+}
+
+/**
+ * 경사로에서 설 수 있는 가장 높은 면: 발 높이 feet + 턱(step)보다 높지 않은 면 가운데 가장 높은 것. 없으면 -Infinity입니다.
+ * 겹친 바퀴가 있으면 캐릭터의 지금 높이 바로 아래 바퀴가 골라집니다(위 바퀴는 머리 위, 아래 바퀴는 그 밑).
+ */
+export function rampFloor(x: number, z: number, feet: number, step: number, bodyRadius = 0): number {
+  let best = -Infinity;
+  for (const solid of rampSolids(x, z, bodyRadius)) if (solid.hi <= feet + step && solid.hi > best) best = solid.hi;
+  return best;
+}
+
+/** 발 높이 feet, 키 height인 몸이 (x, z)에서 경사로의 옆면(판의 가장자리, 난간벽)에 막히는지 */
+export function rampBlocks(x: number, z: number, feet: number, step: number, height: number, bodyRadius = 0): boolean {
+  return rampSolids(x, z, bodyRadius).some((solid) => solid.hi > feet + step && solid.lo < feet + height);
+}
+
+/** 경사로 끝(15m)의 막이 벽 위치: 끝 방위의 띠 가운데 */
+export function rampEnd(): { x: number; z: number; yaw: number; height: number } {
+  const angle = RAMP.startAngle + RAMP.direction * RAMP_SWEEP;
+  const r = RAMP.innerRadius + RAMP.width / 2;
+  return { x: Math.sin(angle) * r, z: Math.cos(angle) * r, yaw: angle, height: RAMP.rise };
+}
+
+/**
+ * 경사로 끝의 막이 벽(상자 충돌체): 끝 방위 바로 다음에 띠 폭만큼 가로질러 세웁니다. 끝에서 걸어 나가 15m 아래로 떨어지지 않게 합니다.
+ * 상자의 x축(Y축 회전 yaw로 돌린 (cos, −sin))이 끝 방위의 접선이 되도록 yaw를 끝 방위로 둡니다.
+ */
+export function rampEndCollider(): Collider {
+  const end = rampEnd();
+  const half = 0.15;
+  const r = RAMP.innerRadius + RAMP.width / 2;
+  const along = RAMP.direction * half;
+  return {
+    kind: "box",
+    x: Math.sin(end.yaw) * r + Math.cos(end.yaw) * along,
+    z: Math.cos(end.yaw) * r - Math.sin(end.yaw) * along,
+    halfX: half,
+    halfZ: RAMP.width / 2,
+    yaw: end.yaw,
+    yMin: end.height - RAMP.thickness,
+    yMax: end.height + RAMP.endWallHeight,
+  };
+}
+
+/** 캐릭터 이동에 넘기는 걷는 영역. 홀 벽 안(반지름 wallRadius)이고 경사로가 바닥과 막는 면을 더합니다. */
+export interface HallTuning {
+  radius: number;
+  height: number;
+  stepHeight: number;
+}
+
+export function hallWalkArea(character: HallTuning, withWall: boolean, worldRadius: number): WalkArea {
+  return {
+    radius: withWall ? HALL.wallRadius : worldRadius,
+    floor: (x, z, feet) => rampFloor(x, z, feet, character.stepHeight, character.radius),
+    blocks: (x, z, feet) => rampBlocks(x, z, feet, character.stepHeight, character.height, character.radius),
+  };
+}
+
+interface Point {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * from(시선 목표)에서 to(카메라 자리)까지 가는 선분이 홀(벽·천장)과 경사로에 막히는지. lib/character의 clearFraction과 같은 방식으로
+ * 막히지 않으면 1, 막히면 막히기 직전까지의 비율입니다. withWall이 false면(미래 세계) 경사로만 봅니다.
+ */
+export function hallClearFraction(from: Point, to: Point, withWall: boolean, withRamp: boolean, margin = 0.2, samples = 16): number {
+  for (let index = 1; index <= samples; index++) {
+    const t = index / samples;
+    const x = from.x + (to.x - from.x) * t;
+    const y = from.y + (to.y - from.y) * t;
+    const z = from.z + (to.z - from.z) * t;
+    if (withWall) {
+      const r = Math.hypot(x, z);
+      if (r > HALL.wallRadius - margin || y > HALL.ceiling - margin) return (index - 1) / samples;
+    }
+    if (withRamp && rampSolids(x, z, margin).some((solid) => y >= solid.lo - margin && y <= solid.hi + margin)) {
+      return (index - 1) / samples;
+    }
+  }
+  return 1;
+}
+
+/** 미래 세계에서 홀로 돌아올 때, 캐릭터가 홀 벽 밖에 있는지(몸이 벽에 걸쳐도 밖으로 봄) */
+export function outsideHall(x: number, z: number, bodyRadius: number): boolean {
+  return Math.hypot(x, z) > HALL.wallRadius - bodyRadius;
+}
+
+/**
+ * 홀 밖의 캐릭터를 옮길 가장 가까운 홀 안쪽 바닥(y = 0). 같은 방위에서 벽 안쪽 rescueInset만큼(경사로 바깥 끝과 벽 사이 틈)이고,
+ * 그 자리를 낮은 경사로가 막고 있으면 같은 방위의 탑과 경사로 사이 빈 바닥(rescueFallbackRadius)으로 옮깁니다.
+ */
+export function rescuePoint(x: number, z: number, character: HallTuning): { x: number; z: number } {
+  const angle = Math.hypot(x, z) > 1e-6 ? azimuth(x, z) : 0;
+  const at = (r: number) => ({ x: Math.sin(angle) * r, z: Math.cos(angle) * r });
+  const gap = at(HALL.wallRadius - ERA_SWITCH.rescueInset);
+  if (!rampBlocks(gap.x, gap.z, 0, character.stepHeight, character.height, character.radius)) return gap;
+  return at(ERA_SWITCH.rescueFallbackRadius);
+}

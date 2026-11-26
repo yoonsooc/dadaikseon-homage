@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FOLLOW_CAMERA, INTRO, WORLD } from "../config/world.ts";
+import { HALL } from "../config/hall.ts";
+import { FOLLOW_CAMERA, INTRO } from "../config/world.ts";
 import { CHASSIS_SIZE, INITIAL_MONITORS } from "../config/monitors.ts";
 import { followRig } from "./camera.ts";
 import { CLICK_ECHO_MS, IntroInputGate, introEnd, introPose, introStart, shouldPlayIntro } from "./intro.ts";
@@ -47,11 +48,11 @@ test("시작 구도: 타워 왼쪽 앞 발치에서 타워 왼쪽 위를 올려�
 
 test("끝 자세는 시작 지점의 추적 카메라와 같음(인트로가 끝나면 추적이 끊기지 않고 이어짐)", () => {
   const end = introEnd(DISTANCE);
-  const rig = followRig({ x: WORLD.spawn.x, y: 0, z: WORLD.spawn.z }, { yaw: WORLD.spawn.yaw, pitch: FOLLOW_CAMERA.pitch }, DISTANCE);
+  const rig = followRig({ x: HALL.spawn.x, y: 0, z: HALL.spawn.z }, { yaw: HALL.spawn.yaw, pitch: FOLLOW_CAMERA.pitch }, DISTANCE);
   assert.deepEqual(end, { position: rig.position, target: rig.target });
   // 접속 화면의 카메라: 높이 약 2.44m, 시작 지점 뒤 약 6.5m
   assert.ok(near(end.position.y, 2.44, 0.02), `높이 ${end.position.y}`);
-  assert.ok(near(end.position.z, WORLD.spawn.z + 6.53, 0.02), `z ${end.position.z}`);
+  assert.ok(near(end.position.z, HALL.spawn.z + 6.53, 0.02), `z ${end.position.z}`);
   const start = introStart(DISTANCE);
   for (const key of ["x", "y", "z"] as const) {
     assert.ok(near(introPose(0, start, end).position[key], start.position[key]));
@@ -61,7 +62,7 @@ test("끝 자세는 시작 지점의 추적 카메라와 같음(인트로가 끝
   assert.ok(Math.abs(elevation(introPose(1, start, end))) < 5);
 });
 
-test("경로: 위로 솟지 않고 곧바로 물러나며 시선이 내려옴. 필드 TV와 시작 지점의 캐릭터를 비켜 감", () => {
+test("경로: 위로 솟지 않고 곧바로 물러나며 시선이 내려옴. 홀 안에서 탑과 시작 자리의 캐릭터를 비켜 감", () => {
   const start = introStart(DISTANCE);
   const end = introEnd(DISTANCE);
   const low = Math.min(start.position.y, end.position.y);
@@ -90,7 +91,10 @@ test("경로: 위로 솟지 않고 곧바로 물러나며 시선이 내려옴. �
       const over = CHASSIS_SIZE[1] * monitor.scale + 0.4;
       assert.ok(Math.hypot(p.x - mx, p.z - mz) > reach || p.y > over, `t=${t}에 ${monitor.id}를 지남(높이 ${p.y})`);
     }
-    nearestSpawn = Math.min(nearestSpawn, Math.hypot(p.x - WORLD.spawn.x, p.z - WORLD.spawn.z));
+    // 원작 홀 안(벽 반지름 16m)이고 탑(기단 바깥 약 4.3m)에 닿지 않음. 필드 TV 검사는 미래 세계의 자리라 늘 통과합니다.
+    const fromAxis = Math.hypot(p.x, p.z);
+    assert.ok(fromAxis < HALL.wallRadius - 0.3 && fromAxis > 4.6, `t=${t} 축에서 ${fromAxis}m`);
+    nearestSpawn = Math.min(nearestSpawn, Math.hypot(p.x - HALL.spawn.x, p.z - HALL.spawn.z));
     previous = pose;
   }
   // 시작 지점에 선 캐릭터의 옆을 1m 넘게 비켜 지나감

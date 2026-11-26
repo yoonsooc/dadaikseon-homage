@@ -4,10 +4,12 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 import { playerBody } from "@/components/canvas/playerBody";
 import { SITE } from "@/config/era";
 import { NPC } from "@/config/npc";
+import { ORIGINAL_TOWER } from "@/config/originalTower";
 import type { TrendVideo } from "@/config/trends";
 import { canFullscreen, focusedScreenElement, isScreenFullscreen } from "@/lib/fullscreen";
 import { HUD_TOGGLE_KEYS, readHudPrefs, writeHudPrefs, type HudPrefs } from "@/lib/hudPrefs";
 import { isTyping } from "@/lib/input";
+import { FUTURE_START } from "@/lib/eraTower";
 import { describeReasons } from "@/lib/load";
 import { NPC_ID } from "@/lib/npc";
 import { isTvLocked, selectLocked, selectMode, selectOver, useGridStore } from "@/lib/store";
@@ -101,6 +103,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
   const overReasons = useGridStore((state) => describeReasons(state.load));
   // NPC가 사용자를 멈춘 뒤의 TV 조작 잠금과, NPC의 상태
   const locked = useGridStore(selectLocked);
+  // 원작 홀 시기(프롤로그 ~ 2022)에는 미래 세계의 TV가 숨겨져 있어 메뉴로 줌인하지 않습니다.
+  const future = useGridStore((state) => state.era.progress >= FUTURE_START);
   const lockedUntil = useGridStore((state) => state.lockedUntil);
   const npcAlert = useGridStore((state) => state.npc.alert);
   const npcTalking = useGridStore((state) => state.npcTalking);
@@ -289,7 +293,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               </li>
               <li>Render {rendererBackend ?? "boot"}</li>
               <li>Mon {pad(FIELD_TVS.length)}</li>
-              <li>Twr {TOWER_TVS.length}</li>
+              <li>Twr {future ? TOWER_TVS.length : ORIGINAL_TOWER.total}</li>
               <li data-streams={streamCount}>Live {pad(streamCount)}</li>
               {/* 부하 점수(한도 대비 %). 초과는 색과 함께 글자(Over)와 기호로도 알립니다. */}
               <li className="tabular-nums" data-load={over ? "over" : "ok"}>
@@ -332,6 +336,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
         <nav id={menuId} hidden={!menuOpen} aria-label="빠른 메뉴" className="hud-plate hud-menu pointer-events-auto">
           <section>
             <h2>Monitors</h2>
+            {!future && <p className="hud-menu-note">미래 시기(스크롤 끝)에서 열립니다</p>}
             <ul>
               {FIELD_TVS.map((tv) => (
                 <li key={tv.id}>
@@ -339,7 +344,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
                     type="button"
                     className="hud-menu-item"
                     aria-current={focusedId === tv.id ? "true" : undefined}
-                    disabled={locked}
+                    disabled={locked || !future}
                     style={{ "--accent": tv.accentColor } as CSSProperties}
                     onClick={() => {
                       activateTv(tv);
@@ -357,7 +362,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
                   type="button"
                   className="hud-menu-item"
                   aria-current={focused?.kind === "tower" ? "true" : undefined}
-                  disabled={locked}
+                  disabled={locked || !future}
                   onClick={() => {
                     const entrance = towerEntrance(useGridStore.getState().screens);
                     if (entrance) activateTv(entrance);

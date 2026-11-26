@@ -5,11 +5,12 @@
  * - script: 3D 장면의 코드(three.js 청크 포함)를 받아 장면 컴포넌트가 붙음
  * - renderer: 렌더러 초기화(WebGPU는 어댑터·장치를 비동기로 얻음)
  * - environment: 환경맵(RoomEnvironment를 PMREM으로 구움)
+ * - models: 원작 탑의 CRT 모델(public/models, KTX2 + meshopt)을 받아 풂(실패해도 끝난 것으로 적고 탑 없이 시작)
  * - screens: gradient 아틀라스가 모든 화면을 처음 한 번 그림
  * - frame: 위가 끝난 뒤 프레임이 실제로 몇 장 그려짐
  * Trend 썸네일(외부 이미지)은 기다리지 않습니다. 늦게 와도 그 화면만 나중에 바뀝니다.
  */
-export const BOOT_STEPS = ["script", "renderer", "environment", "screens", "frame"] as const;
+export const BOOT_STEPS = ["script", "renderer", "environment", "models", "screens", "frame"] as const;
 export type BootStep = (typeof BOOT_STEPS)[number];
 
 /** 불러오기 화면에 적는 단계 이름 */
@@ -17,6 +18,7 @@ export const BOOT_LABELS: Record<BootStep, string> = {
   script: "Scene modules",
   renderer: "Renderer init",
   environment: "Environment map",
+  models: "Tower models",
   screens: "Screen atlas",
   frame: "First frame",
 };

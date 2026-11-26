@@ -8,7 +8,8 @@ import { clearFraction } from "@/lib/character";
 import { useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { findTv } from "@/lib/tvs";
-import { WORLD_COLLIDERS } from "./field";
+import { hallClearFraction } from "@/lib/hall";
+import { activeWorld } from "./activeWorld";
 import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody } from "./playerBody";
 
@@ -197,7 +198,12 @@ export function CameraRig() {
     const reachable = followRig(center, followView, distance);
     lookTarget.set(reachable.pivot.x, reachable.pivot.y, reachable.pivot.z);
     desired.set(reachable.desired.x, reachable.desired.y, reachable.desired.z);
-    const open = Math.max(FOLLOW_MIN_CLEAR, clearFraction(lookTarget, desired, WORLD_COLLIDERS));
+    // 원작 홀에서는 홀 벽·천장·나선 경사로도 시야를 막습니다(lib/hall의 hallClearFraction).
+    const blocked = Math.min(
+      clearFraction(lookTarget, desired, activeWorld.colliders),
+      hallClearFraction(lookTarget, desired, activeWorld.withWall, activeWorld.withRamp),
+    );
+    const open = Math.max(FOLLOW_MIN_CLEAR, blocked);
     clear.current = open < clear.current ? open : MathUtils.damp(clear.current, open, 4, delta);
     // 겨누는 곳은 기준점보다 위입니다. 캐릭터가 화면 아래쪽에 놓이고 그 위로 먼 곳(타워)이 보입니다.
     // 시야가 막혀 카메라가 당겨질수록 기준점 쪽으로 내려, 가까이에서도 캐릭터가 화면에 남게 합니다(lib/camera의 followRig).

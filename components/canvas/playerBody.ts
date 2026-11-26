@@ -1,24 +1,26 @@
-import { FOLLOW_CAMERA, WORLD } from "@/config/world";
+import { HALL } from "@/config/hall";
+import { FOLLOW_CAMERA } from "@/config/world";
 import type { CharacterState } from "@/lib/character";
 
 // 매 프레임 바뀌는 값이라 React 상태나 스토어에 두지 않고 모듈 단위 객체로 둡니다.
 // Player가 쓰고, 카메라와 HUD 좌표 표시가 읽습니다.
 
 /** 캐릭터의 현재 위치·속도 */
+/** 시작 자리는 원작 홀 1층 바닥(config/hall.ts의 HALL.spawn)입니다. */
 export const playerBody: CharacterState = {
-  x: WORLD.spawn.x,
+  x: HALL.spawn.x,
   y: 0,
-  z: WORLD.spawn.z,
+  z: HALL.spawn.z,
   vx: 0,
   vy: 0,
   vz: 0,
-  yaw: WORLD.spawn.yaw,
+  yaw: HALL.spawn.yaw,
   grounded: true,
   jumpsUsed: 0,
 };
 
 /** 추적 카메라가 바라보는 방향. yaw는 캐릭터와 같은 기준(0이면 +Z를 봄)입니다. */
-export const followView = { yaw: WORLD.spawn.yaw as number, pitch: FOLLOW_CAMERA.pitch as number };
+export const followView = { yaw: HALL.spawn.yaw as number, pitch: FOLLOW_CAMERA.pitch as number };
 
 /**
  * 카메라가 줌인·복귀 비행이나 인트로 중인지(active). CameraRig가 쓰고, 도착을 기다려야 하는 쪽(검증 등)이 읽습니다.

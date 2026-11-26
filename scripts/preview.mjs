@@ -29,6 +29,8 @@ const TYPES = {
   ".mp4": "video/mp4",
   ".webm": "video/webm",
   ".wasm": "application/wasm",
+  ".glb": "model/gltf-binary",
+  ".ktx2": "image/ktx2",
   ".xml": "application/xml",
   ".webmanifest": "application/manifest+json",
 };

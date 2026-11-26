@@ -54,6 +54,25 @@ export interface CharacterInput {
   jump: boolean;
 }
 
+/**
+ * 걷는 영역. 반지름 radius의 원 밖으로는 나가지 못하고(보이지 않는 벽), 충돌체 말고도 해석식으로 주는 바닥과 막는 면을 더할 수 있습니다.
+ * 원작 시기의 나선 경사로가 이것입니다(lib/hall.ts의 hallWalkArea). 숫자만 넘기면 반지름만 있는 영역입니다.
+ */
+export interface WalkArea {
+  radius: number;
+  /** (x, z)에서 발 높이 feet로 설 수 있는 가장 높은 면(feet + 턱보다 높지 않은 것). 없으면 -Infinity */
+  floor?: (x: number, z: number, feet: number) => number;
+  /** 발 높이 feet인 몸이 (x, z)에서 옆면에 막히는지 */
+  blocks?: (x: number, z: number, feet: number) => boolean;
+}
+
+/**
+ * 해석식 바닥(WalkArea.floor)을 걸어 내려갈 때, 땅에 붙어 있던 캐릭터를 이만큼 아래의 면까지는 바로 붙여 둡니다(m).
+ * 7% 경사로를 달려 내려가면 한 스텝(1/60초)에 약 7mm 내려가는데, 중력만으로는 첫 스텝에 그만큼 떨어지지 못해
+ * 땅에 닿았다 떨어졌다를 되풀이합니다(그 사이의 점프가 공중 점프로 세어짐).
+ */
+export const SNAP_DOWN = 0.1;
+
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
 /**
@@ -117,10 +136,11 @@ export function stepCharacter(
   input: CharacterInput,
   colliders: readonly Collider[],
   tuning: CharacterTuning,
-  worldRadius: number,
+  world: number | WalkArea,
   dt: number,
 ): CharacterState {
   const next = { ...state };
+  const area: WalkArea = typeof world === "number" ? { radius: world } : world;
 
   const magnitude = Math.hypot(input.moveX, input.moveZ);
   const normalize = magnitude > 1 ? 1 / magnitude : 1;
@@ -142,6 +162,8 @@ export function stepCharacter(
   next.vy -= tuning.gravity * dt;
 
   // 수평 이동. 몸통 높이에 걸치는 충돌체만 옆으로 막습니다(발아래의 윗면은 막지 않습니다).
+  const fromX = next.x;
+  const fromZ = next.z;
   next.x += next.vx * dt;
   next.z += next.vz * dt;
   for (let pass = 0; pass < 2; pass++) {
@@ -154,11 +176,42 @@ export function stepCharacter(
       }
     }
   }
-  const limit = worldRadius - tuning.radius;
+  const limit = area.radius - tuning.radius;
   const fromCenter = Math.hypot(next.x, next.z);
   if (fromCenter > limit) {
     next.x *= limit / fromCenter;
     next.z *= limit / fromCenter;
+  }
+  // 해석식 면(경사로 판의 옆, 난간벽)에 막히면 벽을 따라 미끄러지게 합니다. 경사로의 면은 축 둘레의 원호라서, 먼저 같은 반지름을
+  // 유지한 채 둘레 방향으로만 움직여 보고(난간을 따라 걷기), 그다음 축 하나씩, 그래도 막히면 제자리입니다.
+  // 처음부터 그 안에 있었다면(시기가 바뀌며 면이 생김) 막지 않아 빠져나갈 수 있습니다(시나리오 3절: 유령).
+  if (area.blocks && area.blocks(next.x, next.z, next.y) && !area.blocks(fromX, fromZ, next.y)) {
+    const r0 = Math.hypot(fromX, fromZ);
+    const along = r0 > 1e-6 ? ((next.x - fromX) * fromZ - (next.z - fromZ) * fromX) / r0 : 0;
+    const angle = Math.atan2(fromX, fromZ) + (r0 > 1e-6 ? along / r0 : 0);
+    const arcX = Math.sin(angle) * r0;
+    const arcZ = Math.cos(angle) * r0;
+    if (r0 > 1e-6 && !area.blocks(arcX, arcZ, next.y)) {
+      next.x = arcX;
+      next.z = arcZ;
+      // 속도도 둘레 방향 성분만 남깁니다.
+      const tx = fromZ / r0;
+      const tz = -fromX / r0;
+      const speed = next.vx * tx + next.vz * tz;
+      next.vx = tx * speed;
+      next.vz = tz * speed;
+    } else if (!area.blocks(next.x, fromZ, next.y)) {
+      next.z = fromZ;
+      next.vz = 0;
+    } else if (!area.blocks(fromX, next.z, next.y)) {
+      next.x = fromX;
+      next.vx = 0;
+    } else {
+      next.x = fromX;
+      next.z = fromZ;
+      next.vx = 0;
+      next.vz = 0;
+    }
   }
 
   // 수직 이동. 이동 전 발 높이보다 낮거나 같은 윗면 중 가장 높은 것이 지금 설 수 있는 바닥입니다.
@@ -168,6 +221,12 @@ export function stepCharacter(
   for (const collider of colliders) {
     if (collider.yMax <= ground || collider.yMax > feetBefore + tuning.stepHeight) continue;
     if (separation(collider, next.x, next.z, tuning.radius)) ground = collider.yMax;
+  }
+  const surface = area.floor ? area.floor(next.x, next.z, feetBefore) : -Infinity;
+  if (surface > ground) {
+    ground = surface;
+    // 땅에 붙어 걷던 중(뛰지 않음)이면 조금 아래의 해석식 면에는 바로 붙입니다(SNAP_DOWN).
+    if (state.grounded && next.vy <= 0 && next.y - ground <= SNAP_DOWN) next.y = ground;
   }
   if (next.y <= ground) {
     next.y = ground;
@@ -198,7 +257,7 @@ export function advanceCharacter(
   takeJump: () => boolean,
   colliders: readonly Collider[],
   tuning: CharacterTuning,
-  worldRadius: number,
+  world: number | WalkArea,
   delta: number,
   maxStep: number = MAX_STEP,
   maxFrame: number = MAX_FRAME,
@@ -206,7 +265,7 @@ export function advanceCharacter(
   let next = state;
   for (let remaining = Math.min(delta, maxFrame); remaining > 1e-5; remaining -= maxStep) {
     const input = { ...move, jump: takeJump() };
-    next = stepCharacter(next, input, colliders, tuning, worldRadius, Math.min(remaining, maxStep));
+    next = stepCharacter(next, input, colliders, tuning, world, Math.min(remaining, maxStep));
   }
   return next;
 }

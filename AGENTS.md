@@ -9,12 +9,14 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 | 폴더 | 책임 |
 | --- | --- |
 | `app/` | 레이아웃(캔버스 + HUD + 시기 스크롤 + 하늘 부트 스크립트), 메인(시기 구획과 자막), `not-found`, `globals.css` |
-| `components/canvas/` | 3D 장면: 렌더러·조명(`SceneRoot`), 바닥(`World`), 필드 TV(`CrtMonitor`, `MonitorCluster`), 타워(`TvTower`), DOM 화면(`TvScreen`), 하늘(`Sky`, `cyberPattern`), 캐릭터·NPC, 카메라(`CameraRig`), gradient 그리는 `gradientAtlas`, 후처리 없이 흉내 낸 빛(반사·번짐·바닥 웅덩이, `screenLight`) |
+| `components/canvas/` | 3D 장면: 렌더러·조명(`SceneRoot`), 시기에 따른 세계 바꾸기(`EraWorld`, `activeWorld`, `eraSignals`), 원작 홀·경사로(`Hall`), 원작 탑(`OriginalTower`, 모델 읽기 `models.ts`, 채널 그림 `towerChannels.ts`), 바닥(`World`), 필드 TV(`CrtMonitor`, `MonitorCluster`), 미래 타워(`TvTower`), DOM 화면(`TvScreen`), 하늘(`Sky`, `cyberPattern`), 캐릭터·NPC, 카메라(`CameraRig`), gradient 그리는 `gradientAtlas`, 후처리 없이 흉내 낸 빛(반사·번짐·바닥 웅덩이, `screenLight`) |
 | `components/ui/` | 불러오기 화면과 인트로 건너뛰기(`BootScreen`), HUD(`HudOverlay`, 상태 정보·키 안내 켜고 끄기 `I`·`K`는 `lib/hudPrefs`), 시기 스크롤·따라가기·자막 고르기와 진행 표시(`EraScroll`), 터치 조작, 부하 수집(`LoadMonitor`), 낮·밤 시계, 주소 입력 대화상자 |
-| `lib/` | **순수 계산**(이동·충돌, 카메라, 타워 배치·계단, 부하 판정, NPC 행동, 하늘 색, TV별 모습, 입력 상태, 불러오기 판정 `boot.ts`, 인트로 경로·입력 문지기 `intro.ts`, 스크롤 진행률과 시기 구간 `era.ts`, 빛 계산 `light.ts`). 같은 폴더의 `*.test.ts`를 `node --test`로 돌립니다. 그래서 테스트하는 모듈은 React·three에 의존하지 않고 상대 경로에 `.ts` 확장자를 붙여 가져옵니다(`@/` 별칭을 쓰는 `trends.ts`, `tvs.ts`, `useGridNavigation.ts` 같은 모듈은 테스트하는 모듈에서 가져오지 않습니다). 브라우저·React에 묶인 것(`store.ts`, `useGridNavigation.ts`, `useSky.ts`)도 있으나 판정 로직은 순수 함수로 따로 뺍니다 |
-| `config/` | 값만 있는 설정(세계·캐릭터·카메라, 타워, 필드 TV, 하늘, 부하, NPC, Trend, **시기 구간·자막·사이트 이름 `era.ts`**). 코드에 숫자를 박지 말고 여기에 둡니다 |
+| `lib/` | **순수 계산**(이동·충돌, 카메라, 타워 배치·계단, 부하 판정, NPC 행동, 하늘 색, TV별 모습, 입력 상태, 불러오기 판정 `boot.ts`, 인트로 경로·입력 문지기 `intro.ts`, 스크롤 진행률과 시기 구간 `era.ts`, 빛 계산 `light.ts`, 원작 탑 배치 `originalTower.ts`, 홀·나선 경사로의 바닥·막는 면·카메라 가림 `hall.ts`, 시기별 탑·홀 모습 `eraTower.ts`). 같은 폴더의 `*.test.ts`를 `node --test`로 돌립니다. 그래서 테스트하는 모듈은 React·three에 의존하지 않고 상대 경로에 `.ts` 확장자를 붙여 가져옵니다(`@/` 별칭을 쓰는 `trends.ts`, `tvs.ts`, `useGridNavigation.ts` 같은 모듈은 테스트하는 모듈에서 가져오지 않습니다). 브라우저·React에 묶인 것(`store.ts`, `useGridNavigation.ts`, `useSky.ts`)도 있으나 판정 로직은 순수 함수로 따로 뺍니다 |
+| `config/` | 값만 있는 설정(세계·캐릭터·카메라, 타워, 필드 TV, 하늘, 부하, NPC, Trend, **시기 구간·자막·사이트 이름 `era.ts`**, 원작 홀·경사로 `hall.ts`, 원작 탑 `originalTower.ts`). 코드에 숫자를 박지 말고 여기에 둡니다 |
 | `content/` | `gradients/gradient_<이름>.html` |
 | `scripts/` | 미리보기 서버 `preview.mjs`와 테스트(Node 내장 모듈만) |
+| `assets-src/` | 원작 탑 모델의 Blender 스크립트(`crt_family.py`, `lcd.py`, `assetlib.py`, `manifest.py`)와 앱용 압축(`build-web.mjs`), 다시 만들기 `build.sh`. 원본 GLB는 `assets-src/build/`(git 무시) |
+| `public/` | `models/`(CRT·LCD, KTX2 + meshopt, `assets-src`가 만듦. 손으로 고치지 않음), `basis/`(three.js의 KTX2 전사기 복사본, 린트 제외) |
 | `docs/` | 배포(`deploy.md`), Phase 보고서(`report/`), 문제 기록(`troubleshoot/`) |
 
 ## 렌더링 규칙
@@ -30,6 +32,8 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 - 동작 줄이기(`prefers-reduced-motion`)를 지킵니다. 움직이는 것을 더하면 그 설정에서 멈추거나 즉시 전환되게 합니다.
 - **조작 단계**: 스토어의 `stage`가 `boot`(불러오는 중) → `intro`(시작 연출) → `ready`로 갑니다. 새 조작(키·클릭·터치·메뉴)을 더하면 `ready`가 아닐 때 받지 않게 하고, 인트로 중 입력은 `components/ui/BootScreen`의 캡처 단계 문지기(`lib/intro`의 `IntroInputGate`)가 먼저 받는다는 점을 지킵니다.
 - 불러오기 단계를 더하거나 빼면 `lib/boot.ts`의 `BOOT_STEPS`와 장면 쪽의 `markBoot` 호출을 함께 고칩니다.
+- **시기에 따른 세계**: 원작 홀(진행률 0.62 미만)과 미래 세계는 둘 다 늘 붙여 두고 `EraWorld`가 보이기만 바꿉니다(다시 만들면 전환 때 멈춤). 이동·충돌·C 대상·카메라 가림은 `activeWorld`의 값을 씁니다. 시기별 모습은 진행률만의 함수(`lib/eraTower.ts`)로 두어 되감기가 저절로 맞게 합니다. 세계를 바꾸며 캐릭터를 옮겨야 하면 암전(`eraSignals`의 `eraOverlay`)으로 가린 동안에만 옮깁니다. 새 재질을 더하면 불러오는 동안의 셰이더 미리 만들기(`compileAsync`)가 함께 덮습니다.
+- **3D 모델**: GLB는 `assets-src/build-web.mjs`로만 만들고(KTX2 + meshopt), 앱은 `components/canvas/models.ts`의 로더(KTX2Loader + MeshoptDecoder)로 읽습니다. KTX2·meshopt를 바꾸면 WebGPU와 WebGL2 둘 다에서 열어 봅니다. 치수를 바꾸면 `assets-src/model-specs.json`과 `config/originalTower.ts`가 어긋나 테스트가 먼저 압니다.
 
 ## Next.js와 정적 내보내기
 

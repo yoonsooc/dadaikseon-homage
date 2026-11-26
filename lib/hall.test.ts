@@ -1,0 +1,174 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { HALL, RAMP } from "../config/hall.ts";
+import { CHARACTER, WORLD } from "../config/world.ts";
+import { advanceCharacter, type CharacterState } from "./character.ts";
+import {
+  RAMP_OUTER,
+  RAMP_SWEEP,
+  baseSweep,
+  hallClearFraction,
+  hallWalkArea,
+  outsideHall,
+  rampBlocks,
+  rampEndCollider,
+  rampFloor,
+  rampHeightAt,
+  rampSweeps,
+  rescuePoint,
+} from "./hall.ts";
+import { buildOriginalTower, originalTowerColliders } from "./originalTower.ts";
+
+const MID = RAMP.innerRadius + RAMP.width / 2;
+/** 경사로 가운데 줄에서 돈 각 sweep의 자리 */
+const onRamp = (sweep: number, r = MID) => {
+  const angle = RAMP.startAngle + RAMP.direction * sweep;
+  return { x: Math.sin(angle) * r, z: Math.cos(angle) * r };
+};
+const HALL_AREA = hallWalkArea(CHARACTER, true, WORLD.radius);
+const COLLIDERS = originalTowerColliders(buildOriginalTower());
+
+test("경사로: 2.5바퀴에 15m, 기울기 약 7%, 바닥(0m)에서 시작", () => {
+  assert.equal(rampHeightAt(0), 0);
+  assert.ok(Math.abs(rampHeightAt(RAMP_SWEEP) - 15) < 1e-9);
+  const slope = RAMP.rise / (RAMP_SWEEP * MID);
+  assert.ok(slope > 0.065 && slope < 0.075, `기울기 ${slope}`);
+  assert.equal(RAMP_OUTER, 15);
+  // 시작 방위의 sweep은 0, 한 바퀴 돌면 6m 위에 다음 바퀴
+  const start = onRamp(0.001);
+  assert.ok(baseSweep(start.x, start.z) < 0.01);
+  const heights = rampSweeps(start.x, start.z).map(rampHeightAt);
+  assert.equal(heights.length, 3);
+  assert.ok(Math.abs(heights[1] - heights[0] - 6) < 1e-6);
+});
+
+test("겹친 바퀴: 캐릭터 높이 바로 아래 바퀴가 바닥으로 골라짐", () => {
+  const p = onRamp(Math.PI / 2); // 첫 바퀴 1.5m, 둘째 7.5m, 셋째 13.5m
+  const [h0, h1, h2] = rampSweeps(p.x, p.z).map(rampHeightAt);
+  assert.ok(Math.abs(h0 - 1.5) < 1e-9 && Math.abs(h1 - 7.5) < 1e-9 && Math.abs(h2 - 13.5) < 1e-9);
+  assert.equal(rampFloor(p.x, p.z, 0, CHARACTER.stepHeight), -Infinity); // 1층 바닥에 선 캐릭터: 경사로는 머리 위
+  assert.ok(Math.abs(rampFloor(p.x, p.z, h0, CHARACTER.stepHeight) - h0) < 1e-9);
+  assert.ok(Math.abs(rampFloor(p.x, p.z, h1 + 0.02, CHARACTER.stepHeight) - h1) < 1e-9);
+  assert.ok(Math.abs(rampFloor(p.x, p.z, 12, CHARACTER.stepHeight) - h1) < 1e-9); // 공중 12m: 바로 아래인 둘째 바퀴
+  assert.ok(Math.abs(rampFloor(p.x, p.z, 20, CHARACTER.stepHeight) - h2) < 1e-9);
+  // 경사로 밖(탑과 경사로 사이)은 바닥이 없음
+  const inside = onRamp(Math.PI / 2, RAMP.innerRadius - 1);
+  assert.equal(rampFloor(inside.x, inside.z, 5, CHARACTER.stepHeight), -Infinity);
+});
+
+test("옆면: 낮은 경사로의 옆과 난간벽은 막고, 머리 위 바퀴 아래는 지나감. 처음부터 안에 있으면 빠져나감", () => {
+  const { stepHeight, height, radius } = CHARACTER;
+  const low = onRamp(0.3); // 높이 약 0.29m: 1층 바닥에서 옆으로 들어가면 막힘
+  assert.ok(rampBlocks(low.x, low.z, 0, stepHeight, height, radius));
+  const high = onRamp(Math.PI); // 높이 3m: 아래로 지나감
+  assert.ok(!rampBlocks(high.x, high.z, 0, stepHeight, height, radius));
+  // 경사로 위에서 난간벽 쪽으로 붙으면 막힘
+  const rail = onRamp(2, RAMP.innerRadius + 0.05);
+  assert.ok(rampBlocks(rail.x, rail.z, rampHeightAt(2), stepHeight, height, radius));
+  // 경사로 면 위(가운데)는 막지 않음
+  const middle = onRamp(2);
+  assert.ok(!rampBlocks(middle.x, middle.z, rampHeightAt(2), stepHeight, height, radius));
+});
+
+/** 경사로 가운데를 따라 sweep 방향으로 걷게 하는 입력(접선 방향) */
+function along(state: CharacterState, sign = 1) {
+  const angle = Math.atan2(state.x, state.z);
+  // 방위가 늘어나는 방향의 접선: (cos, -sin). 반지름이 가운데에서 벗어나면 조금 되돌림
+  const r = Math.hypot(state.x, state.z);
+  const pull = (MID - r) * 0.8;
+  return {
+    moveX: sign * RAMP.direction * Math.cos(angle) + Math.sin(angle) * pull,
+    moveZ: -sign * RAMP.direction * Math.sin(angle) + Math.cos(angle) * pull,
+    run: true,
+  };
+}
+
+test("경사로를 끝까지 걸어 올라 15m에 닿고, 끝의 막이 벽에 막혀 떨어지지 않음. 되돌아 내려오면 바닥", () => {
+  const start = onRamp(0.05);
+  let state: CharacterState = { x: start.x, y: 0, z: start.z, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
+  const endWall = rampEndCollider();
+  let airborne = 0;
+  let peak = 0;
+  for (let i = 0; i < 60 * 60; i++) {
+    state = advanceCharacter(state, along(state), () => false, [...COLLIDERS, endWall], CHARACTER, HALL_AREA, 1 / 60);
+    if (!state.grounded) airborne++;
+    peak = Math.max(peak, state.y);
+  }
+  assert.ok(Math.abs(state.y - 15) < 0.15, `끝 높이 ${state.y}`);
+  assert.ok(peak < 15.2);
+  // 달려 내려가는 동안처럼 오르는 동안에도 땅에서 떨어지지 않음(공중 점프로 세지 않음)
+  assert.ok(airborne < 5, `공중 스텝 ${airborne}`);
+  for (let i = 0; i < 60 * 40; i++) {
+    state = advanceCharacter(state, along(state, -1), () => false, [...COLLIDERS, endWall], CHARACTER, HALL_AREA, 1 / 60);
+    if (!state.grounded) airborne++;
+  }
+  assert.ok(state.y < 0.5, `내려온 높이 ${state.y}`);
+  assert.ok(airborne < 10, `내려오는 동안 공중 스텝 ${airborne}`);
+});
+
+test("홀 벽이 걷는 경계, 탑 안으로 들어가지 못함", () => {
+  let state: CharacterState = { x: 0, y: 0, z: 9, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
+  for (let i = 0; i < 400; i++) {
+    state = advanceCharacter(state, { moveX: 0, moveZ: -1, run: true }, () => false, COLLIDERS, CHARACTER, HALL_AREA, 1 / 60);
+  }
+  assert.ok(Math.hypot(state.x, state.z) > 4.3, `탑 안 ${Math.hypot(state.x, state.z)}`);
+  // 경사로가 머리 위로 높은 방위(−z 쪽 경사로 아래가 아닌 +z, 4.5m)로 벽까지 달림
+  state = { ...state, x: 0, z: 9, vx: 0, vz: 0 };
+  for (let i = 0; i < 600; i++) {
+    state = advanceCharacter(state, { moveX: 0, moveZ: 1, run: true }, () => false, COLLIDERS, CHARACTER, HALL_AREA, 1 / 60);
+  }
+  assert.ok(Math.hypot(state.x, state.z) <= HALL.wallRadius - CHARACTER.radius + 1e-9);
+  assert.ok(Math.hypot(state.x, state.z) > HALL.wallRadius - 0.5, `벽까지 ${Math.hypot(state.x, state.z)}`);
+});
+
+test("카메라 가림: 홀 벽·천장·경사로 판이 막고, 탑과 경사로 사이의 빈 곳은 막지 않음", () => {
+  const pivot = { x: 0, y: 1.45, z: 9 };
+  assert.equal(hallClearFraction(pivot, { x: 0, y: 2.4, z: 13 }, true, true), 1);
+  assert.ok(hallClearFraction(pivot, { x: 0, y: 2.4, z: 18 }, true, true) < 1, "벽 밖");
+  assert.ok(hallClearFraction(pivot, { x: 0, y: 23, z: 9 }, true, true) < 1, "천장 위");
+  assert.equal(hallClearFraction(pivot, { x: 0, y: 23, z: 9 }, false, true), 1, "미래 세계에는 천장이 없음");
+  // +z 방위의 경사로 첫 바퀴는 4.5m: 그 판을 지나는 선은 막힘
+  assert.ok(hallClearFraction(pivot, { x: 0, y: 6, z: 14 }, true, true) < 1, "경사로 판");
+  // 시작 자리의 추적 카메라(뒤 6.53m, 높이 약 2.44m)는 막히지 않음
+  assert.equal(hallClearFraction(pivot, { x: 0, y: 2.44, z: HALL.spawn.z + 6.53 }, true, true), 1);
+});
+
+test("홀 밖에서 돌아올 때: 같은 방위의 홀 안쪽 바닥으로, 그 자리는 경사로에 막히지 않음", () => {
+  for (let a = 0; a < 24; a++) {
+    const angle = (a / 24) * Math.PI * 2;
+    const p = { x: Math.sin(angle) * 30, z: Math.cos(angle) * 30 };
+    assert.ok(outsideHall(p.x, p.z, CHARACTER.radius));
+    const to = rescuePoint(p.x, p.z, CHARACTER);
+    assert.ok(!outsideHall(to.x, to.z, CHARACTER.radius), `${a}: 아직 밖`);
+    assert.ok(!rampBlocks(to.x, to.z, 0, CHARACTER.stepHeight, CHARACTER.height, CHARACTER.radius), `${a}: 경사로에 박힘`);
+    assert.ok(Math.abs(Math.atan2(to.x, to.z) - Math.atan2(p.x, p.z)) < 1e-9 || Math.abs(Math.abs(Math.atan2(to.x, to.z) - Math.atan2(p.x, p.z)) - Math.PI * 2) < 1e-9);
+  }
+  assert.ok(!outsideHall(HALL.spawn.x, HALL.spawn.z, CHARACTER.radius));
+});
+
+test("난간벽 쪽으로 비스듬히 달려도 난간을 따라 미끄러지며 계속 오름(멈추지 않음)", () => {
+  const sweep = 2;
+  const p = onRamp(sweep);
+  let state: CharacterState = { x: p.x, y: rampHeightAt(sweep), z: p.z, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
+  for (let i = 0; i < 60 * 4; i++) {
+    const angle = Math.atan2(state.x, state.z);
+    // 오르는 접선에서 바깥쪽으로 35° 비낀 방향(바깥 난간벽에 계속 부딪힘)
+    const tx = Math.cos(angle);
+    const tz = -Math.sin(angle);
+    const out = 0.7;
+    state = advanceCharacter(
+      state,
+      { moveX: tx + Math.sin(angle) * out, moveZ: tz + Math.cos(angle) * out, run: true },
+      () => false,
+      COLLIDERS,
+      CHARACTER,
+      HALL_AREA,
+      1 / 60,
+    );
+  }
+  const r = Math.hypot(state.x, state.z);
+  assert.ok(r <= RAMP_OUTER - RAMP.parapetThickness - CHARACTER.radius + 1e-6, `난간 안 ${r}`);
+  // 4초 동안 접선 성분(약 6 × cos 35° m/s)으로 오르면 약 1.4m. 멈추면 0
+  assert.ok(state.y - rampHeightAt(sweep) > 1, `오른 높이 ${state.y - rampHeightAt(sweep)}`);
+  assert.ok(state.grounded);
+});

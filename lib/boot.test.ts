@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { BOOT_LABELS, BOOT_STEPS, bootProgress, bootVerdict } from "./boot.ts";
 
 test("진행 정도: 끝난 단계 수와 아직 남은 첫 단계", () => {
-  assert.deepEqual(bootProgress({}), { done: 0, total: 5, ratio: 0, current: "script" });
-  assert.deepEqual(bootProgress({ script: 10, renderer: 20 }), { done: 2, total: 5, ratio: 0.4, current: "environment" });
+  assert.deepEqual(bootProgress({}), { done: 0, total: 6, ratio: 0, current: "script" });
+  assert.deepEqual(bootProgress({ script: 10, renderer: 20, environment: 30 }), { done: 3, total: 6, ratio: 0.5, current: "models" });
   // 순서가 어긋나도 끝난 수로 셈
   assert.equal(bootProgress({ screens: 5 }).current, "script");
   const all = Object.fromEntries(BOOT_STEPS.map((step, i) => [step, i]));
-  assert.deepEqual(bootProgress(all), { done: 5, total: 5, ratio: 1, current: null });
+  assert.deepEqual(bootProgress(all), { done: 6, total: 6, ratio: 1, current: null });
   for (const step of BOOT_STEPS) assert.ok(BOOT_LABELS[step].length > 0);
 });
 

@@ -4,6 +4,7 @@ import { Component, useEffect, type ReactNode } from "react";
 import dynamic from "next/dynamic";
 import { selectOver, useGridStore } from "@/lib/store";
 import { initialScreens } from "@/lib/tvs";
+import { eraOverlay } from "./eraSignals";
 import type { SceneData } from "./SceneRoot";
 
 // three.js 번들은 첫 페인트 이후에 따로 받습니다. 그동안에는 불러오기 화면(components/ui/BootScreen)이 덮고 있습니다.
@@ -56,6 +57,14 @@ export function SceneLoader({ gradients, trends }: SceneData) {
       <SceneBoundary>
         <SceneRoot gradients={gradients} trends={trends} />
       </SceneBoundary>
+      {/* 원작 홀 ↔ 미래 세계 전환의 암전 막. 캔버스 위, HUD·자막 아래입니다. 불투명도는 장면(EraWorld)이 매 프레임 씁니다. */}
+      <div
+        className="era-blackout"
+        aria-hidden="true"
+        ref={(element) => {
+          eraOverlay.element = element;
+        }}
+      />
     </div>
   );
 }

@@ -1,0 +1,46 @@
+# assets-src: 원작 탑의 모델 원본
+
+원작 탑(1988~2022, TV 1,003대)에 쓰는 CRT 다섯 크기(25·20·14·10·6인치, 검정·은색, LOD 두 단계)와 복원 때 들어간 LCD 두 가지를 Blender 스크립트로 만들고, 앱이 내려받는 압축 모델(`public/models/*.glb`)로 바꾸는 곳입니다. 스크립트는 Phase 10의 에셋 작업에서 가져왔고(내려받은 에셋·애드온 없이 빈 장면에서 만듦), 글자와 로고는 없습니다.
+
+## 다시 만들기
+
+```bash
+sh assets-src/build.sh          # Blender → manifest.json → public/models (약 11분)
+sh assets-src/build.sh web      # public/models만 다시(assets-src/build/에 원본이 있을 때, 약 1분 30초)
+node assets-src/build-web.mjs --webp   # 비교용: KTX2 대신 WebP 텍스처(MODELS_OUT=<폴더>로 다른 곳에 씀)
+```
+
+- Blender 원본은 `assets-src/build/`에 생기고 git이 무시합니다(GLB 22개 21.4MB, 텍스처 PNG가 파일마다 들어 있음).
+- 필요한 것: Blender 5.3(`/opt/homebrew/bin/blender`, 다르면 `BLENDER=` 환경 변수), `npm install`(아래 개발 의존성).
+
+| 파일 | 하는 일 |
+| --- | --- |
+| `assetlib.py` | 공용: 프로파일 로프트, 디테일, UV 패킹, Cycles 베이크, PNG·GLB 내보내기, LOD UV 옮기기 |
+| `crt_family.py` | CRT 다섯 크기(`--sizes`, `--stage geo`로 형상만 빠르게) |
+| `lcd.py` | LCD 모듈 두 가지(10·6인치 자리). 아직 장면에 쓰지 않음(Phase 12의 LCD 교체) |
+| `manifest.py` | 원본을 다시 읽어 치수·화면 사각형·삼각형·텍스처를 `build/manifest.json`에 적음 |
+| `build-web.mjs` | 앱용 모델: 크기마다 GLB 하나, KTX2 텍스처 + meshopt 지오메트리. `model-specs.json`도 씀 |
+| `model-specs.json` | 앱이 쓰는 치수·화면 자리. `config/originalTower.ts`의 값과 같은지 `lib/originalTower.test.ts`가 확인 |
+
+## 모델 규약(앱이 기대하는 것)
+
+- 미터, +Y 위, 정면 +Z, 원점은 바닥 가운데. `public/models/crt<크기>.glb`의 노드: `Body`(검정), `Body_silver`(같은 지오메트리, 은색 재질), `Screen`, `Body_lod1`, `Body_silver_lod1`, `Screen_lod1`.
+- `Screen`의 UV 0~1이 보이는 화면(u 오른쪽, v 위)입니다. 모델에 든 화면 재질은 거의 검은 유리라, 앱이 켜진 화면을 그 앞에 따로 그립니다(`components/canvas/OriginalTower.tsx`).
+- 6인치만 화면 가운데가 x −19mm입니다(오른쪽 조작부). 앱은 화면 지오메트리를 그대로 써서 따로 맞출 것이 없습니다.
+- meshopt의 양자화로 노드에 배율이 들어가므로 앱은 노드의 월드 행렬을 지오메트리에 구워 넣고 실수 속성으로 바꿔 씁니다(`components/canvas/models.ts`).
+
+## 압축(build-web.mjs)
+
+- 원본은 파일마다 텍스처를 품어 같은 PNG가 여러 번 들어 있습니다. 크기마다 네 파일(검정·은색 × LOD0·LOD1)을 한 GLB로 합치고, 검정·은색이 함께 쓰는 normal과 LOD1의 텍스처는 하나로 합칩니다(`dedup`).
+- 텍스처는 KTX2(Basis Universal): baseColor와 ORM은 ETC1S, normal은 UASTC + zstd. 런타임에서 렌더러가 지원하는 압축 형식(BC7·ASTC·ETC2 등)으로 바뀌어 GPU 메모리도 줄어듭니다. 전사기는 `public/basis/`(three.js의 `examples/jsm/libs/basis`에서 복사, 약 0.58MB)입니다.
+- 지오메트리는 `EXT_meshopt_compression` + `KHR_mesh_quantization`. 앱은 three.js의 `MeshoptDecoder`로 풉니다.
+- 인코더는 시스템 프로그램(toktx 등)이 아니라 npm 패키지입니다.
+
+| 개발 의존성 | 쓰임 |
+| --- | --- |
+| `@gltf-transform/core`, `extensions`, `functions` | GLB 읽기·합치기·dedup·prune·양자화·쓰기 |
+| `meshoptimizer` | meshopt 인코더(빌드)와 디코더(검사) |
+| `ktx2-encoder` | Basis Universal의 WASM 빌드로 KTX2 만들기(toktx 대신) |
+| `sharp` | PNG를 픽셀로 풀기(KTX2 인코더 입력), `--webp` 경로의 WebP 만들기 |
+
+앱이 실행될 때는 이 패키지들을 쓰지 않습니다(three.js에 든 로더만 씀).

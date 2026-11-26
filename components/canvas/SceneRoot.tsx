@@ -2,12 +2,24 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree, type GLProps } from "@react-three/fiber";
-import { Color, MathUtils, PMREMGenerator, WebGLRenderer, type Camera, type Fog, type Texture } from "three";
+import {
+  Color,
+  MathUtils,
+  PMREMGenerator,
+  WebGLRenderer,
+  type Camera,
+  type DirectionalLight,
+  type Fog,
+  type HemisphereLight,
+  type Texture,
+} from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { SKY, type SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
 import type { TrendVideo } from "@/config/trends";
-import { BOOT, FOLLOW_CAMERA, RENDER, WORLD } from "@/config/world";
+import { HALL } from "@/config/hall";
+import { BOOT, FOLLOW_CAMERA, RENDER } from "@/config/world";
+import { FUTURE_START } from "@/lib/eraTower";
 import type { GradientSet } from "@/lib/gradients";
 import { lookFromQuery } from "@/lib/look";
 import { isBroken } from "@/lib/screens";
@@ -15,13 +27,18 @@ import { skyAt } from "@/lib/sky";
 import { useGridStore, type RendererBackend } from "@/lib/store";
 import { useGridNavigation } from "@/lib/useGridNavigation";
 import { useSky } from "@/lib/useSky";
+import { activeWorld } from "./activeWorld";
 import { CameraRig } from "./CameraRig";
+import { EraWorld } from "./EraWorld";
+import { eraLight, eraWarmup } from "./eraSignals";
 import { createCrtOverlayTexture } from "./crtOverlay";
 import { npcSpot } from "./field";
 import { followPullback } from "./focus";
 import { gradientAtlas } from "./gradientAtlas";
+import { Hall } from "./Hall";
 import { MonitorCluster } from "./MonitorCluster";
 import { Npc } from "./Npc";
+import { OriginalTower } from "./OriginalTower";
 import { Player } from "./Player";
 import { cameraFlight, followView, playerBody, sceneLoop } from "./playerBody";
 import { CyberSky, SKY_SCREENS, SkyScreens } from "./Sky";
@@ -117,6 +134,9 @@ function StudioFog({ pullback, color }: { pullback: number; color: string }) {
  * 절차적으로 만든 방(RoomEnvironment)을 PMREM 환경맵으로 구워 면에 은은한 반사를 줍니다.
  * 반구광의 색·세기, 키 라이트와 환경맵의 세기는 시각에 따라 바뀝니다(낮에 밝고 밤에 어둡게, config/sky.ts).
  */
+/** 림 라이트 두 개의 세기 */
+const RIM_INTENSITY = [2.6, 0.9] as const;
+
 function StudioLighting({ palette }: { palette: SkyPalette }) {
   const gl = useThree((state) => state.gl);
   const get = useThree((state) => state.get);
@@ -150,21 +170,33 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
     };
   }, [gl]);
 
-  useEffect(() => {
-    get().scene.environmentIntensity = palette.environment;
-  }, [get, palette.environment]);
+  // 시기에 따라 홀이 어두워지면(프롤로그, 2018 ~ 복원) 하늘빛·키 라이트·환경맵 세기에 같은 비율을 곱합니다(eraSignals의 eraLight).
+  // 림 라이트도 같은 비율로 줄입니다. 어두운 홀에서는 연베이지 벽이 검은 탑보다 조금 밝아 탑이 실루엣으로 남습니다.
+  const hemi = useRef<HemisphereLight>(null);
+  const key = useRef<DirectionalLight>(null);
+  const rims = useRef<Array<DirectionalLight | null>>([]);
+  useFrame(() => {
+    const k = eraLight.factor;
+    if (hemi.current) hemi.current.intensity = palette.hemiIntensity * k;
+    if (key.current) key.current.intensity = palette.keyIntensity * k;
+    RIM_INTENSITY.forEach((value, i) => {
+      const rim = rims.current[i];
+      if (rim) rim.intensity = value * k;
+    });
+    get().scene.environmentIntensity = palette.environment * k;
+  });
 
   return (
     <>
       {environment && <primitive object={environment} attach="environment" />}
       <StudioFog pullback={pullback} color={palette.fog} />
-      <hemisphereLight color={palette.hemiSky} groundColor={palette.hemiGround} intensity={palette.hemiIntensity} />
+      <hemisphereLight ref={hemi} color={palette.hemiSky} groundColor={palette.hemiGround} intensity={palette.hemiIntensity} />
       {/* 키 라이트: 정면 우상단 */}
-      <directionalLight position={[3.5, 4.5, 5]} intensity={palette.keyIntensity} />
+      <directionalLight ref={key} position={[3.5, 4.5, 5]} intensity={palette.keyIntensity} />
       {/* 림 라이트: 뒤쪽 위에서 비춰 검은 베젤의 둥근 모서리에만 가는 하이라이트가 맺히게 합니다.
           옆에서 낮게 비추면 비스듬히 보이는 옆면 전체가 거울처럼 하얗게 뜹니다. */}
-      <directionalLight position={[-5, 3, -4]} intensity={2.6} color="#dce6ff" />
-      <directionalLight position={[3.5, 5, -5]} intensity={0.9} color="#eef2ff" />
+      <directionalLight ref={(light) => void (rims.current[0] = light)} position={[-5, 3, -4]} intensity={RIM_INTENSITY[0]} color="#dce6ff" />
+      <directionalLight ref={(light) => void (rims.current[1] = light)} position={[3.5, 5, -5]} intensity={RIM_INTENSITY[1]} color="#eef2ff" />
     </>
   );
 }
@@ -199,7 +231,9 @@ function BootFrames() {
   const count = useRef(0);
   useFrame(() => {
     const { marks } = useGridStore.getState().boot;
-    if (marks.frame !== undefined || marks.environment === undefined || marks.screens === undefined) return;
+    if (marks.frame !== undefined || marks.environment === undefined || marks.screens === undefined || marks.models === undefined) return;
+    // 두 세계(원작 홀, 미래)의 셰이더를 미리 만든 뒤에 셉니다(EraWorld).
+    if (!eraWarmup.done) return;
     count.current += 1;
     if (count.current > BOOT.settleFrames) useGridStore.getState().markBoot("frame");
   });
@@ -250,6 +284,7 @@ export function SceneRoot({ gradients, trends }: SceneData) {
   // 카메라와 렌더러는 캔버스가 준비된 뒤에 생기므로 ref째로 내놓습니다(`__grid.camera.current`, `__grid.renderer.current`).
   const debugCamera = useRef<Camera | null>(null);
   const debugRenderer = useRef<object | null>(null);
+  const debugScene = useRef<object | null>(null);
   const debugSky = useRef({ screens: SKY_SCREENS, state: sky, fog: sky.palette.fog });
   useEffect(() => {
     debugSky.current.state = sky;
@@ -263,9 +298,12 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         body: playerBody,
         view: followView,
         flight: cameraFlight,
+        // 지금 세계(홀/미래)의 충돌체·걷는 영역·C 대상
+        world: activeWorld,
         npc: npcSpot,
         camera: debugCamera,
         renderer: debugRenderer,
+        scene: debugScene,
         // 하늘: 거대 스크린의 자리(screens), 지금의 하늘 상태(state), 안개색(fog)
         sky: debugSky.current,
       },
@@ -277,6 +315,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
   );
   // 걷는 동안의 드래그는 시점 회전입니다.
   const cursor = useGridStore((state) => {
+    // 원작 홀 시기에는 고를 수 있는 TV가 없습니다(미래 세계의 TV는 숨겨져 있음).
+    if (state.era.progress < FUTURE_START) return "grab";
     // 고장 난 TV는 눌러도 아무 일이 없으므로 손 모양으로 바꾸지 않습니다.
     if (state.hoveredId && state.hoveredId !== state.focusedId && !isBroken(state.screens[state.hoveredId])) return "pointer";
     return state.focusedId ? "default" : "grab";
@@ -287,26 +327,41 @@ export function SceneRoot({ gradients, trends }: SceneData) {
       gl={createRenderer}
       dpr={[1, maxDpr]}
       // 첫 프레임에 CameraRig가 추적 자세로 옮기므로 위치는 그 근처면 됩니다.
-      camera={{ position: [WORLD.spawn.x, 2.5, WORLD.spawn.z + 5], fov: FOLLOW_CAMERA.fov, near: 0.1, far: 400 }}
+      camera={{ position: [HALL.spawn.x, 2.5, HALL.spawn.z + 5], fov: FOLLOW_CAMERA.fov, near: 0.1, far: 400 }}
       scene={{ environmentIntensity: 0.3 }}
       // 손가락의 세로 밀기는 브라우저가 페이지 스크롤(시기 바꾸기)로 처리하고, 가로 밀기만 시점 회전으로 옵니다
       // (CameraRig). 두 손가락 확대는 받지 않습니다. 조이스틱과 버튼은 따로 touch-action: none입니다(globals.css).
       style={{ cursor, touchAction: "pan-y" }}
-      onCreated={({ gl, camera }) => {
+      onCreated={({ gl, camera, scene }) => {
         debugCamera.current = camera;
+        debugScene.current = scene;
         debugRenderer.current = gl;
         setRendererBackend(detectBackend(gl));
         useGridStore.getState().markBoot("renderer");
       }}
     >
       <StudioLighting palette={sky.palette} />
-      {skyOn && <CyberSky palette={sky.palette} />}
-      {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
-      <World palette={sky.palette} />
-      <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} />
-      <TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />
+      {/* 원작 시기(프롤로그 ~ 2022 재점등)에는 홀과 원작 탑 1,003대, 미래(7a ~)에는 지금까지의 12단 탑·필드 TV·하늘·바닥·NPC.
+          둘 다 늘 붙여 두고 EraWorld가 진행률에 따라 하나만 보입니다(전환 때 다시 만들지 않아 끊김이 없음). */}
+      <EraWorld
+        hall={
+          <>
+            <Hall />
+            <OriginalTower atlas={atlas} />
+          </>
+        }
+        future={
+          <>
+            {skyOn && <CyberSky palette={sky.palette} />}
+            {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
+            <World palette={sky.palette} />
+            <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} />
+            <TvTower atlas={atlas} look={look} trends={trends} overlay={overlay} palette={sky.palette} onActivate={activateTv} />
+            <Npc onStopUser={backToGrid} />
+          </>
+        }
+      />
       <Player onInteract={activateTv} />
-      <Npc onStopUser={backToGrid} />
       <CameraRig />
       <RenderGate />
       <BootFrames />

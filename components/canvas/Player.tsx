@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MathUtils, type Group, type Mesh } from "three";
-import { CHARACTER, FOLLOW_CAMERA, INTERACTION, WORLD } from "@/config/world";
+import { CHARACTER, FOLLOW_CAMERA, INTERACTION } from "@/config/world";
 import { turnView } from "@/lib/camera";
 import { MAX_FRAME, advanceCharacter } from "@/lib/character";
 import { attachKeyboard, consume, readLook, readMove, resetInput } from "@/lib/input";
@@ -11,7 +11,8 @@ import { isBroken } from "@/lib/screens";
 import { useGridStore } from "@/lib/store";
 import { findTv, type TvUnit } from "@/lib/tvs";
 import { Character, type CharacterMotion } from "./Character";
-import { WORLD_COLLIDERS, WORLD_TARGETS, standPoint } from "./field";
+import { activeWorld } from "./activeWorld";
+import { standPoint } from "./field";
 import { followView, playerBody } from "./playerBody";
 
 /** 나눈 스텝이 하나씩 가져가는 점프 입력(키보드의 Space와 터치의 점프 버튼이 같은 대기열에 넣습니다) */
@@ -90,14 +91,15 @@ export function Player({ onInteract }: PlayerProps) {
         run: move.run,
       };
       // 긴 프레임은 1/60초 스텝으로 나눠 돌리고, 그 사이 눌린 점프는 스텝마다 하나씩 차례로 적용합니다.
+      // 충돌체와 걷는 영역은 지금 시기의 세계(원작 홀의 벽·경사로·탑, 또는 미래 세계)의 것입니다(activeWorld, EraWorld가 바꿈).
       Object.assign(
         playerBody,
-        advanceCharacter(playerBody, intent, locked ? noJump : takeJump, WORLD_COLLIDERS, CHARACTER, WORLD.radius, delta),
+        advanceCharacter(playerBody, intent, locked ? noJump : takeJump, activeWorld.colliders, CHARACTER, activeWorld.area, delta),
       );
 
       // 앞에 선 TV가 고장 난 화면이면 C의 대상은 없습니다. 그 TV는 안내(HUD)에 고장이라고 알리는 데만 씁니다.
       const store = useGridStore.getState();
-      const { nearby, blocked } = splitTarget(pickInteractable(playerBody, WORLD_TARGETS, INTERACTION), (id) =>
+      const { nearby, blocked } = splitTarget(pickInteractable(playerBody, activeWorld.targets, INTERACTION), (id) =>
         isBroken(store.screens[id]),
       );
       if (nearby !== store.nearbyId) setNearby(nearby);

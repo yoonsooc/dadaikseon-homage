@@ -1,7 +1,8 @@
 // 시작 연출(인트로)의 경로와, 인트로 동안의 입력 처리. three.js·DOM에 기대지 않는 순수 계산이라 node --test로 검증합니다.
 // 단계: 불러오는 중(boot) → 인트로(intro) → 조작 가능(ready). 인트로를 하지 않으면 boot에서 바로 ready로 갑니다.
 
-import { FOLLOW_CAMERA, INTRO, WORLD } from "../config/world.ts";
+import { HALL } from "../config/hall.ts";
+import { FOLLOW_CAMERA, INTRO } from "../config/world.ts";
 import { followRig, type Point3 } from "./camera.ts";
 
 export type IntroStage = "boot" | "intro" | "ready";
@@ -42,11 +43,11 @@ export function introStart(distance: number, from: typeof INTRO.from = INTRO.fro
   return { position: rig.position, target: rig.target };
 }
 
-/** 인트로가 끝나는 자세: 시작 지점의 추적 카메라. 실제 비행은 매 프레임의 추적 자세를 끝으로 쓰고, 이 값은 검증에 씁니다. */
+/** 인트로가 끝나는 자세: 시작 자리(원작 홀 안, HALL.spawn)의 추적 카메라. 실제 비행은 매 프레임의 추적 자세를 끝으로 쓰고, 이 값은 검증에 씁니다. */
 export function introEnd(distance: number): CameraAim {
   const rig = followRig(
-    { x: WORLD.spawn.x, y: 0, z: WORLD.spawn.z },
-    { yaw: WORLD.spawn.yaw, pitch: FOLLOW_CAMERA.pitch },
+    { x: HALL.spawn.x, y: 0, z: HALL.spawn.z },
+    { yaw: HALL.spawn.yaw, pitch: FOLLOW_CAMERA.pitch },
     distance,
   );
   return { position: rig.position, target: rig.target };

@@ -788,6 +788,13 @@ html[data-sky-tone="light"] .hud-rule {
   margin-top: 0.8rem;
 }
 
+/* 원작 홀 시기에 메뉴의 TV가 닫혀 있다는 안내(대비는 메뉴 글자와 같음) */
+.hud-menu-note {
+  margin: 0 0 0.4rem;
+  font-size: 0.72rem;
+  color: var(--color-studio-300);
+}
+
 .hud-menu-item {
   display: flex;
   width: 100%;
@@ -1412,4 +1419,15 @@ html[data-boot="failed"][data-era-caption] .era-section:not([data-last]) .era-ca
   min-width: 3rem;
   min-height: 3rem;
   font-size: 0.9rem;
+}
+
+/* ---------- 시기 전환의 암전 ---------- */
+/* 원작 홀(1988~2022)에서 미래 세계로 바뀌는 경계와, 홀 밖에서 돌아올 때 캐릭터를 옮기는 동안 화면을 덮습니다(components/canvas/EraWorld).
+   장면 묶음(.studio-backdrop) 안이라 캔버스 위, HUD·자막 아래에 놓입니다. 불투명도는 진행률의 함수라 전환 효과(transition)를 두지 않습니다. */
+.era-blackout {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
 }
