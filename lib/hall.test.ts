@@ -135,13 +135,14 @@ test("카메라 가림: 홀 벽·천장·경사로 판이 막고, 탑과 경사�
   assert.equal(hallClearFraction(pivot, { x: 0, y: 2.44, z: HALL.spawn.z + 6.53 }, true, true), 1);
 });
 
-test("홀 밖에서 돌아올 때: 같은 방위의 홀 안쪽 바닥으로, 그 자리는 경사로에 막히지 않음", () => {
+test("홀 밖에서 돌아올 때: 같은 방위의 탑과 경사로 사이 바닥(10.6m)으로, 그 자리는 경사로에 막히지 않음", () => {
   for (let a = 0; a < 24; a++) {
     const angle = (a / 24) * Math.PI * 2;
     const p = { x: Math.sin(angle) * 30, z: Math.cos(angle) * 30 };
     assert.ok(outsideHall(p.x, p.z, CHARACTER.radius));
-    const to = rescuePoint(p.x, p.z, CHARACTER);
+    const to = rescuePoint(p.x, p.z);
     assert.ok(!outsideHall(to.x, to.z, CHARACTER.radius), `${a}: 아직 밖`);
+    assert.ok(Math.abs(Math.hypot(to.x, to.z) - 10.6) < 1e-9, `${a}: 반지름`);
     assert.ok(!rampBlocks(to.x, to.z, 0, CHARACTER.stepHeight, CHARACTER.height, CHARACTER.radius), `${a}: 경사로에 박힘`);
     assert.ok(Math.abs(Math.atan2(to.x, to.z) - Math.atan2(p.x, p.z)) < 1e-9 || Math.abs(Math.abs(Math.atan2(to.x, to.z) - Math.atan2(p.x, p.z)) - Math.PI * 2) < 1e-9);
   }

@@ -4,9 +4,9 @@ import { useRef, type ReactNode } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { Group, Material, Mesh, Texture } from "three";
 import { HALL, RAMP } from "@/config/hall";
-import { SHIFT } from "@/config/transition";
+import { CINEMA, MORPH, SHIFT } from "@/config/transition";
 import { CHARACTER } from "@/config/world";
-import { hallDim } from "@/lib/collapse";
+import { hallLight } from "@/lib/collapse";
 import { eraScene, rescueBlackout, type WorldMode } from "@/lib/eraTower";
 import { outsideHall, rescuePoint } from "@/lib/hall";
 import { pushFromTower, towerReachAt } from "@/lib/morph";
@@ -14,8 +14,8 @@ import { useGridStore } from "@/lib/store";
 import { isForward, shiftAmount, shiftFlash, shiftShade, skipShift, stepShift } from "@/lib/transition";
 import { ORIGINAL_LAYOUT, activeWorld, enterWorld } from "./activeWorld";
 import { eraFlash, eraLight, eraOverlay, eraShift, eraWarmup } from "./eraSignals";
-import { playerBody } from "./playerBody";
-import { MORPH_PLAN } from "./shiftPlan";
+import { followView, playerBody } from "./playerBody";
+import { BREAK_AT, MORPH_PLAN } from "./shiftPlan";
 
 /** 구출 암전이 시작된 시각(performance.now(), ms). 없으면 null */
 const rescue: { since: number | null } = { since: null };
@@ -64,8 +64,10 @@ interface EraWorldProps {
   hall: ReactNode;
   /** 원작 탑(1,003대). 바뀌는 동안은 MorphTower가 대신 그립니다. */
   original: ReactNode;
-  /** 미래 세계의 바닥·하늘·필드 TV. 바뀌는 동안 무너지는 벽 너머로 드러납니다. */
+  /** 미래 세계의 바닥·하늘. 바뀌는 동안 무너지는 벽 너머로 드러납니다. */
   future: ReactNode;
+  /** 미래 세계의 하늘 스크린·필드 TV. 바뀌는 연출의 번쩍임(swapAt)에서 미래 탑과 함께 나옵니다(그 전에는 무너지는 홀 옆에 뒷면이 보임). */
+  extras: ReactNode;
   /** 미래 탑(901대). 바뀌는 연출의 번쩍임(swapAt)에서 MorphTower와 바뀝니다. */
   tower: ReactNode;
   /** NPC. 미래 세계가 다 선 뒤에 나옵니다. */
@@ -80,10 +82,13 @@ interface EraWorldProps {
  * 미래에서 홀로 돌아올 때(되감기를 시작할 때) 캐릭터가 홀 밖에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다(시나리오 3절).
  * 우선순위 -2: 캐릭터 이동(Player, -1)보다 먼저 돌아 같은 프레임의 이동이 새 세계의 영역을 씁니다.
  */
-export function EraWorld({ hall: hallScene, original, future: futureScene, tower, npc }: EraWorldProps) {
+export function EraWorld({ hall: hallScene, original, future: futureScene, extras, tower, npc }: EraWorldProps) {
   const hall = useRef<Group>(null);
   const originalGroup = useRef<Group>(null);
   const future = useRef<Group>(null);
+  const extrasGroup = useRef<Group>(null);
+  /** <html data-shift-act>에 마지막으로 쓴 값(바뀔 때만 씀) */
+  const act = useRef("");
   const towerGroup = useRef<Group>(null);
   const npcGroup = useRef<Group>(null);
   const warming = useRef(false);
@@ -97,7 +102,7 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, tower
     const { marks } = store.boot;
     if (!eraWarmup.done && !warming.current && marks.models !== undefined && marks.environment !== undefined && marks.screens !== undefined) {
       warming.current = true;
-      for (const group of [hall, originalGroup, future, towerGroup, npcGroup]) if (group.current) group.current.visible = true;
+      for (const group of [hall, originalGroup, future, extrasGroup, towerGroup, npcGroup]) if (group.current) group.current.visible = true;
       const renderer = state.gl as unknown as { compileAsync?: (scene: object, camera: object) => Promise<unknown> };
       Promise.resolve(renderer.compileAsync?.(state.scene, state.camera))
         .catch(() => undefined)
@@ -132,13 +137,16 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, tower
     const mode: WorldMode = isForward(shift.phase) ? "hall" : eraScene(progressNow).world;
     const scene = eraScene(progressNow);
     const shifting = shift.phase === "forward" || shift.phase === "reverse";
-    eraLight.factor = mode === "hall" && !shifting ? scene.hallLight : shifting ? hallDim(a) : 1;
+    eraLight.factor = mode === "hall" && !shifting ? scene.hallLight : shifting ? hallLight(a, BREAK_AT) : 1;
 
-    // 보이는 묶음: 홀은 A < 1, 원작 탑은 A = 0, 미래(바닥·하늘·필드 TV)는 A > 0, 미래 탑은 번쩍임 뒤, NPC는 A = 1
+    // 보이는 묶음: 홀은 A < 1, 원작 탑은 지지직이 다 번질 때까지(handover, 그 뒤는 MorphTower), 미래 바닥·하늘은 A > 0,
+    // 미래 탑·하늘 스크린·필드 TV는 번쩍임 꼭대기 뒤, NPC는 A = 1
+    const swapped = shifting ? a >= SHIFT.swapAt : a >= 1;
     if (hall.current) hall.current.visible = a < 1;
-    if (originalGroup.current) originalGroup.current.visible = a <= 0;
+    if (originalGroup.current) originalGroup.current.visible = shifting ? a < MORPH.handover : a <= 0;
     if (future.current) future.current.visible = a > 0;
-    if (towerGroup.current) towerGroup.current.visible = shifting ? a >= SHIFT.swapAt : a >= 1;
+    if (extrasGroup.current) extrasGroup.current.visible = swapped;
+    if (towerGroup.current) towerGroup.current.visible = swapped;
     if (npcGroup.current) npcGroup.current.visible = a >= 1;
 
     const now = performance.now();
@@ -151,8 +159,11 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, tower
         if (pushed) Object.assign(playerBody, pushed);
       }
       if (mode === "hall" && needsRescue()) {
-        const to = rescuePoint(playerBody.x, playerBody.z, CHARACTER);
+        // 같은 방위의 탑과 경사로 사이(10.6m)로 옮기고, 암전 동안 추적 시선을 탑 쪽으로 돌려 둡니다(되감기 카메라가 마지막에 여기로 돌아옴)
+        const to = rescuePoint(playerBody.x, playerBody.z);
         Object.assign(playerBody, { x: to.x, y: 0, z: to.z, vx: 0, vy: 0, vz: 0, grounded: true, jumpsUsed: 0 });
+        followView.yaw = Math.atan2(to.x, to.z) + Math.PI;
+        followView.pitch = CINEMA.rescuePitch;
         rescue.since = now;
       }
     }
@@ -167,7 +178,7 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, tower
     if (!shifting && mode === "hall") {
       if (now - warmTextures.scannedAt > 1000) {
         warmTextures.scannedAt = now;
-        collectTextures([future.current, towerGroup.current, npcGroup.current]);
+        collectTextures([future.current, extrasGroup.current, towerGroup.current, npcGroup.current]);
       }
       const texture = warmTextures.queue.shift();
       const renderer = state.gl as unknown as { initTexture?: (texture: Texture) => void };
@@ -183,7 +194,14 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, tower
     const rescueShade = rescue.since === null ? 0 : rescueBlackout((now - rescue.since) / 1000);
     if (rescueShade === 0) rescue.since = null;
     setOpacity(eraOverlay.element, Math.max(shiftShade(shift), rescueShade));
-    setOpacity(eraFlash.element, shiftFlash(shift, a) * SHIFT.flash.opacity);
+    setOpacity(eraFlash.element, shiftFlash(shift, a, BREAK_AT));
+    // 장면의 막(globals.css): pre 충돌 전("2022 ▶▶"), crash 충돌 뒤("▶▶ FUTURE"), open 번쩍임 뒤(위아래 띠가 걷힘)
+    const nextAct = shift.phase !== "forward" ? "" : a < BREAK_AT ? "pre" : a < SHIFT.barsOff ? "crash" : "open";
+    if (nextAct !== act.current) {
+      act.current = nextAct;
+      if (nextAct) document.documentElement.dataset.shiftAct = nextAct;
+      else delete document.documentElement.dataset.shiftAct;
+    }
   }, -2);
   return (
     <>
@@ -191,6 +209,9 @@ export function EraWorld({ hall: hallScene, original, future: futureScene, tower
       <group ref={originalGroup}>{original}</group>
       <group ref={future} visible={false}>
         {futureScene}
+      </group>
+      <group ref={extrasGroup} visible={false}>
+        {extras}
       </group>
       <group ref={towerGroup} visible={false}>
         {tower}

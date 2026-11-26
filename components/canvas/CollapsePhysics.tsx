@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Physics, useRapier, type RapierCollider, type RapierRigidBody } from "@react-three/rapier";
 import { RAMP } from "@/config/hall";
-import { COLLAPSE } from "@/config/transition";
+import { SHIFT } from "@/config/transition";
 import { CHARACTER } from "@/config/world";
 import { releaseMotion, restingQuat } from "@/lib/collapse";
 import { rampHeightAt, RAMP_SWEEP } from "@/lib/hall";
@@ -22,7 +22,7 @@ import { CHUNKS, DROP_UNITS, MORPH_PLAN, chunkReleases, shiftPhysics } from "./s
 //   탑의 원기둥은 변하는 탑(lib/morph)을 따라 매 프레임 반지름을 바꿉니다(아직 자라지 않은 단은 아주 가늚). 다 자란 모양으로 두면 일찍 떨어지는
 //   TV가 원기둥 안에서 생겨 튕겨 나갑니다(첫 측정에서 발견).
 // - 캐릭터: 키네마틱 캡슐(시나리오 6절). 조각을 밀어낼 뿐 캐릭터는 조각에 막히지 않습니다(이동은 lib/character 그대로).
-// - 조각·TV: 떨어지는 A가 되면 그 자리에서 처음 빠르기를 받아 생깁니다. 가라앉기(COLLAPSE.sink)가 끝나면 모두 지웁니다.
+// - 조각·TV: 떨어지는 A가 되면 그 자리에서 처음 빠르기를 받아 생깁니다. 번쩍임(SHIFT.swapAt)에 그리는 쪽이 모두 숨기고, 그 뒤 몸을 나눠 지웁니다.
 
 const RAMP_PIECES = Math.round(RAMP.turns * 24);
 
@@ -103,9 +103,8 @@ function Bodies() {
       own.run = eraShift.run;
       shiftPhysics.run = eraShift.run;
     }
-    // 앞으로 가는 연출이 아니면 모두, 가라앉기 시작하면 한 프레임에 40개씩 지움(한꺼번에 지우면 그 프레임이 길어짐). 가라앉는 동안의 자세는
-    // 마지막 자세에서 아래로 내려가는 것이라 물리가 없어도 됩니다.
-    if (phase !== "forward" || a >= COLLAPSE.sink[0]) {
+    // 앞으로 가는 연출이 아니면 모두, 번쩍임(조각이 사라짐) 뒤에는 한 프레임에 40개씩 지움(한꺼번에 지우면 그 프레임이 길어짐).
+    if (phase !== "forward" || a >= SHIFT.swapAt) {
       remove(phase !== "forward" ? Infinity : 40);
       return;
     }
@@ -126,7 +125,7 @@ function Bodies() {
     const releases = chunkReleases(eraShift.run, eraShift.azimuth);
     CHUNKS.forEach((chunk, i) => {
       if (own.chunk[i] || a < releases[i]) return;
-      const { velocity, spin } = releaseMotion(chunk);
+      const { velocity, spin } = releaseMotion(chunk, eraShift.azimuth);
       const q = restingQuat(chunk);
       const body = world.createRigidBody(
         rapier.RigidBodyDesc.dynamic()

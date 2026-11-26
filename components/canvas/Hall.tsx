@@ -20,11 +20,12 @@ import {
 } from "three";
 import { HALL, HALL_LOOK } from "@/config/hall";
 import { eraLight, eraShift, eraWarmup } from "./eraSignals";
-import { SHELL_HANDOVER } from "./shiftPlan";
+import { BREAK_AT, SHELL_HANDOVER } from "./shiftPlan";
 
 // 원작 시기의 공간: 원형 홀 벽(거친 연베이지), 갈색 마름모 타일 바닥, 천장과 정사각 천창, 둥근 조명. 나선 경사로는 무너진 뒤에도 남아 Ramp.tsx에 따로 있습니다.
 // 조명이 어두워지는 시기(프롤로그, 2018 ~ 복원)에는 천창과 둥근 조명의 밝기도 eraLight.factor를 따라 줄어듭니다.
-// 미래 전환(eraShift.amount)에서 금이 가기 시작하면 매끈한 벽·천장은 숨고 같은 자리의 조각(Collapse.tsx)이 무너집니다.
+// 미래 전환(eraShift.amount)에서 금이 가기 시작하면 매끈한 벽·천장·조명은 숨고 같은 자리의 조각(Collapse.tsx)이 무너집니다. 조명은 그 전에
+// 이미 꺼져 있고(연출 1.8초), 천창 유리와 틀은 충돌(BREAK_AT)까지 남았다가 유리 파편(Collapse)으로 터집니다.
 
 /** 바닥 타일이 미래의 바닥으로 흐려지는 A 구간 */
 const FLOOR_FADE = [0.7, 0.86] as const;
@@ -123,8 +124,10 @@ export function Hall() {
   );
   const lamps = useRef<InstancedMesh>(null);
   const skylight = useRef<MeshBasicMaterial>(null);
-  /** 무너질 때 조각(Collapse)으로 바뀌는 매끈한 벽·천장·천창·조명 */
+  /** 무너질 때 조각(Collapse)으로 바뀌는 매끈한 벽·천장·조명 */
   const shell = useRef<Group>(null);
+  /** 충돌에 파편으로 터지는 천창 유리와 틀 */
+  const glass = useRef<Group>(null);
   const floor = useRef<MeshStandardMaterial>(null);
 
   useEffect(() => {
@@ -139,12 +142,14 @@ export function Hall() {
   useFrame(() => {
     const k = eraLight.factor;
     const lampMaterial = lamps.current?.material as MeshBasicMaterial | undefined;
-    // 둥근 조명은 홀 조명에 따라 켜지고 꺼지고, 천창은 바깥 빛이라 덜 어두워집니다.
-    lampMaterial?.color.copy(lampColor).multiplyScalar(Math.max(0.08, k));
+    // 둥근 조명은 홀 조명에 따라 켜지고 꺼지고, 천창은 바깥 빛이라 덜 어두워집니다. 미래 전환에서 홀 조명이 꺼지면(0.3) 조명은 완전히 꺼진 색
+    const out = eraShift.amount > 0 && k <= 0.31;
+    lampMaterial?.color.copy(lampColor).multiplyScalar(out ? 0.04 : Math.max(0.08, k));
     skylight.current?.color.copy(skyColor).multiplyScalar(0.35 + 0.65 * k);
     // 미래 전환: 금이 가기 시작하면 매끈한 껍데기 대신 조각(Collapse)이 그 자리에 서고, 바닥 타일은 끝 무렵 미래의 바닥으로 흐려집니다.
     const a = eraShift.amount;
     if (shell.current) shell.current.visible = !eraWarmup.done || a < SHELL_HANDOVER;
+    if (glass.current) glass.current.visible = !eraWarmup.done || a < BREAK_AT;
     const fade = floor.current;
     if (fade) {
       const opacity = 1 - Math.min(1, Math.max(0, (a - FLOOR_FADE[0]) / (FLOOR_FADE[1] - FLOOR_FADE[0])));
@@ -175,6 +180,13 @@ export function Hall() {
         <mesh geometry={ceiling} position-y={HALL.ceiling}>
           <meshStandardMaterial map={wallMap} color="#efe8d8" roughness={0.95} side={DoubleSide} />
         </mesh>
+        {/* 둥근 조명 */}
+        <instancedMesh ref={lamps} args={[undefined, undefined, HALL_LOOK.lamps]} frustumCulled={false}>
+          <circleGeometry args={[0.42, 24]} />
+          <meshBasicMaterial color={HALL_LOOK.lamp} toneMapped={false} side={DoubleSide} />
+        </instancedMesh>
+      </group>
+      <group ref={glass}>
         <mesh rotation-x={Math.PI / 2} position-y={HALL.ceiling + 0.6}>
           <planeGeometry args={[HALL.skylight, HALL.skylight]} />
           <meshBasicMaterial ref={skylight} color={HALL_LOOK.skylight} toneMapped={false} side={DoubleSide} />
@@ -195,11 +207,6 @@ export function Hall() {
           <boxGeometry args={[HALL.skylight, 0.08, 0.12]} />
           <meshStandardMaterial color={HALL_LOOK.steel} />
         </mesh>
-        {/* 둥근 조명 */}
-        <instancedMesh ref={lamps} args={[undefined, undefined, HALL_LOOK.lamps]} frustumCulled={false}>
-          <circleGeometry args={[0.42, 24]} />
-          <meshBasicMaterial color={HALL_LOOK.lamp} toneMapped={false} side={DoubleSide} />
-        </instancedMesh>
       </group>
     </group>
   );

@@ -1,7 +1,7 @@
 import { HALL } from "@/config/hall";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "@/config/monitors";
-import { COLLAPSE } from "@/config/transition";
-import { chunkLayout, releaseTimes, type CollapseLevel } from "@/lib/collapse";
+import { COLLAPSE, SHIFT } from "@/config/transition";
+import { chunkLayout, crackLayout, debrisLayout, releaseTimes, shardLayout, skirtLayout, type CollapseLevel } from "@/lib/collapse";
 import { buildMorph, firstReach } from "@/lib/morph";
 import { TOWER_TVS } from "@/lib/tvs";
 import { ORIGINAL_LAYOUT } from "./activeWorld";
@@ -35,8 +35,12 @@ export const MORPH_PLAN = buildMorph(
 
 /** 자라는 탑의 꼭대기가 천장에 닿는 A. 이때 천창이 깨지고 조각이 무너지기 시작합니다. */
 export const BREAK_AT = firstReach(MORPH_PLAN, HALL.ceiling - 0.5);
-/** 매끈한 벽·천장이 조각으로 바뀌는 A(첫 금이 가는 때) */
-export const SHELL_HANDOVER = BREAK_AT - COLLAPSE.crackLead;
+const sec = (s: number) => s / SHIFT.forwardSeconds;
+/**
+ * 매끈한 벽·천장·조명이 조각으로 바뀌는 A: 금이 천창에서 달리기 시작하는 때(충돌 crack.lead초 전)와 첫 천장 고리가 덜컹이기 시작하는 때 가운데
+ * 이른 쪽. 조명은 그 전(1.8초)에 이미 꺼져 있어 넘김에 사라지는 것이 보이지 않습니다. 천창 유리는 충돌(BREAK_AT)까지 매끈한 판으로 남습니다.
+ */
+export const SHELL_HANDOVER = Math.min(BREAK_AT - sec(COLLAPSE.crack.lead), BREAK_AT + sec(COLLAPSE.rings.delays[0]) - COLLAPSE.crackLead) - 0.002;
 
 /** 떨어지는 TV(MORPH_PLAN.units 안의 번호) */
 export const DROP_UNITS = MORPH_PLAN.units.flatMap((unit, i) => (unit.drop ? [i] : []));
@@ -45,6 +49,11 @@ export const DROP_UNITS = MORPH_PLAN.units.flatMap((unit, i) => (unit.drop ? [i]
 export const COLLAPSE_LEVEL: CollapseLevel =
   typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches ? "phone" : "desktop";
 export const CHUNKS = chunkLayout(COLLAPSE_LEVEL);
+/** 조각 경계의 금, 천창 유리 파편, 잔파편, 먼지 치마(모두 A의 함수, 물리 없음) */
+export const CRACKS = crackLayout(CHUNKS, COLLAPSE_LEVEL);
+export const SHARDS = shardLayout(COLLAPSE_LEVEL);
+export const DEBRIS = debrisLayout(CHUNKS, COLLAPSE_LEVEL);
+export const SKIRT = skirtLayout();
 
 /**
  * 물리가 써 넣는 자세: 몸마다 [x, y, z, qx, qy, qz, qw]. live가 1이면 물리 몸이 있어 그 자세를 쓰고, 0이면 그리는 쪽이 탄도(lib/collapse)로 셉니다.

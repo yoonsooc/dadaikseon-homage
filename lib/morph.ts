@@ -2,13 +2,16 @@
 //
 // - 짝짓기: 두 탑의 TV를 높이 순으로 늘어놓고(아래가 먼저), 원작에서 고르게 102대를 뺀 901대를 미래의 901칸에 차례로 줍니다.
 //   높이 순서를 30개 띠로 나누고 띠 안에서는 방위 순으로 짝을 지어, 아래 TV는 아래로, 같은 쪽의 TV는 같은 쪽으로 가며 탑이 부풀어 오르듯 자랍니다.
-// - 시간: 연출의 A(0~1)마다 TV 한 대의 자세(가운데, 회전, 크기)와 화면(가운데, 크기)이 정해집니다(morphPose). 아래 TV부터 조금씩 늦게 출발합니다.
-// - 화면: 처음 지지직 → 한 대씩 미래 그림 → 이웃 넷이 그림 하나를 2×2로 → 이웃 아홉이 3×3으로 → 다시 한 대씩(screenStage).
-//   묶음은 미래 탑의 칸(단·줄·열)으로 정하므로 TV가 제자리에 가까워질수록 한 장의 큰 그림으로 읽힙니다.
-// - 빠지는 102대는 그 높이대가 움직이기 시작할 때 탑에서 튕겨 나가 떨어집니다(물리는 components/canvas/Collapse의 Rapier, 없으면 lib/collapse의 탄도).
+// - 시간: 연출의 A(0~1)마다 TV 한 대의 자세(가운데, 회전, 크기)와 화면(가운데, 크기)이 정해집니다(morphPose). 성장 전선이 아래에서 위로
+//   올라가며 TV가 차례로 출발하고, 아직 출발하지 않은 위쪽 TV는 원작 고리 모양 그대로 아래가 자란 만큼 통째로 올라탑니다(riseOffset).
+//   그래서 어느 순간에도 아래는 정렬된 미래 격자, 가운데 띠는 날아가는 중, 위는 원작 탑입니다.
+// - 화면(screenStage): 원작 채널 → 지지직(아래에서 위로) → 미래 그림(아래에서 위로, 흰 깜빡임) → 도착하며 흰 깜빡임 → 단이 잠긴 뒤 2×2 → 3×3
+//   (묶음이 고리 둘레로 차례로, 바뀔 때마다 검은 한 프레임과 흰 깜빡임) → 먼 자리에서 탑 전체가 그림 세 장 → 위에서 아래로 하얘짐(번쩍임).
+//   2×2·3×3의 그림 자리는 베젤을 뺀 화면 개구부만 잘라 쓰므로(cellUv) 사선이 베젤을 건너 이어집니다.
+// - 빠지는 102대는 지지직 뒤 화면이 꺼지고 위에서부터 튕겨 나가 떨어집니다(물리는 components/canvas/Collapse의 Rapier, 없으면 lib/collapse의 탄도).
 
 import { CRT_SPECS, type CrtSize } from "../config/originalTower.ts";
-import { MORPH } from "../config/transition.ts";
+import { MORPH, SHIFT } from "../config/transition.ts";
 import type { TowerUnit } from "./originalTower.ts";
 import {
   add3,
@@ -61,6 +64,18 @@ export interface MergeCell {
   cx: number;
   cy: number;
   tile: number;
+  /** 고리 둘레의 묶음 순번(0부터). 묶음이 이 순서로 초당 MORPH.merge.perSecond개씩 바뀝니다. */
+  order: number;
+}
+
+/** 한 단의 칸 치수(그림 자리 계산용): 칸의 가로·세로 간격, 화면 개구부의 크기와 칸 가운데에서의 치우침 */
+export interface TierFrame {
+  pitchX: number;
+  pitchY: number;
+  screenW: number;
+  screenH: number;
+  screenX: number;
+  screenY: number;
 }
 
 export interface MorphUnit {
@@ -76,16 +91,32 @@ export interface MorphUnit {
   /** 움직이는 A 구간 */
   start: number;
   end: number;
-  /** 한 대씩 보일 때의 미래 그림(0 ~ tiles − 1) */
+  /** 화면이 지지직이 되는 A, 미래 그림이 켜지는 A */
+  staticAt: number;
+  tileAt: number;
+  /** 미래 칸의 단 번호(떨어지는 TV는 -1)와 그 단이 다 잠기는 A(단의 마지막 TV가 도착). 묶음은 이 뒤에 바뀝니다. */
+  tier: number;
+  lock: number;
+  /** 화면의 높이 비율(0 맨 아래 ~ 1 맨 위, 미래 칸 기준). 끝의 하얘짐이 위에서 아래로 갑니다. */
+  height: number;
+  /** 한 대씩 보일 때의 미래 그림(0 ~ motifs − 1) */
   tile: number;
   merge2: MergeCell | null;
   merge3: MergeCell | null;
+  /** 2×2 동안 묶음에 들지 않는 셋째 줄이 어두워지는 순번(그 열의 2×2 묶음 순번). 없으면 -1 */
+  dimOrder: number;
   /** 떨어지는 TV: 떨어져 나가는 A와 처음 빠르기(m/s)·도는 빠르기(rad/s) */
   drop: { at: number; velocity: Vec3; spin: Vec3 } | null;
 }
 
 export interface MorphPlan {
   units: MorphUnit[];
+  /** 성장 전선의 올라탐: 높이 순위(0~1을 rise.length − 1칸)마다 미래 높이 − 원작 높이(단조 증가) */
+  rise: number[];
+  /** 단마다의 칸 치수(cellUv) */
+  frames: TierFrame[];
+  /** 미래 탑 TV가 쌓인 꼭대기 높이(m). 탑 전체 그림의 세로 기준 */
+  top: number;
   /** 탑 꼭대기가 처음으로 이 높이를 넘는 A를 구하는 데 쓰는 표(A 0~1을 samples칸) */
   topTable: number[];
   /** 캐릭터 높이(0 ~ 1.2m) 안에 걸친 TV가 축에서 가장 멀리 나온 거리(A 0~1을 samples칸) */
@@ -160,8 +191,26 @@ function spreadOrder(items: ReadonlyArray<{ key: number; a: number }>): number[]
   return out;
 }
 
-/** 묶음 하나(단·열 묶음)의 그림: 묶음 번호로 정한 고정 난수 */
-const tileOf = (key: number) => Math.floor(hash01(key * 7 + 3) * MORPH.tiles) % MORPH.tiles;
+const MOTIFS = MORPH.motifs.length;
+
+/**
+ * 묶음의 그림: (고리 둘레의 묶음 순번 + 단) % 4. 좌우 이웃은 늘 다르고, 고리가 한 바퀴 돌아 처음과 만나는 마지막 묶음도 다르게 합니다
+ * (묶음 수 n이 4로 나눠 1이 남으면 마지막 묶음이 첫 묶음과 같아지므로 둘을 더함).
+ */
+export function mergeTile(order: number, groups: number, tier: number): number {
+  const shift = groups > 1 && order === groups - 1 && (groups - 1) % MOTIFS === 0 ? 2 : 0;
+  return (order + tier + shift) % MOTIFS;
+}
+
+/** 성장 전선이 지난 높이 순위(0~1): 지금 출발하는 TV의 순위 */
+export function frontRank(a: number): number {
+  return clamp01((a - MORPH.start) / MORPH.stagger);
+}
+
+/** 올라탐 표에서 순위 rank의 높이 차(m) */
+export function riseOffset(rise: readonly number[], rank: number): number {
+  return sampleTable(rise, rank);
+}
 
 /**
  * 변형 계획. original은 원작 탑의 TV(1,003대), future는 미래 탑의 칸(901, lib/tvs의 TOWER_TVS 순서), columns는 단마다 한 줄의 칸 수입니다.
@@ -195,6 +244,35 @@ export function buildMorph(original: readonly TowerUnit[], future: readonly Futu
   }
 
   const rankOf = new Map(byHeight.map((entry, r) => [entry.i, total > 1 ? r / (total - 1) : 0]));
+
+  // 단마다 열 수·앞면 반지름 → 칸 치수
+  const tierCount = future.reduce((n, slot) => Math.max(n, slot.tier + 1), 0);
+  const columnsOf = Array.from({ length: tierCount }, () => 0);
+  // 앞면 반지름: 보통 TV 가운데 가장 안쪽(디딤돌로 밀어낸 TV는 더 나와 있음)
+  const frontOf = Array.from({ length: tierCount }, () => Infinity);
+  const scaleOf = Array.from({ length: tierCount }, () => 1);
+  for (const slot of future) {
+    columnsOf[slot.tier] = Math.max(columnsOf[slot.tier], slot.column + 1);
+    if (slot.size === 1) {
+      frontOf[slot.tier] = Math.min(frontOf[slot.tier], Math.hypot(slot.position[0], slot.position[2]) + (look.chassis.depth * slot.scale) / 2);
+      scaleOf[slot.tier] = slot.scale;
+    }
+  }
+  const frames: TierFrame[] = columnsOf.map((columns, tier) => {
+    const k = scaleOf[tier];
+    return {
+      pitchX: (Math.PI * 2 * (Number.isFinite(frontOf[tier]) ? frontOf[tier] : 1)) / Math.max(1, columns),
+      pitchY: look.chassis.height * k,
+      screenW: look.screen.width * k,
+      screenH: look.screen.height * k,
+      screenX: look.screen.centerX * k,
+      screenY: look.screen.centerY * k,
+    };
+  });
+  const groups2 = columnsOf.map((c) => Math.ceil(c / 2));
+  const groups3 = columnsOf.map((c) => Math.ceil(c / 3));
+  const top = future.reduce((m, slot) => Math.max(m, slot.position[1] + (look.chassis.height * slot.scale) / 2), 0);
+
   const units: MorphUnit[] = original.map((unit, i) => {
     const rank = rankOf.get(i) ?? 0;
     const start = MORPH.start + rank * MORPH.stagger + unit.noise * MORPH.jitter;
@@ -203,13 +281,22 @@ export function buildMorph(original: readonly TowerUnit[], future: readonly Futu
     const slot = target >= 0 ? future[target] : null;
     let merge2: MergeCell | null = null;
     let merge3: MergeCell | null = null;
+    let dimOrder = -1;
     if (slot && slot.size === 1) {
+      const order2 = Math.floor(slot.column / 2);
       if (slot.row <= 1) {
-        const group = slot.tier * 1000 + Math.floor(slot.column / 2);
-        merge2 = { group, cx: slot.column % 2, cy: slot.row, tile: tileOf(group) };
+        merge2 = { group: slot.tier * 1000 + order2, cx: slot.column % 2, cy: slot.row, tile: mergeTile(order2, groups2[slot.tier], slot.tier), order: order2 };
+      } else {
+        dimOrder = order2;
       }
-      const group3 = 100000 + slot.tier * 1000 + Math.floor(slot.column / 3);
-      merge3 = { group: group3, cx: slot.column % 3, cy: slot.row, tile: tileOf(group3) };
+      const order3 = Math.floor(slot.column / 3);
+      merge3 = {
+        group: 100000 + slot.tier * 1000 + order3,
+        cx: slot.column % 3,
+        cy: slot.row,
+        tile: mergeTile(order3, groups3[slot.tier], slot.tier),
+        order: order3,
+      };
     }
     let drop: MorphUnit["drop"] = null;
     if (!slot) {
@@ -220,7 +307,8 @@ export function buildMorph(original: readonly TowerUnit[], future: readonly Futu
       const speed = lerp(MORPH.dropSpeed[0], MORPH.dropSpeed[1], n1);
       const tangent = (n2 - 0.5) * 1.2;
       drop = {
-        at: start,
+        // 위에서부터 튕겨 나감
+        at: MORPH.dropFrom + (1 - rank) * MORPH.dropSpread,
         velocity: [Math.sin(out) * speed + Math.cos(out) * tangent, MORPH.dropUp * n3, Math.cos(out) * speed - Math.sin(out) * tangent],
         spin: [(n1 - 0.5) * 6, (n2 - 0.5) * 4, (n3 - 0.5) * 6],
       };
@@ -234,21 +322,57 @@ export function buildMorph(original: readonly TowerUnit[], future: readonly Futu
       to: slot ? futureEndpoint(slot, look) : null,
       start,
       end,
-      tile: Math.floor(hash01(i * 5 + 11) * MORPH.tiles) % MORPH.tiles,
+      staticAt: MORPH.staticFrom + rank * MORPH.staticSpread,
+      tileAt: MORPH.tileFrom + rank * MORPH.tileSpread,
+      tier: slot ? slot.tier : -1,
+      lock: 0,
+      height: slot ? clamp01(slot.position[1] / Math.max(1e-6, top)) : rank,
+      tile: Math.floor(hash01(i * 5 + 11) * MOTIFS) % MOTIFS,
       merge2,
       merge3,
+      dimOrder,
       drop,
     };
   });
+  // 단이 다 잠기는 A: 그 단으로 가는 TV 가운데 가장 늦게 도착하는 때
+  const lockOf = Array.from({ length: tierCount }, () => 0);
+  for (const unit of units) if (unit.tier >= 0) lockOf[unit.tier] = Math.max(lockOf[unit.tier], unit.end);
+  for (const unit of units) if (unit.tier >= 0) unit.lock = lockOf[unit.tier];
 
-  const plan: MorphPlan = { units, topTable: [], reachTable: [], samples };
+  // 올라탐 표: 순위 구간마다 (미래 높이 − 원작 높이)의 평균, 빈 구간은 이웃으로 메우고 단조 증가로(위가 늘 더 올라감)
+  const bins = 100;
+  const sum = Array.from({ length: bins + 1 }, () => 0);
+  const count = Array.from({ length: bins + 1 }, () => 0);
+  for (const unit of units) {
+    if (!unit.to) continue;
+    const b = Math.round(unit.rank * bins);
+    sum[b] += unit.to.center[1] - unit.from.center[1];
+    count[b] += 1;
+  }
+  const rise: number[] = [];
+  let last = Number.NaN;
+  for (let b = 0; b <= bins; b++) {
+    const value = count[b] > 0 ? sum[b] / count[b] : last;
+    rise.push(value);
+    if (!Number.isNaN(value)) last = value;
+  }
+  const firstValue = rise.find((v) => !Number.isNaN(v)) ?? 0;
+  for (let b = 0; b <= bins; b++) {
+    if (Number.isNaN(rise[b])) rise[b] = firstValue;
+    if (b > 0) rise[b] = Math.max(rise[b], rise[b - 1]);
+  }
+  // 맨 아래(전선이 출발하기 전)는 0: A 0의 자세가 원작 탑과 같아 원작 → 변하는 탑으로 넘길 때 튀지 않습니다.
+  const base = rise[0];
+  for (let b = 0; b <= bins; b++) rise[b] -= base;
+
+  const plan: MorphPlan = { units, rise, frames, top, topTable: [], reachTable: [], samples };
   for (let s = 0; s <= samples; s++) {
     const a = s / samples;
     let top = 0;
     let reach = 0;
     for (const unit of units) {
       if (unit.drop) continue;
-      const pose = morphPose(unit, a);
+      const pose = morphPose(unit, a, rise);
       const half = pose.dims[1] / 2;
       top = Math.max(top, pose.center[1] + half);
       if (pose.center[1] - half < 1.2) reach = Math.max(reach, Math.hypot(pose.center[0], pose.center[2]) + pose.dims[2] / 2);
@@ -267,15 +391,27 @@ export function unitProgress(unit: MorphUnit, a: number): number {
 
 /**
  * 자리에 남는 TV의 A에서의 자세. 떨어지는 TV는 떨어져 나가기 전의 자세(원작 자리)를 돌려줍니다(떨어진 뒤는 물리·탄도).
- * 가운데는 끝 자세 사이를 5차 곡선으로 옮기되 가운데쯤에서 lift만큼 위로 부풀고, 회전은 구면 보간, 크기는 선형입니다.
+ * 출발 자리는 원작 자리 + 올라탐(riseOffset(min(순위, 전선)))이라 출발 전의 위쪽 TV는 고리 모양 그대로 올라가고, 출발하면 그 자리에서
+ * 미래 칸까지 5차 곡선으로 옮깁니다(가운데쯤 lift만큼 위로 부풂, 도착에 바깥으로 overshoot만큼 넘쳤다 돌아옴). 회전은 구면 보간, 크기는 선형입니다.
  */
-export function morphPose(unit: MorphUnit, a: number): MorphPose {
+export function morphPose(unit: MorphUnit, a: number, rise: readonly number[]): MorphPose {
   const { from } = unit;
   const to = unit.to ?? from;
   const u = unit.to ? unitProgress(unit, a) : 0;
   const e = smoother(u);
-  const center = lerp3(from.center, to.center, e);
+  const ride = unit.to ? riseOffset(rise, Math.min(unit.rank, frontRank(a))) : 0;
+  const start: Vec3 = [from.center[0], from.center[1] + ride, from.center[2]];
+  const center = lerp3(start, to.center, e);
   center[1] += MORPH.lift * Math.sin(Math.PI * e) * (1 - unit.rank * 0.6);
+  if (u > MORPH.overshootFrom && unit.to) {
+    const k = (u - MORPH.overshootFrom) / (1 - MORPH.overshootFrom);
+    const r = Math.hypot(to.center[0], to.center[2]);
+    const bump = MORPH.overshoot * Math.sin(Math.PI * k);
+    if (r > 1e-6) {
+      center[0] += (to.center[0] / r) * bump;
+      center[2] += (to.center[2] / r) * bump;
+    }
+  }
   const quat = slerp(from.quat, to.quat, e);
   const dims = lerp3(from.dims, to.dims, e);
   const offset = lerp3(from.screenOffset, to.screenOffset, e);
@@ -284,21 +420,67 @@ export function morphPose(unit: MorphUnit, a: number): MorphPose {
   return { center, quat, dims, screenCenter, screenSize, body: u < MORPH.swapBody ? "crt" : "future", progress: u };
 }
 
-/** 화면에 띄울 것 */
+/** 화면에 띄울 것. hidden은 그리지 않음(원작 탑의 채널 화면이 보이거나, 떨어져 나간 TV) */
 export type ScreenStage =
+  | { kind: "hidden" }
   | { kind: "static" }
-  | { kind: "tile"; tile: number }
+  | { kind: "black" }
+  | { kind: "white" }
+  | { kind: "tile"; tile: number; shade: number }
   | { kind: "merge"; span: 2 | 3; cell: MergeCell }
-  | { kind: "off" };
+  | { kind: "whole" };
 
-/** A에서 TV 한 대의 화면: 처음 지지직, 그다음 한 대씩, 2×2, 3×3, 다시 한 대씩. 떨어진 TV는 떨어져 나간 뒤 꺼짐 */
+const sec = (s: number) => s / SHIFT.forwardSeconds;
+
+/** 묶음이 바뀌는 A: 단이 잠긴 뒤 delay초 + 고리 둘레 순번 / 초당 개수 */
+export function mergeAt(unit: MorphUnit, delay: number, order: number): number {
+  return unit.lock + sec(delay + order / MORPH.merge.perSecond);
+}
+
+/** 바뀌는 순간의 검은 한 프레임과 흰 깜빡임: 바뀐 A(at)에서 a까지 */
+function transitionFlash(at: number, a: number): "black" | "white" | null {
+  const black = sec(MORPH.merge.black);
+  if (a < at + black) return "black";
+  if (a < at + black + sec(MORPH.merge.white)) return "white";
+  return null;
+}
+
+/** 끝의 하얘짐이 이 TV에 닿는 A(위에서 아래로) */
+export function whitenAt(unit: MorphUnit): number {
+  return MORPH.whole[1] + (1 - unit.height) * sec(MORPH.whiten);
+}
+
+/**
+ * A에서 TV 한 대의 화면. 남는 TV: 원작 채널(hidden) → 지지직 → 미래 그림(켜질 때 흰 깜빡임) → 도착 깜빡임 → 2×2 → 3×3 → 탑 전체 → 흰색.
+ * 떨어지는 TV: 원작 채널 → 지지직 → 꺼짐(검정) → 떨어져 나간 뒤 hidden.
+ */
 export function screenStage(unit: MorphUnit, a: number): ScreenStage {
-  if (unit.drop && a >= unit.drop.at) return { kind: "off" };
-  if (a < MORPH.glitchEnd) return { kind: "static" };
-  if (unit.drop) return { kind: "static" };
-  if (a >= MORPH.merge2[0] && a < MORPH.merge2[1] && unit.merge2) return { kind: "merge", span: 2, cell: unit.merge2 };
-  if (a >= MORPH.merge3[0] && a < MORPH.merge3[1] && unit.merge3) return { kind: "merge", span: 3, cell: unit.merge3 };
-  return { kind: "tile", tile: unit.tile };
+  if (a < unit.staticAt) return { kind: "hidden" };
+  if (unit.drop) {
+    if (a >= unit.drop.at) return { kind: "hidden" };
+    return a < MORPH.dropOff ? { kind: "static" } : { kind: "black" };
+  }
+  if (a < unit.tileAt) return { kind: "static" };
+  if (a < unit.tileAt + MORPH.blink) return { kind: "white" };
+  if (a >= whitenAt(unit)) return { kind: "white" };
+  if (a >= MORPH.whole[0]) return { kind: "whole" };
+  const u = unitProgress(unit, a);
+  if (u < MORPH.swapBody) return { kind: "tile", tile: unit.tile, shade: 1 };
+  if (u < MORPH.swapBody + MORPH.blink / (unit.end - unit.start)) return { kind: "white" };
+  if (unit.merge3) {
+    const at3 = mergeAt(unit, MORPH.merge.three, unit.merge3.order);
+    if (a >= at3) return transitionStage(transitionFlash(at3, a)) ?? { kind: "merge", span: 3, cell: unit.merge3 };
+  }
+  if (unit.merge2) {
+    const at2 = mergeAt(unit, MORPH.merge.two, unit.merge2.order);
+    if (a >= at2) return transitionStage(transitionFlash(at2, a)) ?? { kind: "merge", span: 2, cell: unit.merge2 };
+  }
+  if (unit.dimOrder >= 0 && a >= mergeAt(unit, MORPH.merge.two, unit.dimOrder)) return { kind: "tile", tile: unit.tile, shade: MORPH.merge.dim };
+  return { kind: "tile", tile: unit.tile, shade: 1 };
+}
+
+function transitionStage(flash: "black" | "white" | null): ScreenStage | null {
+  return flash ? { kind: flash } : null;
 }
 
 /** 표에서 A의 값(선형 보간) */
@@ -353,8 +535,32 @@ export function pushFromTower(
   return { x: Math.sin(angle) * want, z: Math.cos(angle) * want };
 }
 
-/** 2×2·3×3 묶음 칸의 그림 자리(UV): 왼쪽 아래 (u0, v0)과 크기 */
-export function cellUv(span: 2 | 3, cx: number, cy: number): { u0: number; v0: number; size: number } {
-  return { u0: cx / span, v0: cy / span, size: 1 / span };
+/**
+ * 2×2·3×3 묶음 칸의 그림 자리(UV, 0~1): 묶음 전체(span × span칸, 베젤 포함)를 한 그림으로 두고 이 칸의 화면 개구부가 덮는 부분만 잘라 씁니다.
+ * 그래서 베젤 자리는 그림이 가려진 것처럼 보이고, 사선이 베젤을 건너 어긋나지 않고 이어집니다. frame이 없으면 베젤 없는 칸(cx/span)입니다.
+ */
+export function cellUv(span: 2 | 3, cx: number, cy: number, frame?: TierFrame): { u0: number; u1: number; v0: number; v1: number } {
+  if (!frame) return { u0: cx / span, u1: (cx + 1) / span, v0: cy / span, v1: (cy + 1) / span };
+  const { pitchX, pitchY, screenW, screenH, screenX, screenY } = frame;
+  const left = cx * pitchX + pitchX / 2 + screenX - screenW / 2;
+  const bottom = cy * pitchY + pitchY / 2 + screenY - screenH / 2;
+  return {
+    u0: left / (span * pitchX),
+    u1: (left + screenW) / (span * pitchX),
+    v0: bottom / (span * pitchY),
+    v1: (bottom + screenH) / (span * pitchY),
+  };
 }
 
+/**
+ * 먼 자리에서 탑 전체가 그림 세 장(방위 120°씩)이 될 때: 방위 azimuth(atan2(x, z))가 속한 장(0~2)과 그 장 안의 가로 자리 u(0~1).
+ * center는 가운데 장의 가운데 방위(카메라 쪽)입니다. 세로 자리는 높이 / MorphPlan.top입니다.
+ */
+export function wholeCell(azimuth: number, center: number): { sector: number; u: number } {
+  const width = (Math.PI * 2) / 3;
+  const from = center - width / 2 - width;
+  let d = (azimuth - from) % (Math.PI * 2);
+  if (d < 0) d += Math.PI * 2;
+  const sector = Math.min(2, Math.floor(d / width));
+  return { sector, u: (d - sector * width) / width };
+}

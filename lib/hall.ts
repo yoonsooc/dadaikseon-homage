@@ -155,14 +155,11 @@ export function outsideHall(x: number, z: number, bodyRadius: number): boolean {
 }
 
 /**
- * 홀 밖의 캐릭터를 옮길 가장 가까운 홀 안쪽 바닥(y = 0). 같은 방위에서 벽 안쪽 rescueInset만큼(경사로 아래)이고,
- * 그 자리를 낮은 경사로가 막고 있으면 같은 방위의 탑과 경사로 사이 빈 바닥(rescueFallbackRadius)으로 옮깁니다.
- * 이 빈 바닥은 미래 탑의 밑동·디딤돌(약 9.3m)과 경사로 안쪽 끝(11.5m) 사이라 되감기 연출 중에도 탑에 박히지 않습니다.
+ * 홀 밖의 캐릭터를 옮길 홀 안쪽 바닥(y = 0): 같은 방위의 탑과 경사로 사이 빈 바닥(rescueRadius). 이 자리는 미래 탑의 밑동·디딤돌(약 9.3m)과
+ * 경사로 안쪽 끝(11.5m) 사이라 경사로에 막히지 않고 되감기 연출 중에도 탑에 박히지 않습니다. 벽 가까이(경사로 아래)로 옮기면 추적 카메라가
+ * 벽에 붙어 화면이 벽으로 찼습니다(Phase 13a 다듬기).
  */
-export function rescuePoint(x: number, z: number, character: HallTuning): { x: number; z: number } {
+export function rescuePoint(x: number, z: number): { x: number; z: number } {
   const angle = Math.hypot(x, z) > 1e-6 ? azimuth(x, z) : 0;
-  const at = (r: number) => ({ x: Math.sin(angle) * r, z: Math.cos(angle) * r });
-  const gap = at(HALL.wallRadius - ERA_SWITCH.rescueInset);
-  if (!rampBlocks(gap.x, gap.z, 0, character.stepHeight, character.height, character.radius)) return gap;
-  return at(ERA_SWITCH.rescueFallbackRadius);
+  return { x: Math.sin(angle) * ERA_SWITCH.rescueRadius, z: Math.cos(angle) * ERA_SWITCH.rescueRadius };
 }

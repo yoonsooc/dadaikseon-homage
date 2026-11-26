@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { HALL, RAMP } from "../config/hall.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { MORPH } from "../config/transition.ts";
+import { MORPH, SHIFT } from "../config/transition.ts";
 import { CHARACTER } from "../config/world.ts";
 import { buildOriginalTower } from "./originalTower.ts";
-import { buildMorph, cellUv, firstReach, morphPose, pushFromTower, screenStage, towerReachAt, towerTopAt } from "./morph.ts";
+import { buildMorph, cellUv, firstReach, frontRank, mergeAt, mergeTile, morphPose, pushFromTower, riseOffset, screenStage, towerReachAt, towerTopAt, wholeCell, type MorphUnit } from "./morph.ts";
 import { buildTower, towerColliders } from "./tower.ts";
 import { separation } from "./character.ts";
 
@@ -67,11 +67,11 @@ test("높이 순서를 지킴: 아래 TV는 아래 칸으로(순위 상관이 �
 
 test("A 0은 원작 자리, A 1은 미래 칸 자리(본체 가운데·회전·크기). 높이대가 아래일수록 먼저 출발", () => {
   for (const unit of PLAN.units) {
-    const at0 = morphPose(unit, 0);
+    const at0 = morphPose(unit, 0, PLAN.rise);
     assert.ok(close(at0.center, unit.from.center), "A 0");
     assert.equal(at0.body, "crt");
     if (!unit.to) continue;
-    const at1 = morphPose(unit, 1);
+    const at1 = morphPose(unit, 1, PLAN.rise);
     assert.ok(close(at1.center, FUTURE.tvs[unit.target].position), "A 1 자리");
     assert.ok(close(at1.dims, [CHASSIS.width * FUTURE.tvs[unit.target].scale, CHASSIS.height * FUTURE.tvs[unit.target].scale, CHASSIS.depth * FUTURE.tvs[unit.target].scale]));
     assert.equal(at1.body, "future");
@@ -124,27 +124,123 @@ test("자라는 탑이 캐릭터를 바깥으로 밀어냄: 경사로 안쪽 끝
   }
 });
 
-test("화면: 지지직 → 한 대씩 → 2×2 → 3×3 → 한 대씩. 묶음 안의 칸은 서로 다르고 같은 그림", () => {
-  const unit = PLAN.units.find((u) => u.merge2 && u.merge3)!;
-  assert.equal(screenStage(unit, 0.02).kind, "static");
-  assert.equal(screenStage(unit, (MORPH.glitchEnd + MORPH.merge2[0]) / 2).kind, "tile");
-  const two = screenStage(unit, (MORPH.merge2[0] + MORPH.merge2[1]) / 2);
-  assert.ok(two.kind === "merge" && two.span === 2);
-  const three = screenStage(unit, (MORPH.merge3[0] + MORPH.merge3[1]) / 2);
-  assert.ok(three.kind === "merge" && three.span === 3);
-  assert.equal(screenStage(unit, 0.85).kind, "tile");
-  // 3×3 묶음: 같은 묶음의 TV는 칸이 겹치지 않고 그림이 같음
-  const groups = new Map<number, Array<{ cx: number; cy: number; tile: number }>>();
-  for (const u of PLAN.units) if (u.merge3) groups.set(u.merge3.group, [...(groups.get(u.merge3.group) ?? []), u.merge3]);
-  let full = 0;
-  for (const cells of groups.values()) {
-    assert.equal(new Set(cells.map((c) => `${c.cx},${c.cy}`)).size, cells.length);
-    assert.equal(new Set(cells.map((c) => c.tile)).size, 1);
-    if (cells.length === 9) full++;
+test("성장 전선: 출발 전의 위쪽 TV는 원작 고리 모양 그대로 함께 올라타고, 아래는 미래 칸. 어느 순간에도 세 층이 함께 보임", () => {
+  // 올라탐 표는 0에서 시작해 줄지 않음
+  assert.equal(PLAN.rise[0], 0);
+  for (let i = 1; i < PLAN.rise.length; i++) assert.ok(PLAN.rise[i] >= PLAN.rise[i - 1]);
+  assert.ok(riseOffset(PLAN.rise, 1) > 12, `맨 위 올라탐 ${riseOffset(PLAN.rise, 1)}`);
+  const kept = PLAN.units.filter((u) => u.to);
+  for (const a of [0.3, 0.36, 0.42, 0.45]) {
+    const front = frontRank(a);
+    const waiting = kept.filter((u) => a < u.start);
+    // 출발 전 TV끼리의 높이 차는 원작 그대로(통째로 올라탐)
+    const ride = riseOffset(PLAN.rise, front);
+    for (const u of waiting.slice(0, 50)) {
+      const pose = morphPose(u, a, PLAN.rise);
+      assert.ok(Math.abs(pose.center[1] - (u.from.center[1] + ride)) < 1e-6 || u.rank < front, "올라탐");
+    }
+    const arrived = kept.filter((u) => a >= u.end).length;
+    const flying = kept.filter((u) => a > u.start && a < u.end).length;
+    assert.ok(waiting.length > 0 && flying > 0 && (a < 0.37 || arrived > 0), `A ${a}: 도착 ${arrived} 비행 ${flying} 대기 ${waiting.length}`);
   }
-  assert.ok(full > 60, `칸이 다 찬 3×3 묶음 ${full}개`);
-  assert.deepEqual(cellUv(3, 2, 1), { u0: 2 / 3, v0: 1 / 3, size: 1 / 3 });
-  // 떨어지는 TV는 떨어져 나간 뒤 꺼짐
-  const dropped = PLAN.units.find((u) => u.drop)!;
-  assert.equal(screenStage(dropped, dropped.drop!.at + 0.01).kind, "off");
+  // 출발하는 순간 이어짐(출발 직전·직후 자세 차이 작음)
+  for (const u of kept.filter((_, i) => i % 37 === 0)) {
+    const before = morphPose(u, u.start - 1e-5, PLAN.rise).center;
+    const after = morphPose(u, u.start + 1e-5, PLAN.rise).center;
+    assert.ok(Math.hypot(before[0] - after[0], before[1] - after[1], before[2] - after[2]) < 0.05, "출발에서 튐");
+  }
+  // 도착: 바깥으로 넘쳤다가(overshoot) 제자리
+  const unit = kept[400];
+  const near = morphPose(unit, unit.start + (unit.end - unit.start) * 0.96, PLAN.rise).center;
+  const r = (p: readonly number[]) => Math.hypot(p[0], p[2]);
+  assert.ok(r(near) > r(unit.to!.center) + MORPH.overshoot * 0.5, "넘침");
+});
+
+test("화면: 원작 채널 → 지지직(아래부터) → 미래 그림(아래부터, 흰 깜빡임) → 도착 깜빡임 → 2×2 → 3×3 → 탑 전체 → 흰색", () => {
+  const unit = PLAN.units.find((u) => u.merge2 && u.merge3 && u.rank > 0.2 && u.rank < 0.5)!;
+  assert.equal(screenStage(unit, 0).kind, "hidden");
+  assert.equal(screenStage(unit, unit.staticAt + 1e-4).kind, "static");
+  assert.equal(screenStage(unit, unit.tileAt + 1e-4).kind, "white");
+  assert.equal(screenStage(unit, unit.tileAt + MORPH.blink + 1e-4).kind, "tile");
+  const swap = unit.start + (unit.end - unit.start) * (MORPH.swapBody + 0.01);
+  assert.equal(screenStage(unit, swap).kind, "white");
+  const at2 = mergeAt(unit, MORPH.merge.two, unit.merge2!.order);
+  const at3 = mergeAt(unit, MORPH.merge.three, unit.merge3!.order);
+  assert.ok(at2 > unit.end && at3 > at2);
+  assert.equal(screenStage(unit, at2 + 0.0005).kind, "black");
+  assert.equal(screenStage(unit, at2 + (MORPH.merge.black + 0.02) / SHIFT.forwardSeconds).kind, "white");
+  const two = screenStage(unit, at2 + 0.01);
+  assert.ok(two.kind === "merge" && two.span === 2);
+  const three = screenStage(unit, at3 + 0.01);
+  assert.ok(three.kind === "merge" && three.span === 3);
+  assert.equal(screenStage(unit, (MORPH.whole[0] + MORPH.whole[1]) / 2).kind, "whole");
+  assert.equal(screenStage(unit, SHIFT.flash.start).kind, "white");
+  // 아래 TV가 먼저 지지직·그림
+  const low = PLAN.units.filter((u) => u.rank < 0.1);
+  const high = PLAN.units.filter((u) => u.rank > 0.9);
+  assert.ok(Math.max(...low.map((u) => u.staticAt)) < Math.min(...high.map((u) => u.staticAt)));
+  // 모든 남는 TV는 탑 전체 그림 전에 3×3(또는 큰 TV면 한 장)까지 감
+  for (const u of PLAN.units) if (u.merge3) assert.ok(mergeAt(u, MORPH.merge.three, u.merge3.order) < MORPH.whole[0], "3×3이 늦음");
+  // 셋째 줄은 2×2 동안 어두움
+  const third = PLAN.units.find((u) => u.dimOrder >= 0)!;
+  const dim = screenStage(third, mergeAt(third, MORPH.merge.two, third.dimOrder) + 0.01);
+  assert.ok(dim.kind === "tile" && dim.shade === MORPH.merge.dim);
+  // 떨어지는 TV: 지지직 → 꺼짐(검정) → 떨어져 나간 뒤 hidden. 위에서부터 떨어짐
+  const drops = PLAN.units.filter((u) => u.drop);
+  const dropped = drops[0];
+  assert.equal(screenStage(dropped, MORPH.dropOff + 1e-4).kind, dropped.drop!.at > MORPH.dropOff + 1e-4 ? "black" : "hidden");
+  assert.equal(screenStage(dropped, dropped.drop!.at + 0.01).kind, "hidden");
+  const top = drops.reduce((p, q) => (q.rank > p.rank ? q : p));
+  const bottom = drops.reduce((p, q) => (q.rank < p.rank ? q : p));
+  assert.ok(top.drop!.at < bottom.drop!.at);
+});
+
+test("묶음: 같은 묶음은 칸이 겹치지 않고 그림이 같음, 좌우 이웃 묶음은 그림이 다름(고리 끝까지)", () => {
+  for (const key of ["merge2", "merge3"] as const) {
+    const groups = new Map<number, Array<NonNullable<MorphUnit["merge2"]>>>();
+    for (const u of PLAN.units) {
+      const cell = u[key];
+      if (cell) groups.set(cell.group, [...(groups.get(cell.group) ?? []), cell]);
+    }
+    let full = 0;
+    for (const cells of groups.values()) {
+      assert.equal(new Set(cells.map((c) => `${c.cx},${c.cy}`)).size, cells.length);
+      assert.equal(new Set(cells.map((c) => c.tile)).size, 1);
+      if (cells.length === (key === "merge2" ? 4 : 9)) full++;
+    }
+    assert.ok(full > 60, `${key} 다 찬 묶음 ${full}개`);
+  }
+  for (let groups = 2; groups < 30; groups++) {
+    for (let tier = 0; tier < 4; tier++) {
+      for (let order = 0; order < groups; order++) {
+        const next = (order + 1) % groups;
+        assert.notEqual(mergeTile(order, groups, tier), mergeTile(next, groups, tier), `${groups}개 ${order}`);
+      }
+    }
+  }
+});
+
+test("그림 자리: 베젤을 뺀 개구부만 잘라 써 칸 사이가 이어짐(화면 0.96×0.72, 섀시 0.92 높이, 턱 0.13)", () => {
+  // 베젤 없는 칸
+  assert.deepEqual(cellUv(3, 2, 1), { u0: 2 / 3, u1: 1, v0: 1 / 3, v1: 2 / 3 });
+  // 베젤 보정: 가로 칸 간격 1.129m(첫 단 둘레 / 열 수 근처), 세로 0.92m
+  const frame = { pitchX: 1.129, pitchY: 0.92, screenW: 0.96, screenH: 0.72, screenX: 0, screenY: 0.03 };
+  const uv = cellUv(2, 0, 0, frame);
+  assert.ok(Math.abs(uv.u0 * 2 - 0.075) < 0.002 && Math.abs(uv.u1 * 2 - 0.925) < 0.002, JSON.stringify(uv));
+  assert.ok(Math.abs(uv.v0 * 2 - 0.141) < 0.002 && Math.abs(uv.v1 * 2 - 0.924) < 0.002, JSON.stringify(uv));
+  // 이웃 칸의 그림 자리는 겹치지 않고 베젤만큼 벌어짐
+  const right = cellUv(2, 1, 0, frame);
+  assert.ok(right.u0 > uv.u1 && Math.abs((right.u0 - uv.u1) * 2 * frame.pitchX - (frame.pitchX - frame.screenW)) < 1e-9);
+  // 계획의 단마다 칸 치수: 세로는 섀시 높이, 가로는 섀시 폭보다 조금 넓음
+  for (const f of PLAN.frames) {
+    assert.ok(Math.abs(f.pitchY - CHASSIS.height) < 1e-9);
+    assert.ok(f.pitchX > CHASSIS.width * 0.98 && f.pitchX < CHASSIS.width * 1.25, `가로 간격 ${f.pitchX}`);
+  }
+  // 탑 전체 그림: 방위 120°씩 세 장, 가운데 장의 가운데가 center
+  const c = 0.7;
+  const mid = wholeCell(c, c);
+  assert.ok(mid.sector === 1 && Math.abs(mid.u - 0.5) < 1e-9);
+  assert.equal(wholeCell(c - Math.PI / 3 - 0.01, c).sector, 0);
+  assert.equal(wholeCell(c + Math.PI / 3 + 0.01, c).sector, 2);
+  assert.equal(wholeCell(c + Math.PI, c).sector, 0);
 });

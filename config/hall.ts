@@ -79,8 +79,6 @@ export const HALL_LOOK = {
 export const ERA_SWITCH = {
   /** 미래에서 홀로 돌아올 때 홀 밖(벽 반지름 바깥)에 있으면 이 시간(s) 동안 암전하고 홀 안으로 옮깁니다. */
   rescueSeconds: 0.4,
-  /** 옮겨 놓을 자리: 벽에서 이만큼 안쪽(경사로 바깥 끝 아래, 그 방위의 첫 바퀴가 머리 위로 높으면 그대로 섬) */
-  rescueInset: 0.5,
-  /** 그 자리가 낮은 경사로에 막혀 있으면 대신 놓는 반지름(탑과 경사로 사이의 빈 바닥) */
-  rescueFallbackRadius: 10.6,
+  /** 옮겨 놓을 반지름(같은 방위, 탑과 경사로 사이의 빈 바닥). 되감기 카메라가 홀 안에서 캐릭터 옆에 섭니다(Phase 13a 다듬기). */
+  rescueRadius: 10.6,
 } as const;

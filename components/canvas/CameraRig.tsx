@@ -2,17 +2,18 @@ import { useEffect, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
 import { MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from "three";
-import { CINEMA } from "@/config/transition";
+import { CINEMA, SHIFT } from "@/config/transition";
 import { FOLLOW_CAMERA, INTRO } from "@/config/world";
 import { FOLLOW_MIN_CLEAR, dragView, followRig } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
-import { cinematicShot } from "@/lib/cinematic";
+import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
 import { canControl, useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { findTv } from "@/lib/tvs";
 import { hallClearFraction } from "@/lib/hall";
 import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
+import { BREAK_AT } from "./shiftPlan";
 import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody } from "./playerBody";
 
@@ -21,6 +22,8 @@ interface Flight {
   /** 도착 자세. null이면 추적 자세로 돌아가는 비행이고, 캐릭터가 움직일 수 있어 매 프레임 다시 구합니다. */
   to: CameraPose | null;
   progress: { t: number };
+  /** 미래 전환이 끝난 뒤의 비행: 출발 화각(영웅 자세)에서 추적 화각으로 함께 보간 */
+  fromFov?: number;
 }
 
 /** 시작 연출: 시작 구도(from)에서 매 프레임의 추적 자세까지. GSAP은 진행률만 움직입니다. */
@@ -37,6 +40,8 @@ const lookTarget = new Vector3();
 const aimTarget = new Vector3();
 const desired = new Vector3();
 const lookMatrix = new Matrix4();
+const viewAxis = new Vector3();
+const rollQuat = new Quaternion();
 
 /** 세로 화각을 바꿈(같으면 그대로). 연출이 끝나면 추적 카메라의 화각으로 돌아옵니다. */
 function setFov(camera: PerspectiveCamera, fov: number) {
@@ -70,8 +75,10 @@ export function CameraRig() {
   const anchor = useRef(new Vector3(playerBody.x, playerBody.y, playerBody.z));
   const clear = useRef(1);
   const follow = useRef<CameraPose>({ position: new Vector3(), quaternion: new Quaternion() });
-  /** 끝 시선(CINEMA.endPitch)을 정한 연출 번호 */
-  const endPitchRun = useRef(-1);
+  /** 끝난 뒤 추적 시선(CINEMA.endYaw·endPitch)을 정한 연출 번호 */
+  const endViewRun = useRef(-1);
+  /** 지난 프레임의 연출 단계(앞으로 가는 연출이 끝나는 프레임을 알아 추적 자세로 보간을 시작) */
+  const lastPhase = useRef(eraShift.state.phase);
 
   const pullback = followPullback(size);
 
@@ -196,6 +203,14 @@ export function CameraRig() {
     [],
   );
 
+  /** 끝난 뒤 추적 시선(연출마다 한 번): 캐릭터 방위에서 탑 쪽(+π) + endYaw, pitch는 endPitch */
+  const setEndView = (run: number) => {
+    if (endViewRun.current === run) return;
+    endViewRun.current = run;
+    followView.yaw = Math.atan2(playerBody.x, playerBody.z) + Math.PI + CINEMA.endYaw;
+    followView.pitch = CINEMA.endPitch;
+  };
+
   // GSAP은 진행률(t)만 움직이고, 실제 카메라 갱신은 렌더 루프에서 합니다.
   useFrame((state, delta) => {
     // 추적 자세: 기준점(캐릭터 머리 위)을 중심으로 시점 방향의 반대쪽으로 물러납니다. 시점의 높낮이(pitch)에 따라
@@ -246,17 +261,32 @@ export function CameraRig() {
         cameraFlight.active = false;
       }
     } else if (focusedId === null && eraShift.state.phase === "forward") {
-      // 먼 자리에 있는 동안 추적 시점을 올려다보게 바꿔 둠(CINEMA.endPitch). 바뀐 추적 자세는 다음 프레임부터 돌아오는 길의 끝이 됩니다.
-      if (eraShift.amount >= CINEMA.leave[0] && endPitchRun.current !== eraShift.run) {
-        endPitchRun.current = eraShift.run;
-        followView.pitch = Math.min(followView.pitch, CINEMA.endPitch);
-      }
-      // 미래 전환 연출: 추적 자세에서 홀 안의 넓은 자리, 무너진 벽 너머 먼 자리를 거쳐 다시 추적 자세로(lib/cinematic). A 0과 1에서 추적 자세 그대로입니다.
+      // 번쩍임 꼭대기(탑이 바뀜)에서 끝난 뒤의 추적 시선을 정해 둠: 탑 쪽에서 endYaw만큼 돌려 탑이 화면 한쪽으로 비껴 서고 경사로와 하늘이 열림
+      if (eraShift.amount >= SHIFT.swapAt) setEndView(eraShift.run);
+      // 미래 전환 연출: 추적 자세 → 홀 안 낮은 자리 → 지붕을 지나 먼 자리 → 영웅 자세(lib/cinematic). A 0은 추적 자세 그대로입니다.
       const shot = cinematicShot(
         eraShift.amount,
         eraShift.azimuth,
         { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        playerBody,
         size.width < size.height,
+      );
+      // 충돌의 흔들림(A의 함수)
+      const shake = cameraShake(eraShift.amount, BREAK_AT);
+      state.camera.position.set(shot.position[0] + shake.offset[0], shot.position[1] + shake.offset[1], shot.position[2] + shake.offset[2]);
+      introTarget.set(...shot.target);
+      state.camera.quaternion.setFromRotationMatrix(lookMatrix.lookAt(state.camera.position, introTarget, WORLD_UP));
+      if (shake.roll !== 0) {
+        viewAxis.set(0, 0, 1).applyQuaternion(state.camera.quaternion);
+        state.camera.quaternion.premultiply(rollQuat.setFromAxisAngle(viewAxis, shake.roll));
+      }
+      setFov(state.camera as PerspectiveCamera, shot.fov + shake.fov);
+    } else if (focusedId === null && eraShift.state.phase === "reverse") {
+      // 되감기: 암전 동안 홀 안 넓은 자리로 컷하고 마지막에 추적 자세로(lib/cinematic의 rewindShot)
+      const shot = rewindShot(
+        eraShift.state.elapsed,
+        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        playerBody,
       );
       state.camera.position.set(...shot.position);
       introTarget.set(...shot.target);
@@ -266,7 +296,28 @@ export function CameraRig() {
       state.camera.position.copy(pose.position);
       state.camera.quaternion.copy(pose.quaternion);
     }
-    if (eraShift.state.phase !== "forward") setFov(state.camera as PerspectiveCamera, FOLLOW_CAMERA.fov);
+    const phase = eraShift.state.phase;
+    // 앞으로 가는 연출이 끝난 프레임(끝까지 봤거나 건너뜀): 끝 시선을 정하고, 지금 카메라(영웅 자세)에서 추적 자세로 settle.camera초 보간
+    if (lastPhase.current === "forward" && phase === "idle" && focusedId === null && !run) {
+      setEndView(eraShift.run);
+      const progress = { t: 0 };
+      cameraFlight.active = true;
+      flight.current = {
+        from: { position: state.camera.position.clone(), quaternion: state.camera.quaternion.clone() },
+        to: null,
+        progress,
+        fromFov: (state.camera as PerspectiveCamera).fov,
+      };
+      tween.current?.kill();
+      tween.current = gsap.to(progress, { t: 1, duration: SHIFT.settle.camera, ease: "power2.inOut" });
+    }
+    lastPhase.current = phase;
+    const settling = flight.current?.fromFov;
+    if (settling !== undefined && flight.current) {
+      setFov(state.camera as PerspectiveCamera, MathUtils.lerp(settling, FOLLOW_CAMERA.fov, flight.current.progress.t));
+    } else if (phase !== "forward" && phase !== "reverse") {
+      setFov(state.camera as PerspectiveCamera, FOLLOW_CAMERA.fov);
+    }
     // 우선순위 -0.5: Player(-1)가 캐릭터를 옮긴 뒤, 화면 DOM(drei <Html>, 우선순위 0)이 자리를 계산하기 전에 실행합니다.
     // 같은 우선순위에서는 먼저 마운트된 쪽이 먼저 실행되므로, 0으로 두면 필드 TV의 DOM 화면이 한 프레임 전의 카메라로 놓여
     // 움직이는 동안 섀시보다 늦게 따라옵니다. 음수 우선순위는 자동 렌더를 끄지 않습니다.

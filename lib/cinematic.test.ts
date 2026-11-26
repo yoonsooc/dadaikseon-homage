@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { HALL, RAMP } from "../config/hall.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { CINEMA } from "../config/transition.ts";
-import { cinematicShot, gapHeight, monotone, type CameraShot } from "./cinematic.ts";
+import { CINEMA, COLLAPSE, SHAKE, SHIFT } from "../config/transition.ts";
+import { cameraShake, cinematicShot, heroShot, monotone, rewindShot, type CameraShot, type Subject } from "./cinematic.ts";
+import { azimuthGap, chunkLayout, releaseTimes } from "./collapse.ts";
 import { rampHeightAt, rampSolids, rampSweeps } from "./hall.ts";
-import { buildMorph, towerReachAt, towerTopAt } from "./morph.ts";
+import { buildMorph, firstReach, towerReachAt, towerTopAt } from "./morph.ts";
 import { buildOriginalTower } from "./originalTower.ts";
 import { buildTower } from "./tower.ts";
 
@@ -16,13 +17,31 @@ const PLAN = buildMorph(buildOriginalTower().units, FUTURE.tvs, {
   chassis: CHASSIS,
   screen: { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerX: SCREEN_CENTER[0], centerY: SCREEN_CENTER[1], centerZ: SCREEN_CENTER[2] },
 });
+const BREAK = firstReach(PLAN, HALL.ceiling - 0.5);
+const SPIRE_TOP = FUTURE.tiers.at(-1)!.yMax + TOWER.spire.height;
+const deg = Math.PI / 180;
 
-/** 시작할 때의 추적 자세: 캐릭터가 홀 바닥(반지름 r0)에 있고 카메라가 바깥쪽 뒤에 있음. 경사로 위(y)일 때도 */
-function follow(theta: number, r: number, y: number): CameraShot {
-  return { position: [Math.sin(theta) * r, y, Math.cos(theta) * r], target: [Math.sin(theta) * (r - 6), y, Math.cos(theta) * (r - 6)], fov: 42 };
+/** 시작할 때의 추적 자세: 카메라가 반지름 r·높이 y, 캐릭터는 그보다 6.5m 안쪽(발은 카메라 아래 2.4m) */
+function follow(theta: number, r: number, y: number): { shot: CameraShot; subject: Subject } {
+  const rc = Math.max(0, r - 6.5);
+  return {
+    shot: { position: [Math.sin(theta) * r, y, Math.cos(theta) * r], target: [Math.sin(theta) * (r - 6), y, Math.cos(theta) * (r - 6)], fov: 42 },
+    subject: { x: Math.sin(theta) * rc, y: Math.max(0, y - 2.4), z: Math.cos(theta) * rc },
+  };
 }
 
 const near = (a: readonly number[], b: readonly number[], eps = 1e-6) => a.every((v, i) => Math.abs(v - b[i]) < eps);
+const hitsRamp = (x: number, y: number, z: number, margin = 0.25) => rampSolids(x, z, margin).some((s) => y >= s.lo - margin && y <= s.hi + margin);
+
+/** 그 방위의 경사로 바퀴마다 위(캐릭터가 경사로에 서면 추적 카메라는 면에서 약 2.4m 위)와 바닥의 시작 자리들 */
+function starts(theta: number): Array<{ r: number; y: number }> {
+  const mid = RAMP.innerRadius + RAMP.width / 2;
+  const turns = rampSweeps(Math.sin(theta) * mid, Math.cos(theta) * mid).map(rampHeightAt);
+  return [{ r: 15.1, y: 2.44 }, { r: 9.8, y: 2.4 }, { r: 12.5, y: 2.4 }, ...turns.map((h) => ({ r: 14, y: h + 2.4 }))].filter((s) => {
+    const p = [Math.sin(theta) * s.r, s.y, Math.cos(theta) * s.r];
+    return !hitsRamp(p[0], p[1], p[2], 0.3);
+  });
+}
 
 test("단조 보간: 걸쇠에서 정확하고 사이에서 넘치지 않음, 같은 값 사이는 평평", () => {
   const t = [0, 1, 2, 3];
@@ -35,64 +54,142 @@ test("단조 보간: 걸쇠에서 정확하고 사이에서 넘치지 않음, �
   }
 });
 
-test("시작(A 0)과 끝(A 1)은 그 프레임의 추적 자세 그대로", () => {
+test("시작(A 0)은 그 프레임의 추적 자세 그대로, 끝(A 1)은 캐릭터 방위의 영웅 자세", () => {
   for (const theta of [0, 1, 2.5, 4]) {
-    const f = follow(theta, 15, 2.4);
-    const start = cinematicShot(0, theta, f);
-    const end = cinematicShot(1, theta, f);
-    assert.ok(near(start.position, f.position) && near(start.target, f.target) && start.fov === f.fov);
-    assert.ok(near(end.position, f.position) && near(end.target, f.target) && end.fov === f.fov);
+    const { shot, subject } = follow(theta, 15, 2.4);
+    const start = cinematicShot(0, theta, shot, subject);
+    assert.ok(near(start.position, shot.position) && near(start.target, shot.target) && start.fov === shot.fov);
+    const end = cinematicShot(1, theta, shot, subject);
+    const hero = heroShot(subject, false, 1);
+    assert.ok(near(end.position, hero.position) && near(end.target, hero.target) && end.fov === CINEMA.hero.fov);
+    assert.ok(Math.abs(Math.atan2(end.position[0], end.position[2]) - Math.atan2(subject.x, subject.z)) < 1e-9, "캐릭터 방위");
   }
 });
 
-test("경로가 경사로 판·난간에 박히지 않고, 자라는 탑과 1m 넘게 떨어지며, 홀 벽을 지날 때는 벽 조각이 다 떨어진 뒤", () => {
-  // 시작 자리: 홀 바닥(카메라 높이 2.44), 탑 가까이, 그리고 그 방위의 경사로 바퀴마다 그 위(캐릭터가 경사로에 서면 추적 카메라는 면에서 약 2.4m 위)
+test("경로: 경사로 판·난간에 박히지 않고, 자라는 탑과 1m 넘게 떨어지며, 천장 높이는 그 부채꼴이 떨어진 뒤 반지름 11.3m 안에서만, 벽은 서 있을 때 지나지 않음", () => {
+  const chunks = chunkLayout("desktop");
   for (let k = 0; k < 48; k++) {
     const theta = (k / 48) * Math.PI * 2;
-    const mid = RAMP.innerRadius + RAMP.width / 2;
-    const turns = rampSweeps(Math.sin(theta) * mid, Math.cos(theta) * mid).map(rampHeightAt);
-    const starts = [{ r: 15.1, y: 2.44 }, { r: 9.8, y: 2.4 }, ...turns.map((h) => ({ r: 14, y: h + 2.4 }))];
-    for (const s of starts) {
-      const p = [Math.sin(theta) * s.r, s.y, Math.cos(theta) * s.r];
-      if (rampSolids(p[0], p[2], 0.3).some((solid) => s.y >= solid.lo - 0.3 && s.y <= solid.hi + 0.3)) continue;
-      const f = follow(theta, s.r, s.y);
-      let prev = cinematicShot(0, theta, f).position;
-      for (let i = 1; i <= 400; i++) {
-        const a = i / 400;
-        const shot = cinematicShot(a, theta, f);
-        const [x, y, z] = shot.position;
+    const times = releaseTimes(chunks, BREAK, theta);
+    for (const s of starts(theta)) {
+      const { shot, subject } = follow(theta, s.r, s.y);
+      let prev = cinematicShot(0, theta, shot, subject).position;
+      for (let i = 1; i <= 500; i++) {
+        const a = i / 500;
+        const pose = cinematicShot(a, theta, shot, subject);
+        const [x, y, z] = pose.position;
         const r = Math.hypot(x, z);
-        const hit = rampSolids(x, z, 0.25).some((solid) => y >= solid.lo - 0.25 && y <= solid.hi + 0.25);
-        assert.ok(!hit, `방위 ${k} 시작 ${JSON.stringify(s)} A ${a.toFixed(3)}: 경사로 판 (r ${r.toFixed(2)}, y ${y.toFixed(2)})`);
-        // 탑: A에서의 밑동·꼭대기 안쪽이면 1m 넘게 떨어짐
-        if (y < towerTopAt(PLAN, a) && a > CINEMA.enter[1] && a < CINEMA.leave[0] + 0.05) assert.ok(r > towerReachAt(PLAN, a) + 1, `A ${a.toFixed(3)}: 탑에 너무 가까움 r ${r.toFixed(2)}`);
-        // 홀 벽(16m)을 지나는 때는 벽이 무너진 뒤(A 0.5 이후). 천장(22m)보다 위로는 홀 안에서 가지 않음
-        if (Math.abs(r - HALL.wallRadius) < 0.6 && a > CINEMA.enter[1] && a < CINEMA.leave[0]) assert.ok(a > 0.5, `A ${a}: 벽이 서 있을 때 벽을 지남`);
-        if (r < HALL.wallRadius && a < 0.6) assert.ok(y < HALL.ceiling - 1, `천장 위 ${y}`);
-        // 끊기지 않음(한 걸음 400분의 1에 3m 이하)
-        assert.ok(Math.hypot(x - prev[0], y - prev[1], z - prev[2]) < 3, `A ${a}: 튐`);
-        prev = shot.position;
+        const az = Math.atan2(x, z);
+        const where = `방위 ${k} 시작 ${JSON.stringify(s)} A ${a.toFixed(3)} (r ${r.toFixed(2)}, y ${y.toFixed(2)})`;
+        assert.ok(!hitsRamp(x, y, z), `${where}: 경사로 판`);
+        const middle = a > CINEMA.enter[1] && a < SHIFT.swapAt;
+        if (middle && y < towerTopAt(PLAN, a)) assert.ok(r > towerReachAt(PLAN, a) + 1, `${where}: 탑에 너무 가까움`);
+        if (middle && r < HALL.wallRadius + 0.6 && Math.abs(y - (HALL.ceiling + COLLAPSE.ceilingThickness / 2)) < 0.8) {
+          assert.ok(r < 11.3, `${where}: 천장을 11.3m 밖에서 지남`);
+          // 카메라 위의 천장 조각(같은 고리, 같은 부채꼴)은 0.6초 전에 이미 떨어짐
+          chunks.forEach((chunk, j) => {
+            if (chunk.kind !== "ceiling") return;
+            const inner = chunk.ring === 0 ? 0 : COLLAPSE.ringRadii[chunk.ring - 1];
+            const outer = COLLAPSE.ringRadii[chunk.ring];
+            const width = Math.PI / COLLAPSE.desktop.rings[chunk.ring];
+            if (r < inner - 0.5 || r > outer + 0.5 || azimuthGap(az, chunk.yaw) > width + 0.1) return;
+            assert.ok(a > times[j] + 0.6 / SHIFT.forwardSeconds, `${where}: 천장 조각 ${j}가 아직 있음`);
+          });
+        }
+        if (middle && Math.abs(r - (HALL.wallRadius + HALL.wallThickness / 2)) < 0.8 && y < HALL.ceiling + 0.5) {
+          chunks.forEach((chunk, j) => {
+            if (chunk.kind !== "wall" || azimuthGap(az, chunk.yaw) > Math.PI / COLLAPSE.desktop.columns + 0.05) return;
+            if (Math.abs(y - chunk.center[1]) > chunk.size[1] / 2 + 0.5) return;
+            assert.ok(a > times[j], `${where}: 서 있는 벽을 지남`);
+          });
+        }
+        // 끊기지 않음(한 걸음 500분의 1에 3m 이하)
+        assert.ok(Math.hypot(x - prev[0], y - prev[1], z - prev[2]) < 3, `${where}: 튐`);
+        prev = pose.position;
       }
     }
   }
 });
 
-test("먼 자리: 미래 탑 전체(첨탑 끝 37.6m)가 세로 화각 안에 들어옴(가로·세로 화면 모두)", () => {
+test("먼 자리: 미래 탑 전체(첨탑 끝)와 경사로 바깥 끝이 레터박스 안쪽 화각에 들어옴(가로·세로 화면)", () => {
   const theta = 0.7;
-  const f = follow(theta, 15, 2.4);
+  const { shot, subject } = follow(theta, 15, 2.4);
   for (const portrait of [false, true]) {
-    const shot = cinematicShot(CINEMA.leave[0], theta, f, portrait);
-    const r = Math.hypot(shot.position[0], shot.position[2]);
-    const half = (shot.fov / 2) * (Math.PI / 180);
-    const pitch = Math.atan2(shot.target[1] - shot.position[1], r);
-    const up = Math.atan2(TOWER.tiers.length * 2.8 + TOWER.spire.height - shot.position[1], r - 0.3);
-    const down = Math.atan2(-shot.position[1], r - RAMP.innerRadius);
-    assert.ok(up < pitch + half, `${portrait ? "세로" : "가로"} 첨탑이 위로 나감`);
-    assert.ok(down > pitch - half, `${portrait ? "세로" : "가로"} 바닥이 아래로 나감`);
+    // 가로 1440×900(띠 9vh), 세로 390×844(띠 4vh)
+    const aspect = portrait ? 390 / 844 : 1440 / 900;
+    const visible = portrait ? 0.92 : 0.82;
+    for (const a of [CINEMA.keys[4].at, CINEMA.keys[5].at]) {
+      const pose = cinematicShot(a, theta, shot, subject, portrait);
+      const r = Math.hypot(pose.position[0], pose.position[2]);
+      const tanHalf = Math.tan((pose.fov / 2) * deg);
+      const halfV = Math.atan(tanHalf * visible);
+      const halfH = Math.atan(tanHalf * aspect);
+      const pitch = Math.atan2(pose.target[1] - pose.position[1], r);
+      const up = Math.atan2(SPIRE_TOP - pose.position[1], r - 0.3);
+      const down = Math.atan2(-pose.position[1], r - RAMP.innerRadius);
+      const where = `${portrait ? "세로" : "가로"} A ${a.toFixed(3)}`;
+      assert.ok(up < pitch + halfV, `${where}: 첨탑이 위 띠에 잘림 (${(up / deg).toFixed(1)} / ${((pitch + halfV) / deg).toFixed(1)})`);
+      assert.ok(down > pitch - halfV, `${where}: 탑 밑동이 아래 띠에 잘림`);
+      assert.ok(Math.atan2(RAMP.innerRadius + RAMP.width, r) < halfH, `${where}: 경사로가 옆으로 나감`);
+    }
   }
-  // 두 바퀴 사이 높이: 아래 바퀴 위 gapClearance
-  for (let k = 0; k < 12; k++) {
-    const y = gapHeight((k / 12) * Math.PI * 2);
-    assert.ok(y >= CINEMA.gapClearance - 1e-9 && y < 6 + CINEMA.gapClearance);
+});
+
+test("영웅 자세: 첨탑 끝과 캐릭터의 발이 위아래 여유 안에 함께 들어옴(바닥·경사로 위, 가로·세로)", () => {
+  for (const portrait of [false, true]) {
+    for (const s of [
+      { r: 9.6, y: 0 },
+      { r: 10.6, y: 0 },
+      { r: 13.5, y: 4.5 },
+      { r: 13.5, y: 10.5 },
+      { r: 30, y: 0 },
+    ]) {
+      const theta = 1.3;
+      const subject = { x: Math.sin(theta) * s.r, y: s.y, z: Math.cos(theta) * s.r };
+      const pose = heroShot(subject, portrait, 1);
+      const r = Math.hypot(pose.position[0], pose.position[2]);
+      const half = (pose.fov / 2) * deg;
+      const pitch = Math.atan2(pose.target[1] - pose.position[1], r);
+      const up = Math.atan2(SPIRE_TOP - pose.position[1], r);
+      const down = Math.atan2(s.y - pose.position[1], Math.max(1, r - s.r));
+      const where = `${portrait ? "세로" : "가로"} ${JSON.stringify(s)}`;
+      assert.ok(up < pitch + half, `${where}: 첨탑이 잘림`);
+      assert.ok(down > pitch - half, `${where}: 발이 잘림`);
+      assert.ok(r >= CINEMA.hero.r - 1e-9, where);
+      assert.ok(Math.abs(pose.position[1] - (s.y + CINEMA.hero.lift)) < 1e-9);
+    }
   }
+});
+
+test("되감기 카메라: 처음부터 홀 안 넓은 자리(r 10.5), 끝은 추적 자세. 그 사이 경사로에 박히지 않고 끊기지 않음", () => {
+  for (let k = 0; k < 24; k++) {
+    const theta = (k / 24) * Math.PI * 2;
+    for (const s of starts(theta)) {
+      const { shot, subject } = follow(theta, s.r, s.y);
+      const first = rewindShot(0, shot, subject);
+      assert.ok(Math.abs(Math.hypot(first.position[0], first.position[2]) - CINEMA.rewind.r) < 1e-9);
+      assert.equal(first.fov, CINEMA.rewind.fov);
+      const end = rewindShot(SHIFT.reverseSeconds, shot, subject);
+      assert.ok(near(end.position, shot.position) && near(end.target, shot.target) && end.fov === shot.fov);
+      let prev = first.position;
+      for (let i = 1; i <= 300; i++) {
+        const t = (i / 300) * SHIFT.reverseSeconds;
+        const [x, y, z] = rewindShot(t, shot, subject).position;
+        assert.ok(!hitsRamp(x, y, z), `방위 ${k} ${JSON.stringify(s)} ${t.toFixed(2)}초: 경사로`);
+        assert.ok(Math.hypot(x - prev[0], y - prev[1], z - prev[2]) < 1.5, `방위 ${k} ${t.toFixed(2)}초: 튐`);
+        prev = [x, y, z];
+      }
+    }
+  }
+});
+
+test("흔들림: 충돌 전에는 없고, 충돌에 가장 크고 잦아듦. 화각은 잠깐 커짐", () => {
+  assert.deepEqual(cameraShake(BREAK - 0.01, BREAK), { offset: [0, 0, 0], roll: 0, fov: 0 });
+  const size = (t: number) => Math.hypot(...cameraShake(BREAK + t / SHIFT.forwardSeconds, BREAK).offset);
+  const early = Math.max(...Array.from({ length: 20 }, (_, i) => size(i * 0.005)));
+  const late = Math.max(...Array.from({ length: 20 }, (_, i) => size(0.7 + i * 0.005)));
+  assert.ok(early > SHAKE.amplitude * 0.5 && early < SHAKE.amplitude * 2, `처음 ${early}`);
+  assert.ok(late < SHAKE.ceilingAmplitude * 2 + 0.02, `0.7초 ${late}`);
+  assert.ok(cameraShake(BREAK + 0.01 / SHIFT.forwardSeconds, BREAK).fov > 0);
+  assert.equal(cameraShake(BREAK + (SHAKE.fovSeconds + 0.01) / SHIFT.forwardSeconds, BREAK).fov, 0);
 });
