@@ -58,7 +58,7 @@ test("조각 수: 데스크톱 150~300개(시나리오 6절), 휴대폰은 더 �
 
 const sec = (s: number) => s / SHIFT.forwardSeconds;
 
-test("무너지는 차례: 천장 고리 넷이 차례로(고리마다 카메라 쪽 부채꼴이 먼저) → 벽(카메라 반대쪽부터, 위쪽부터)", () => {
+test("무너지는 차례: 천장 고리 넷이 차례로(고리마다 카메라 쪽 부채꼴이 먼저) → 벽(먼 자리 쪽 부채꼴이 먼저, 나머지는 반대쪽부터, 위쪽부터)", () => {
   const chunks = chunkLayout("desktop");
   const camera = 0;
   const times = releaseTimes(chunks, BREAK, camera);
@@ -79,13 +79,21 @@ test("무너지는 차례: 천장 고리 넷이 차례로(고리마다 카메라
     const rest = list.filter((e) => azimuthGap(e.c.yaw, camera) >= COLLAPSE.rings.sector);
     assert.ok(Math.max(...inSector.map((e) => e.t)) < Math.min(...rest.map((e) => e.t)), `고리 ${ring} 부채꼴`);
   }
-  // 벽: 천장 다음. 카메라 반대쪽(먼 자리 방위 기준)이 먼저, 카메라 쪽이 마지막. 같은 줄에서는 위가 먼저
+  // 벽: 천장 다음. 먼 자리 방위의 부채꼴이 먼저 다 떨어지고(Phase 14c, 물러나는 카메라와 탑 사이), 그 밖은 반대쪽이 먼저이며
+  // 부채꼴 가장자리 옆이 마지막. 같은 줄에서는 위가 먼저
   const wall = entries.filter((e) => e.c.kind === "wall");
   assert.ok(Math.min(...wall.map((e) => e.t)) > ringMean(1));
   const front = camera + COLLAPSE.frontTurn;
-  const near = wall.filter((e) => azimuthGap(e.c.yaw, front) < 0.3);
+  const sector = COLLAPSE.wallFront.sector;
+  const inFront = wall.filter((e) => azimuthGap(e.c.yaw, front) < sector);
+  const outside = wall.filter((e) => azimuthGap(e.c.yaw, front) >= sector);
   const far = wall.filter((e) => azimuthGap(e.c.yaw, front) > Math.PI - 0.3);
-  assert.ok(Math.max(...far.map((e) => e.t)) < Math.min(...near.map((e) => e.t)));
+  const flank = outside.filter((e) => azimuthGap(e.c.yaw, front) < sector + 0.3);
+  assert.ok(inFront.length > 0 && flank.length > 0);
+  const frontLast = Math.max(...inFront.map((e) => e.t));
+  assert.ok(frontLast < Math.min(...flank.map((e) => e.t)), "부채꼴이 옆보다 늦음");
+  assert.ok(frontLast - BREAK < COLLAPSE.wallDelay + COLLAPSE.wallFront.spread + COLLAPSE.wallHeightSpread + COLLAPSE.jitter + 1e-9);
+  assert.ok(Math.max(...far.map((e) => e.t)) < Math.min(...flank.map((e) => e.t)), "반대쪽이 옆보다 늦음");
   const column = wall.filter((e) => e.c.yaw === wall[0].c.yaw).sort((a, b) => a.c.center[1] - b.c.center[1]);
   assert.ok(column[column.length - 1].t < column[0].t + 1e-9 + COLLAPSE.jitter, "위가 먼저");
   // 모두 번쩍임 전에 떨어짐

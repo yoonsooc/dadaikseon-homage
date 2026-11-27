@@ -6,7 +6,7 @@ import { TOWER } from "../config/tower.ts";
 import { MORPH, SHIFT } from "../config/transition.ts";
 import { CHARACTER } from "../config/world.ts";
 import { buildOriginalTower } from "./originalTower.ts";
-import { buildMorph, cellUv, firstReach, frontRank, mergeAt, mergeTile, morphPose, pushFromTower, riseOffset, screenStage, towerReachAt, towerTopAt, wholeCell, type MorphUnit } from "./morph.ts";
+import { buildMorph, cellUv, firstReach, frontRank, mergeAt, mergeTile, morphPose, pushFromTower, riseOffset, screenStage, towerReachAt, towerTopAt, wholeImage, wholeUv, type MorphUnit } from "./morph.ts";
 import { buildTower, towerColliders } from "./tower.ts";
 import { separation } from "./character.ts";
 
@@ -130,7 +130,8 @@ test("성장 전선: 출발 전의 위쪽 TV는 원작 고리 모양 그대로 �
   for (let i = 1; i < PLAN.rise.length; i++) assert.ok(PLAN.rise[i] >= PLAN.rise[i - 1]);
   assert.ok(riseOffset(PLAN.rise, 1) > 12, `맨 위 올라탐 ${riseOffset(PLAN.rise, 1)}`);
   const kept = PLAN.units.filter((u) => u.to);
-  for (const a of [0.3, 0.36, 0.42, 0.45]) {
+  // 장면의 초(Phase 13a의 12.5초 기준 A 0.3·0.36·0.42·0.45)로 적고 A로 바꿈(Phase 14c에 길이가 바뀜)
+  for (const a of [3.75, 4.5, 5.25, 5.625].map((t) => t / SHIFT.forwardSeconds)) {
     const front = frontRank(a);
     const waiting = kept.filter((u) => a < u.start);
     // 출발 전 TV끼리의 높이 차는 원작 그대로(통째로 올라탐)
@@ -141,7 +142,7 @@ test("성장 전선: 출발 전의 위쪽 TV는 원작 고리 모양 그대로 �
     }
     const arrived = kept.filter((u) => a >= u.end).length;
     const flying = kept.filter((u) => a > u.start && a < u.end).length;
-    assert.ok(waiting.length > 0 && flying > 0 && (a < 0.37 || arrived > 0), `A ${a}: 도착 ${arrived} 비행 ${flying} 대기 ${waiting.length}`);
+    assert.ok(waiting.length > 0 && flying > 0 && (a < 4.625 / SHIFT.forwardSeconds || arrived > 0), `A ${a}: 도착 ${arrived} 비행 ${flying} 대기 ${waiting.length}`);
   }
   // 출발하는 순간 이어짐(출발 직전·직후 자세 차이 작음)
   for (const u of kept.filter((_, i) => i % 37 === 0)) {
@@ -173,7 +174,14 @@ test("화면: 원작 채널 → 지지직(아래부터) → 미래 그림(아래
   assert.ok(two.kind === "merge" && two.span === 2);
   const three = screenStage(unit, at3 + 0.01);
   assert.ok(three.kind === "merge" && three.span === 3);
-  assert.equal(screenStage(unit, (MORPH.whole[0] + MORPH.whole[1]) / 2).kind, "whole");
+  // 탑 전체 그림: 장마다 같은 길이로 차례로, 바뀔 때 검은 끊김(Phase 14c)
+  const span = (MORPH.whole[1] - MORPH.whole[0]) / MORPH.wholeImages;
+  for (let k = 0; k < MORPH.wholeImages; k++) {
+    const start = MORPH.whole[0] + k * span;
+    assert.equal(screenStage(unit, start + 0.0005).kind, "black", `그림 ${k} 끊김`);
+    const held = screenStage(unit, start + span / 2);
+    assert.ok(held.kind === "whole" && held.image === k, `그림 ${k}`);
+  }
   assert.equal(screenStage(unit, SHIFT.flash.start).kind, "white");
   // 아래 TV가 먼저 지지직·그림
   const low = PLAN.units.filter((u) => u.rank < 0.1);
@@ -236,11 +244,18 @@ test("그림 자리: 베젤을 뺀 개구부만 잘라 써 칸 사이가 이어�
     assert.ok(Math.abs(f.pitchY - CHASSIS.height) < 1e-9);
     assert.ok(f.pitchX > CHASSIS.width * 0.98 && f.pitchX < CHASSIS.width * 1.25, `가로 간격 ${f.pitchX}`);
   }
-  // 탑 전체 그림: 방위 120°씩 세 장, 가운데 장의 가운데가 center
+  // 탑 전체 그림: 카메라 쪽(center)에서 본 평면 투영. 축은 가운데, 카메라에서 본 오른쪽이 u 1, 높이 top이 v 1
   const c = 0.7;
-  const mid = wholeCell(c, c);
-  assert.ok(mid.sector === 1 && Math.abs(mid.u - 0.5) < 1e-9);
-  assert.equal(wholeCell(c - Math.PI / 3 - 0.01, c).sector, 0);
-  assert.equal(wholeCell(c + Math.PI / 3 + 0.01, c).sector, 2);
-  assert.equal(wholeCell(c + Math.PI, c).sector, 0);
+  const mid = wholeUv(0, 0, 0, c, 9, 30);
+  assert.ok(Math.abs(mid.u - 0.5) < 1e-9 && mid.v === 0);
+  // 카메라(방위 c) 쪽 앞면의 점은 축과 같은 u, 카메라에서 본 오른쪽(시선 × 위) 끝은 u 1
+  const toward = wholeUv(Math.sin(c) * 8, 30, Math.cos(c) * 8, c, 9, 30);
+  assert.ok(Math.abs(toward.u - 0.5) < 1e-9 && toward.v === 1);
+  const rightEdge = wholeUv(Math.cos(c) * 9, 0, -Math.sin(c) * 9, c, 9, 30);
+  assert.ok(Math.abs(rightEdge.u - 1) < 1e-9);
+  // 장 길이는 0.6초 이상(읽히게), 검은 끊김은 장의 1/5 아래
+  const span = (MORPH.whole[1] - MORPH.whole[0]) / MORPH.wholeImages;
+  assert.ok(span * SHIFT.forwardSeconds >= 0.6, `장 ${(span * SHIFT.forwardSeconds).toFixed(2)}초`);
+  assert.ok(MORPH.wholeCut < (span * SHIFT.forwardSeconds) / 5);
+  assert.equal(wholeImage(MORPH.whole[1] - 1e-6).image, MORPH.wholeImages - 1);
 });

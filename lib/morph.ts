@@ -428,7 +428,7 @@ export type ScreenStage =
   | { kind: "white" }
   | { kind: "tile"; tile: number; shade: number }
   | { kind: "merge"; span: 2 | 3; cell: MergeCell }
-  | { kind: "whole" };
+  | { kind: "whole"; image: number };
 
 const sec = (s: number) => s / SHIFT.forwardSeconds;
 
@@ -463,7 +463,10 @@ export function screenStage(unit: MorphUnit, a: number): ScreenStage {
   if (a < unit.tileAt) return { kind: "static" };
   if (a < unit.tileAt + MORPH.blink) return { kind: "white" };
   if (a >= whitenAt(unit)) return { kind: "white" };
-  if (a >= MORPH.whole[0]) return { kind: "whole" };
+  if (a >= MORPH.whole[0]) {
+    const whole = wholeImage(a);
+    return whole.cut ? { kind: "black" } : { kind: "whole", image: whole.image };
+  }
   const u = unitProgress(unit, a);
   if (u < MORPH.swapBody) return { kind: "tile", tile: unit.tile, shade: 1 };
   if (u < MORPH.swapBody + MORPH.blink / (unit.end - unit.start)) return { kind: "white" };
@@ -553,14 +556,23 @@ export function cellUv(span: 2 | 3, cx: number, cy: number, frame?: TierFrame): 
 }
 
 /**
- * 먼 자리에서 탑 전체가 그림 세 장(방위 120°씩)이 될 때: 방위 azimuth(atan2(x, z))가 속한 장(0~2)과 그 장 안의 가로 자리 u(0~1).
- * center는 가운데 장의 가운데 방위(카메라 쪽)입니다. 세로 자리는 높이 / MorphPlan.top입니다.
+ * 먼 자리에서 탑 전체가 그림 한 장이 되는 동안(MORPH.whole) A에서 띄우는 그림의 번호(0 ~ wholeImages − 1)와, 바뀌는 순간의 검은 끊김인지.
+ * 그림마다 같은 길이를 받고, 첫 장을 포함해 그림이 바뀔 때마다 처음 wholeCut초는 탑 전체가 검습니다(채널을 돌리듯).
  */
-export function wholeCell(azimuth: number, center: number): { sector: number; u: number } {
-  const width = (Math.PI * 2) / 3;
-  const from = center - width / 2 - width;
-  let d = (azimuth - from) % (Math.PI * 2);
-  if (d < 0) d += Math.PI * 2;
-  const sector = Math.min(2, Math.floor(d / width));
-  return { sector, u: (d - sector * width) / width };
+export function wholeImage(a: number): { image: number; cut: boolean } {
+  const [from, to] = MORPH.whole;
+  const count = MORPH.wholeImages;
+  const span = (to - from) / count;
+  const image = Math.min(count - 1, Math.max(0, Math.floor((a - from) / span)));
+  return { image, cut: a - (from + image * span) < sec(MORPH.wholeCut) };
+}
+
+/**
+ * 탑 전체 그림의 자리: 먼 자리 카메라 쪽(방위 center, atan2(x, z))에서 본 평면 투영. 가로는 카메라에서 본 오른쪽으로 −halfWidth ~ halfWidth가
+ * u 0 ~ 1, 세로는 높이 0 ~ top이 v 0 ~ 1입니다. 방위로 감던 이전 방식(장마다 120°)과 달리 카메라에서 보이는 반쪽에 그림 한 장이 펴지고
+ * 원이 둥글게 보입니다(뒤쪽 반은 거울상이지만 보이지 않음).
+ */
+export function wholeUv(x: number, y: number, z: number, center: number, halfWidth: number, top: number): { u: number; v: number } {
+  const lateral = x * Math.cos(center) - z * Math.sin(center);
+  return { u: 0.5 + lateral / (2 * halfWidth), v: y / top };
 }

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HALL, RAMP } from "../config/hall.ts";
+import { ERA_SWITCH, HALL, RAMP } from "../config/hall.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
 import { CINEMA, COLLAPSE, SHAKE, SHIFT } from "../config/transition.ts";
@@ -111,6 +111,51 @@ test("경로: 경사로 판·난간에 박히지 않고, 자라는 탑과 1m 넘
   }
 });
 
+test("물러나기·먼 자리: 카메라에서 탑 밑동(앞면 아래 5m)까지의 시선이 서 있는 벽(떨어진 지 1초 안 된 조각 포함)을 지나지 않음(Phase 14c)", () => {
+  const chunks = chunkLayout("desktop");
+  const wallMid = HALL.wallRadius + HALL.wallThickness / 2;
+  const front = TOWER.tiers[0].radius;
+  const settle = 1.0 / SHIFT.forwardSeconds;
+  let checked = 0;
+  for (let k = 0; k < 16; k++) {
+    const theta = (k / 16) * Math.PI * 2;
+    const times = releaseTimes(chunks, BREAK, theta);
+    const { shot, subject } = follow(theta, 15, 2.4);
+    for (let i = 0; i <= 400; i++) {
+      const a = CINEMA.keys[3].at + ((SHIFT.swapAt - CINEMA.keys[3].at) * i) / 400;
+      const [cx, cy, cz] = cinematicShot(a, theta, shot, subject).position;
+      const rc = Math.hypot(cx, cz);
+      if (rc < wallMid + 0.5) continue;
+      const dx = cx / rc;
+      const dz = cz / rc;
+      for (const side of [-6, -3, 0, 3, 6]) {
+        const depth = Math.sqrt(front * front - side * side);
+        for (const h of [0.5, 2.5, 5]) {
+          const px = dx * depth + dz * side;
+          const pz = dz * depth - dx * side;
+          // 시선이 벽 반지름을 처음 지나는 자리(카메라 쪽)
+          const ex = px - cx;
+          const ez = pz - cz;
+          const qa = ex * ex + ez * ez;
+          const qb = 2 * (cx * ex + cz * ez);
+          const qc = cx * cx + cz * cz - wallMid * wallMid;
+          const t = (-qb - Math.sqrt(qb * qb - 4 * qa * qc)) / (2 * qa);
+          const y = cy + t * (h - cy);
+          if (y > HALL.ceiling) continue;
+          const az = Math.atan2(cx + t * ex, cz + t * ez);
+          checked++;
+          chunks.forEach((chunk, j) => {
+            if (chunk.kind !== "wall" || azimuthGap(az, chunk.yaw) > Math.PI / COLLAPSE.desktop.columns + 0.02) return;
+            if (Math.abs(y - chunk.center[1]) > chunk.size[1] / 2 + 0.3) return;
+            assert.ok(a > times[j] + settle, `방위 ${k} A ${a.toFixed(3)}(${(a * SHIFT.forwardSeconds).toFixed(2)}초) 밑동(${side}, ${h}) 시선이 서 있는 벽 ${j}(높이 ${y.toFixed(1)})를 지남`);
+          });
+        }
+      }
+    }
+  }
+  assert.ok(checked > 1000, `확인한 시선 ${checked}`);
+});
+
 test("먼 자리: 미래 탑 전체(첨탑 끝)와 경사로 바깥 끝이 레터박스 안쪽 화각에 들어옴(가로·세로 화면)", () => {
   const theta = 0.7;
   const { shot, subject } = follow(theta, 15, 2.4);
@@ -180,6 +225,33 @@ test("되감기 카메라: 처음부터 홀 안 넓은 자리(r 10.5), 끝은 �
         prev = [x, y, z];
       }
     }
+  }
+});
+
+test("되감기 넓은 자리: 구출 자리(r 10.6)의 캐릭터 머리가 띠 안 화면에 들고, 시선은 탑과 경사로 사이 길을 위로 봄(Phase 14c)", () => {
+  for (const phi of [0, 1.3, 2.9, 4.4]) {
+    const subject: Subject = { x: Math.sin(phi) * ERA_SWITCH.rescueRadius, y: 0, z: Math.cos(phi) * ERA_SWITCH.rescueRadius };
+    const { shot } = follow(phi, 15, 2.4);
+    const pose = rewindShot(SHIFT.reverseBlackout + 0.1, shot, subject);
+    const [px, py, pz] = pose.position;
+    const f = [pose.target[0] - px, pose.target[1] - py, pose.target[2] - pz];
+    const fl = Math.hypot(...f);
+    const fw = f.map((v) => v / fl);
+    // 카메라 기준의 오른쪽·위
+    const rl = Math.hypot(fw[2], fw[0]);
+    const right = [-fw[2] / rl, 0, fw[0] / rl];
+    const up = [right[1] * fw[2] - right[2] * fw[1], right[2] * fw[0] - right[0] * fw[2], right[0] * fw[1] - right[1] * fw[0]];
+    const tanHalf = Math.tan((pose.fov / 2) * deg);
+    for (const h of [1.2, 1.6]) {
+      const d = [subject.x - px, h - py, subject.z - pz];
+      const depth = d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2];
+      const sy = (d[0] * up[0] + d[1] * up[1] + d[2] * up[2]) / depth / tanHalf;
+      const sx = (d[0] * right[0] + d[1] * right[1] + d[2] * right[2]) / depth / tanHalf / (1440 / 900);
+      assert.ok(depth > 2, `방위 ${phi}: 캐릭터가 너무 가까움 ${depth.toFixed(2)}`);
+      assert.ok(Math.abs(sy) < 0.82 && Math.abs(sx) < 0.95, `방위 ${phi} 높이 ${h}: 캐릭터가 화면 밖 (${sx.toFixed(2)}, ${sy.toFixed(2)})`);
+    }
+    const pitch = Math.asin(fw[1]);
+    assert.ok(pitch > 15 * deg, `방위 ${phi}: 위를 보지 않음 ${(pitch / deg).toFixed(1)}`);
   }
 });
 

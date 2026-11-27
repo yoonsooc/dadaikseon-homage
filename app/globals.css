@@ -1468,8 +1468,10 @@ html[data-era-zoom] .era-final-toggle {
 @media (pointer: coarse) {
   html[data-era-caption] .era-final {
     --final-top: calc(var(--hud-top, 7rem) + 4.5rem);
-    /* 아래쪽의 조이스틱·버튼(휴대폰 390×844에서 아래 약 16.5rem) 위에서 끝남 */
-    --final-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 17rem);
+    /* 아래쪽 터치 조작의 가장 높은 버튼 위에서 끝남. 7b·7c에는 위·아래 시점 버튼 위에 깨기 버튼이 있어(Phase 13c) 그 위 끝이
+       --touch-bottom(안전 영역 + 7.25rem) + 8.2rem + 버튼 높이(약 4.95rem)입니다. 이전 값(17rem)은 깨기 버튼 전의 높이라 판 아래가
+       깨기 버튼에 덮였습니다(Phase 14c, 390×844에서 판 아래 51px). */
+    --final-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem + 8.2rem + 5rem + 0.75rem);
     right: calc(max(0.5rem, env(safe-area-inset-right)) + 5.5rem);
     width: auto;
   }
@@ -1478,6 +1480,12 @@ html[data-era-zoom] .era-final-toggle {
     top: calc(var(--hud-top, 7rem) + 1rem);
     bottom: auto;
     left: calc(50% - 2.75rem);
+  }
+
+  /* 판이 떠 있는 동안(7c가 지금 자막, 판 켬, 줌인 아님) 터치 기기의 한 줄 안내는 숨깁니다. 터치에서는 안내가 조작 버튼 위 가운데라
+     판 가운데 글 위에 겹쳤습니다(Phase 14c). 판을 끄면(글 숨기기) 다시 보입니다. 데스크톱은 안내가 HUD 아래 묶음(--hud-bottom) 안이라 겹치지 않습니다. */
+  html[data-era-caption="7c"]:not([data-era-final="off"]):not([data-era-zoom]) .hud-hint {
+    display: none;
   }
 }
 

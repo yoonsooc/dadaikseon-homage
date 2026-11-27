@@ -121,7 +121,8 @@ function azimuthSide(a: number, b: number): number {
 /**
  * 조각마다 떨어지는 A. breakAt은 탑 꼭대기가 천장에 닿는 A(lib/morph의 firstReach), cameraAzimuth는 연출을 시작할 때 카메라의 방위입니다.
  * 천장: 고리 넷이 충돌 뒤 rings.delays초에 차례로, 고리 안에서는 카메라 방위 ±sector 부채꼴이 먼저(그 위로 카메라가 올라감).
- * 벽: 충돌 + wallDelay에 시작해 카메라 반대쪽(먼 자리 방위 = 카메라 방위 + frontTurn 기준)에서 돌아오고, 같은 줄에서는 위가 먼저입니다.
+ * 벽: 충돌 + wallDelay에 시작합니다. 먼 자리 방위(카메라 방위 + frontTurn) ± wallFront.sector 부채꼴이 먼저 가운데에서 바깥으로 넘어지고
+ * (물러나는 카메라와 탑 밑동 사이를 비움), 나머지는 같은 때 반대쪽에서 시작해 부채꼴 가장자리까지 돌아옵니다. 같은 줄에서는 위가 먼저입니다.
  */
 export function releaseTimes(chunks: readonly Chunk[], breakAt: number, cameraAzimuth: number): number[] {
   const c = COLLAPSE;
@@ -132,9 +133,13 @@ export function releaseTimes(chunks: readonly Chunk[], breakAt: number, cameraAz
       const inSector = azimuthGap(chunk.yaw, cameraAzimuth) < c.rings.sector;
       return breakAt + sec(c.rings.delays[chunk.ring] ?? 0) + (inSector ? 0 : sec(c.rings.lag)) + noise * 0.5;
     }
-    const around = azimuthGap(chunk.yaw, front) / Math.PI;
+    const gap = azimuthGap(chunk.yaw, front);
     const high = 1 - chunk.center[1] / HALL.ceiling;
-    return breakAt + c.wallDelay + c.wallAzimuthSpread * (1 - around) + c.wallHeightSpread * high + noise;
+    const start = breakAt + c.wallDelay + c.wallHeightSpread * high + noise;
+    const sector = c.wallFront.sector;
+    if (gap < sector) return start + c.wallFront.spread * (gap / sector);
+    const around = (gap - sector) / (Math.PI - sector);
+    return start + c.wallAzimuthSpread * (1 - around);
   });
 }
 

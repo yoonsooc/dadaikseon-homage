@@ -20,9 +20,10 @@ import {
 } from "three";
 import { CHASSIS_SIZE } from "@/config/monitors";
 import { CRT_SIZES, CRT_SPECS, LCD_SIZES, type CrtSize, type LcdSize } from "@/config/originalTower";
+import { TOWER } from "@/config/tower";
 import { CINEMA, MORPH, SHIFT } from "@/config/transition";
 import { ballisticBody, rewindBody } from "@/lib/collapse";
-import { cellUv, morphPose, screenStage, wholeCell, type MorphPose } from "@/lib/morph";
+import { cellUv, morphPose, screenStage, wholeUv, type MorphPose } from "@/lib/morph";
 import { isLcdUnit } from "@/lib/restoration";
 import { ORIGINAL_LAYOUT } from "./activeWorld";
 import { CHASSIS, createTowerChassisGeometry } from "./crtGeometry";
@@ -67,30 +68,171 @@ const CAPACITY = (() => {
   return { crt, lcd, chassis: MORPH_PLAN.units.filter((u) => u.to).length };
 })();
 
-// ---------- 화면 아틀라스(512×512): gradient 넷(256×192씩) + 지지직 + 흰색 + 검정 ----------
+// ---------- 화면 아틀라스(512×1024): gradient 넷(256×192씩) + 지지직 + 흰색 + 검정, 아래 반은 탑 전체 그림(포스터) 셋 ----------
 const ATLAS = 512;
+const ATLAS_H = 1024;
 const CELL = { w: 256, h: 192 };
 const NOISE = { x: 0, y: 384, w: 256, h: 128 };
 const WHITE = { x: 256, y: 384, w: 128, h: 128 };
 const BLACK = { x: 384, y: 384, w: 128, h: 128 };
 type Rect = { x: number; y: number; w: number; h: number };
 const motifRect = (k: number): Rect => ({ x: (k % 2) * CELL.w, y: Math.floor(k / 2) * CELL.h, w: CELL.w, h: CELL.h });
+/** 탑 전체 그림 k의 자리(170×512). 그림 안의 자리는 lib/morph의 wholeUv(카메라 쪽 평면 투영)입니다. */
+const posterRect = (k: number): Rect => ({ x: k * 170, y: 512, w: 170, h: 512 });
+/** 탑 전체 그림이 덮는 가로 반폭(m): 맨 아래 단의 TV 앞면 반지름 + 여유 */
+const WHOLE_HALF = TOWER.tiers[0].radius + 0.3;
 
 /** 아틀라스의 자리(픽셀 사각형 안의 0~1 좌표, v는 아래가 0) → 텍스처 UV. 가장자리 1px은 이웃 칸이 번지지 않게 비웁니다. */
 function atlasU(rect: Rect, u: number): number {
   return (rect.x + 1 + Math.min(1, Math.max(0, u)) * (rect.w - 2)) / ATLAS;
 }
 function atlasV(rect: Rect, v: number): number {
-  return 1 - (rect.y + 1 + (1 - Math.min(1, Math.max(0, v))) * (rect.h - 2)) / ATLAS;
+  return 1 - (rect.y + 1 + (1 - Math.min(1, Math.max(0, v))) * (rect.h - 2)) / ATLAS_H;
+}
+
+/**
+ * 탑 전체 그림 세 장(Phase 14c): 멀리서 탑 실루엣(아래 폭 약 17m, 위로 좁아지는 계단꼴) 안에서 한눈에 읽히도록 단색 바탕에 굵은 도형 하나씩.
+ * 메시지(다다익선 → 과유불급)를 따라 셋: 0 지켜보는 눈(파랑 바탕, 흰 눈, 노란 홍채), 1 쏟아지는 알림(보라 바탕, 겹친 흰 말풍선과 주황 배지 999+),
+ * 2 넘치는 잔(짙은 청록 바탕, 흰 잔에서 주황 물이 넘쳐 흘러내림). 특정 상표의 로고를 닮은 도형(빨강·흰 동심원 과녁 등)은 쓰지 않습니다.
+ * 좌표는 미터(가로 −WHOLE_HALF ~ WHOLE_HALF, 세로 0 ~ top)로 그리고 칸에 늘려 넣습니다. 그러면 탑 위에서 원이 둥글게 보입니다.
+ */
+function drawPosters(ctx: CanvasRenderingContext2D) {
+  const top = MORPH_PLAN.top;
+  const W = WHOLE_HALF;
+  const paint = (k: number, draw: () => void) => {
+    const rect = posterRect(k);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rect.x, rect.y, rect.w, rect.h);
+    ctx.clip();
+    ctx.setTransform(rect.w / (2 * W), 0, 0, -rect.h / top, rect.x + rect.w / 2, rect.y + rect.h);
+    draw();
+    ctx.restore();
+  };
+  const circle = (x: number, y: number, radius: number, color: string) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  // 0 눈
+  paint(0, () => {
+    ctx.fillStyle = "#1238ff";
+    ctx.fillRect(-W, 0, 2 * W, top);
+    // 눈은 나선 경사로(먼 자리에서 탑 아래 약 1/3을 두름) 위, 단 반지름이 약 4.7m인 높이에 둡니다(Phase 14c 사진: 아래에 두면 경사로에 가림)
+    const cy = 17.5;
+    const half = 4.9;
+    const lid = 3;
+    ctx.beginPath();
+    ctx.moveTo(-half, cy);
+    ctx.quadraticCurveTo(0, cy + lid * 2, half, cy);
+    ctx.quadraticCurveTo(0, cy - lid * 2, -half, cy);
+    ctx.closePath();
+    ctx.fillStyle = "#ffffff";
+    ctx.fill();
+    circle(0, cy, 2.2, "#ffd400");
+    circle(0, cy, 1.1, "#000000");
+    circle(-0.6, cy + 0.7, 0.4, "#ffffff");
+    // 눈썹: 굵은 흰 호
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-3.6, cy + 4);
+    ctx.quadraticCurveTo(0, cy + 6.2, 3.6, cy + 4);
+    ctx.stroke();
+  });
+  // 1 쏟아지는 알림: 보라 바탕에 겹친 흰 말풍선 셋과 주황 배지 "999+"
+  paint(1, () => {
+    ctx.fillStyle = "#4a1fd1";
+    ctx.fillRect(-W, 0, 2 * W, top);
+    const bubble = (x: number, y: number, w: number, h: number, color: string) => {
+      const r = h * 0.35;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x - w / 2 + r, y - h / 2);
+      ctx.lineTo(x + w / 2 - r, y - h / 2);
+      ctx.quadraticCurveTo(x + w / 2, y - h / 2, x + w / 2, y - h / 2 + r);
+      ctx.lineTo(x + w / 2, y + h / 2 - r);
+      ctx.quadraticCurveTo(x + w / 2, y + h / 2, x + w / 2 - r, y + h / 2);
+      ctx.lineTo(x - w / 2 + r, y + h / 2);
+      ctx.quadraticCurveTo(x - w / 2, y + h / 2, x - w / 2, y + h / 2 - r);
+      ctx.lineTo(x - w / 2, y - h / 2 + r);
+      ctx.quadraticCurveTo(x - w / 2, y - h / 2, x - w / 2 + r, y - h / 2);
+      ctx.closePath();
+      ctx.fill();
+      // 말꼬리
+      ctx.beginPath();
+      ctx.moveTo(x - w * 0.22, y - h / 2 + 0.1);
+      ctx.lineTo(x - w * 0.34, y - h / 2 - h * 0.45);
+      ctx.lineTo(x - w * 0.02, y - h / 2 + 0.1);
+      ctx.closePath();
+      ctx.fill();
+    };
+    // 탑 칸(약 1m)으로 읽히도록 굵은 도형만 씁니다(글자는 칸에 뭉개져 빼었음). 맨 앞의 큰 말풍선은 나선 경사로(아래 약 1/3) 위,
+    // 그 위로 작아지며 쌓이는 말풍선 둘이 "쏟아진다"를 보이고, 큰 말풍선 오른쪽 위에 흰 테두리의 주황 배지가 붙습니다.
+    bubble(-0.6, 17.2, 8.4, 6, "#ffffff");
+    bubble(0.4, 24.2, 6.4, 3.6, "#c9bcff");
+    bubble(-0.2, 29, 4, 2.4, "#8f78ff");
+    // 큰 말풍선 안의 굵은 줄 셋(글자 대신)
+    ctx.fillStyle = "#4a1fd1";
+    for (let k = 0; k < 3; k++) ctx.fillRect(-3.8, 18.9 - k * 1.7, k === 2 ? 3.8 : 5.8, 0.9);
+    circle(2.2, 20.9, 2.1, "#ffffff");
+    circle(2.2, 20.9, 1.55, "#ff5a00");
+  });
+  // 2 넘치는 잔(과유불급): 짙은 청록 바탕, 흰 잔에서 주황 물이 넘쳐 양옆으로 흘러내림
+  paint(2, () => {
+    ctx.fillStyle = "#003d47";
+    ctx.fillRect(-W, 0, 2 * W, top);
+    // 탑 칸(약 1m)에서 읽히도록 잔의 테두리를 굵게(1.1m), 잔은 경사로 위(12~22m)에 둡니다. 위로 좁아지는 단(22m 근처 반지름 4.05m) 안에 듭니다.
+    const rim = 22;
+    const base = 12.5;
+    const rimHalf = 3.5;
+    const baseHalf = 2.4;
+    // 흘러내리는 물(잔 뒤에 먼저): 테두리에서 양옆으로 넘쳐 땅까지
+    ctx.fillStyle = "#ff8a1a";
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(side * (rimHalf - 1), rim + 0.8);
+      ctx.quadraticCurveTo(side * (rimHalf + 1.4), rim + 1.4, side * (rimHalf + 1.2), rim - 2.5);
+      ctx.lineTo(side * (rimHalf + 1.3), 0);
+      ctx.lineTo(side * (rimHalf - 0.1), 0);
+      ctx.lineTo(side * (rimHalf - 0.1), rim - 2);
+      ctx.closePath();
+      ctx.fill();
+    }
+    // 잔 안의 물과 테두리 위로 볼록하게 넘친 물머리
+    ctx.beginPath();
+    ctx.moveTo(-baseHalf, base);
+    ctx.lineTo(baseHalf, base);
+    ctx.lineTo(rimHalf, rim);
+    ctx.quadraticCurveTo(0, rim + 3.6, -rimHalf, rim);
+    ctx.closePath();
+    ctx.fill();
+    // 잔: 굵은 흰 테두리와 굽
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 1.1;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-rimHalf, rim);
+    ctx.lineTo(-baseHalf, base);
+    ctx.lineTo(baseHalf, base);
+    ctx.lineTo(rimHalf, rim);
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(-0.55, base - 2.4, 1.1, 2.4);
+    ctx.fillRect(-2.4, base - 3.2, 4.8, 1);
+  });
 }
 
 function createAtlas(): { canvas: HTMLCanvasElement; texture: CanvasTexture } {
   const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = ATLAS;
+  canvas.width = ATLAS;
+  canvas.height = ATLAS_H;
   const ctx = canvas.getContext("2d");
   if (ctx) {
     ctx.fillStyle = "#000";
-    ctx.fillRect(0, 0, ATLAS, ATLAS);
+    ctx.fillRect(0, 0, ATLAS, ATLAS_H);
     // 지지직: 회색 낟알
     const image = ctx.createImageData(NOISE.w, NOISE.h);
     let s = 9;
@@ -103,6 +245,7 @@ function createAtlas(): { canvas: HTMLCanvasElement; texture: CanvasTexture } {
     ctx.putImageData(image, NOISE.x, NOISE.y);
     ctx.fillStyle = "#fff";
     ctx.fillRect(WHITE.x, WHITE.y, WHITE.w, WHITE.h);
+    drawPosters(ctx);
   }
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
@@ -181,7 +324,7 @@ function stageCode(stage: ReturnType<typeof screenStage>): number {
     case "white":
       return 3;
     case "whole":
-      return -2;
+      return -2 - stage.image;
     case "tile":
       return 10 + stage.tile * 2 + (stage.shade < 1 ? 1 : 0);
     case "merge":
@@ -286,9 +429,8 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
     const U = uvAttr.array as Float32Array;
     const C = colorAttr.array as Float32Array;
     let paint = false;
-    // 탑 전체 그림의 가운데 장: 먼 자리의 방위(카메라 쪽)
+    // 탑 전체 그림을 펴는 방위: 먼 자리의 카메라 쪽(평면 투영의 시선)
     const wholeCenter = eraShift.azimuth + (CINEMA.keys[4].turn + CINEMA.keys[5].turn) / 2;
-    const wholeWidth = (Math.PI * 2) / 3;
 
     MORPH_PLAN.units.forEach((unit, i) => {
       const drop = unit.drop;
@@ -387,19 +529,12 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
           break;
         }
         case "whole": {
-          // 판의 가운데 방위로 장을 고르고, 꼭짓점마다 방위·높이로 그 장 안의 자리
-          const center = Math.atan2(pose!.screenCenter[0], pose!.screenCenter[2]);
-          const cell = wholeCell(center, wholeCenter);
-          const rect = motifRect(cell.sector);
+          // 그 차례의 그림 한 장을 먼 자리 카메라 쪽에서 본 평면 투영으로 꼭짓점마다 펴 붙임
+          const rect = posterRect(stage.image);
           for (let v = 0; v < 4; v++) {
-            const x = P[p + v * 3];
-            const y = P[p + v * 3 + 1];
-            const z = P[p + v * 3 + 2];
-            let d = Math.atan2(x, z) - center;
-            if (d > Math.PI) d -= Math.PI * 2;
-            if (d < -Math.PI) d += Math.PI * 2;
-            U[t + v * 2] = atlasU(rect, cell.u + d / wholeWidth);
-            U[t + v * 2 + 1] = atlasV(rect, y / MORPH_PLAN.top);
+            const uv = wholeUv(P[p + v * 3], P[p + v * 3 + 1], P[p + v * 3 + 2], wholeCenter, WHOLE_HALF, MORPH_PLAN.top);
+            U[t + v * 2] = atlasU(rect, uv.u);
+            U[t + v * 2 + 1] = atlasV(rect, uv.v);
           }
           break;
         }
