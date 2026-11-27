@@ -43,6 +43,7 @@ import { Hall } from "./Hall";
 import { Restoration } from "./Restoration";
 import { restorePhysics } from "./restorePlan";
 import { MorphTower } from "./MorphTower";
+import { Plinth } from "./Plinth";
 import { NOISE_PLAN, Noise } from "./Noise";
 import { noisePhysics, noiseSignals } from "./noiseSignals";
 import { MonitorCluster } from "./MonitorCluster";
@@ -355,7 +356,7 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         // 7b 노이즈·7c 질문: 상태(state), 봇 무리(crowd: removeBot·occupancy를 붙일 곳), 물리 몸(physics), 복제·낙하 계획의 수(plan)
         noise: { signals: noiseSignals, physics: noisePhysics, plan: NOISE_PLAN },
         // Phase 13c: 탈출(signals: 시각 elapsed·towerDown·건너뛰기 skip), 깨기(breaks: 게이지 hold·깬 화면 breaks·금 간 cracked),
-        // 쓰러진 것의 걷기 충돌체(fallen), 검증용 시작(start(azimuth)). 안테나에 세우려면 body를 맨 위 턱(y ≈ 33.64)에 둡니다.
+        // 쓰러진 것의 걷기 충돌체(fallen), 검증용 시작(start(azimuth)). 안테나에 세우려면 body를 맨 위 턱(y ≈ 34.39, 받침 0.75m 포함)에 둡니다.
         escape: { signals: escapeSignals, breaks: breakSignals, fallen: fallenColliders, start: startEscape, movers: moverSignals },
       },
     });
@@ -423,6 +424,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         npc={<Npc onStopUser={backToGrid} />}
       />
       <MorphTower atlas={atlas} />
+      {/* 미래 탑 밑의 받침(Phase 16a). EraWorld 뒤에 두어 이번 프레임의 eraLight(7c 어둡게 포함)를 읽습니다. */}
+      <Plinth />
       <Collapse />
       <Player onInteract={activateTv} />
       <CameraRig />

@@ -10,6 +10,7 @@ import {
   bigColliders,
   bigTvFrame,
   buildTower,
+  towerPlinth,
   nearestRow,
   pickEntrance,
   tierCoreRadius,
@@ -55,6 +56,8 @@ export function towerBigFrame(size: number) {
 }
 /** 타워를 점프로 오르는 나선 계단. 디딤돌로 쓰는 TV는 TOWER_TVS에서 이미 밀려 나온 자리에 있습니다. */
 export const TOWER_FLIGHTS = tower.flights;
+/** 탑 밑의 둥근 계단식 받침(Phase 16a). 아래에서 위로, 단마다 원기둥 하나 */
+export const TOWER_PLINTH = towerPlinth(TOWER, tower.tiers);
 
 const TOWER_ACCENT = "#f4f4f5";
 
@@ -87,7 +90,7 @@ export function findTv(id: string | null | undefined): TvUnit | undefined {
  * (고르는 규칙은 lib/tower.ts의 pickEntrance).
  */
 export function towerEntrance(screens: Record<string, ScreenState>): TvUnit | undefined {
-  const eyeRow = nearestRow(TOWER_TIERS[0], CHASSIS, INTERACTION.eyeHeight);
+  const eyeRow = nearestRow(TOWER_TIERS[0], CHASSIS, TOWER_TIERS[0].yMin + INTERACTION.eyeHeight); // 받침(Phase 16a) 위에 선 눈높이
   const row = TOWER_TVS.flatMap((tv) =>
     tv.tower?.tier === 0 && tv.tower.row === eyeRow ? [{ id: tv.id, column: tv.tower.column }] : [],
   );

@@ -53,6 +53,24 @@ export function panelFit(
   };
 }
 
+/**
+ * 포인터 판정 상자(Phase 16a): 2026 패널의 몸(Body)은 그림 자리가 뚫린 테두리라 화면 한가운데를 누른 광선이 몸을 맞히지 못하고
+ * 뒤의 속 기둥에 막혔습니다. 그래서 판정은 몸의 경계 상자와 그림 자리(TV 로컬, 앞면 z)를 함께 덮는 상자로 합니다.
+ * 앞면은 몸과 그림 가운데 더 앞, 두께는 적어도 minDepth입니다.
+ */
+export function panelHitBox(
+  bounds: { min: readonly [number, number, number]; max: readonly [number, number, number] },
+  picture: { width: number; height: number; center: readonly [number, number, number] },
+  minDepth: number,
+): { min: [number, number, number]; max: [number, number, number] } {
+  const [cx, cy, cz] = picture.center;
+  const front = Math.max(bounds.max[2], cz);
+  return {
+    min: [Math.min(bounds.min[0], cx - picture.width / 2), Math.min(bounds.min[1], cy - picture.height / 2), Math.min(bounds.min[2], front - minDepth)],
+    max: [Math.max(bounds.max[0], cx + picture.width / 2), Math.max(bounds.max[1], cy + picture.height / 2), front],
+  };
+}
+
 // ---------- 안테나 ----------
 
 export interface AntennaConfig {

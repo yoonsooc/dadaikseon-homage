@@ -5,7 +5,7 @@ import type { Collider } from "@/lib/character";
 import type { Interactable } from "@/lib/interaction";
 import { NPC_ID } from "@/lib/npc";
 import { towerColliders, towerSidePoint, towerStandPoint } from "@/lib/tower";
-import { ALL_TVS, CHASSIS, FIELD_TVS, TOWER_BIG_COLLIDERS, TOWER_FLIGHTS, TOWER_TIERS, type TvUnit } from "@/lib/tvs";
+import { ALL_TVS, CHASSIS, FIELD_TVS, TOWER_BIG_COLLIDERS, TOWER_FLIGHTS, TOWER_PLINTH, TOWER_TIERS, type TvUnit } from "@/lib/tvs";
 
 // TV 배치에서 파생되는 값: 충돌체, C 키 대상 지점, 줌인할 때 서는 자리.
 // TV는 Y축으로만 돌려 세우므로(충돌 판정의 전제) 화면이 보는 방향은 요 하나로 정해집니다.
@@ -32,7 +32,7 @@ export const WORLD_COLLIDERS: Collider[] = [
       yMax: tv.position[1] + (CHASSIS.height * tv.scale) / 2,
     }),
   ),
-  ...towerColliders(TOWER_TIERS, TOWER.antenna, TOWER_FLIGHTS),
+  ...towerColliders(TOWER_TIERS, TOWER.antenna, TOWER_FLIGHTS, TOWER_PLINTH),
   // 앞으로 내민 큰 TV. 디딤돌처럼 턱을 가로막고, 위에서 내려오면 그 위에 설 수 있습니다.
   ...TOWER_BIG_COLLIDERS,
 ];
@@ -55,7 +55,7 @@ export const WORLD_INTERACTABLES: Interactable[] = ALL_TVS.flatMap((tv) => {
  * 앞으로 내민 큰 TV가 턱을 막은 자리(그 TV와 그 위아래·바로 옆의 TV)도 같은 턱에서 그 옆에 섭니다.
  */
 export function standPoint(tv: TvUnit): { x: number; y: number; z: number; yaw: number } {
-  if (tv.tower) return towerStandPoint(tv.tower, TOWER_TIERS, CHARACTER, TOWER.standOff, TOWER_FLIGHTS, TOWER_BIG_COLLIDERS);
+  if (tv.tower) return towerStandPoint(tv.tower, TOWER_TIERS, CHARACTER, TOWER.standOff, TOWER_FLIGHTS, TOWER_BIG_COLLIDERS, TOWER_PLINTH);
   const front = heading(tv);
   const reach = (CHASSIS.depth * tv.scale) / 2 + INTERACTION.standOff;
   return {
@@ -72,7 +72,7 @@ export function standPoint(tv: TvUnit): { x: number; y: number; z: number; yaw: 
  */
 export function sidePoint(tv: TvUnit, offset: number): { x: number; y: number; z: number; yaw: number } {
   if (tv.tower) {
-    return towerSidePoint(tv.tower, TOWER_TIERS, CHARACTER, TOWER.standOff, offset, TOWER_FLIGHTS, TOWER_BIG_COLLIDERS);
+    return towerSidePoint(tv.tower, TOWER_TIERS, CHARACTER, TOWER.standOff, offset, TOWER_FLIGHTS, TOWER_BIG_COLLIDERS, TOWER_PLINTH);
   }
   const stand = standPoint(tv);
   // 서 있는 사람 기준 오른쪽은 (-cos yaw, sin yaw)입니다.

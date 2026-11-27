@@ -4,7 +4,7 @@
 
 // 필드 TV와 같은 크기(scale 1)의 TV를 3줄 × 12단으로 쌓습니다. 칸은 999개이고, 그중 일부를 큰 TV(2×2칸, 3×3칸)
 // 한 대로 바꿔 지금은 901대입니다(아래 big). 한 줄의 칸 수는 아래 단부터 48/44/40/37/33/29/26/22/19/15/12/8입니다.
-// 밑지름 17.2m, TV가 쌓인 높이 33.6m, 첨탑 끝 37.6m.
+// 밑지름 17.2m, TV가 쌓인 높이 33.6m(받침 0.75m 위에서, Phase 16a). 꼭대기 안테나 8m(antenna).
 //
 // 한 단의 높이가 2.80m라서 더블점프(약 1.3m) 한 번으로는 오르지 못합니다. 그래서 단마다 TV 세 대를 바깥으로 밀어내
 // 디딤돌 둘(+0.92m, +1.84m)을 만들었습니다. 디딤돌을 차례로 밟으면 그 단의 턱(+2.80m)에 서고, 12단의 디딤돌이
@@ -28,6 +28,21 @@ export const TOWER = {
   gap: 0.025,
   /** 단마다 맨 위에 얹는 턱 판의 두께(m). 그 위가 캐릭터가 서는 바닥입니다. */
   plate: 0.04,
+  /**
+   * 미래 탑 밑의 둥근 계단식 받침(Phase 16a, "바닥에 너무 딱 붙어 있다"). 아래에서 위로 count단, 단마다 rise(m) 높고, 맨 위 단은 맨 아래 단 TV 앞면의
+   * 모서리(outerRadius)보다 lip(m) 바깥까지(맨 아래 단 TV에 줌인할 때 서는 자리 standOff + 계단의 push가 맨 위 단 안에 들도록), 그 아래 단은 tread(m)씩 더 바깥까지 나옵니다. 맨 아래 단의 TV가 count × rise만큼 올라섭니다.
+   * 오르기: rise가 걸어 넘는 턱(config/world의 stepHeight 0.05m)보다 높아 한 단씩 점프(약 0.65m)로 오릅니다. tread는 캐릭터(지름 0.48m)가 설 수 있게 0.55m 이상.
+   * 단 모서리마다 가는 발광 띠(light: 폭·높이 m, 발광 배율). 세기는 탑의 다른 빛처럼 7c의 eraLight·새벽을 따릅니다(components/canvas/Plinth).
+   */
+  plinth: {
+    count: 3,
+    rise: 0.25,
+    tread: 0.7,
+    lip: 2.4,
+    light: { width: 0.035, height: 0.018, intensity: 2.2, color: "#8fd8ff" },
+    /** 콘크리트 겉(14b 표면 질감의 field 맵): 반복 주기(m), 노멀 세기, 거칠기, 바탕색(field 바닥보다 조금 밝게) */
+    surface: { period: 3, normalScale: 0.8, roughness: 0.86, color: "#9aa0a8" },
+  },
   /**
    * 꼭대기의 안테나(Phase 13d, Fable의 antenna2026, public/models/antenna2026.glb). 원본 10m를 scale배로 세워 height(m)입니다.
    * radius·height는 충돌 원기둥(밑판 반지름 0.74m × scale). 원본 좌표(배율 전, 축은 모델 그대로)의 기준점: 차단기 CutPoint, 비컨 가운데 높이.

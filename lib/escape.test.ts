@@ -24,6 +24,7 @@ import {
   guideSpot,
   personPose,
   peoplePlans,
+  groundAt,
   plateColliders,
   restingBox,
   rubbleCollider,
@@ -164,7 +165,7 @@ test("무너지는 더미: 결정적이고, 위의 TV부터 떨어지며, 모두
   }
   // 더미는 낮게 퍼짐(밟고 오를 수 있는 높이): 무너진 판의 꼭대기보다 조금 높은 정도
   const highest = Math.max(...PLANS.map((plan) => rubbleCollider(plan).yMax));
-  assert.ok(highest < tiers.length * ESCAPE.plateStack + 4, `더미의 가장 높은 곳 ${highest.toFixed(2)}m`);
+  assert.ok(highest < tiers[0].yMin + tiers.length * ESCAPE.plateStack + 4, `더미의 가장 높은 곳 ${highest.toFixed(2)}m`);
 });
 
 test("TV 하나의 자세: 떨어지기 전 제자리, 떨어지는 중 바닥 위, 끝에 쉬는 자세", () => {
@@ -192,13 +193,17 @@ test("단은 위에서부터 주저앉고 판의 충돌체는 판 두께씩 쌓�
 test("쓰러진 TV 더미를 밟고 오름: 옆으로는 막히고 더블점프로 올라섬", () => {
   // 가장 낮게 누운 TV 하나(윗면이 한 번 점프보다 높고 더블점프보다 낮음)
   const SINGLE = CHARACTER.jumpSpeed ** 2 / (2 * CHARACTER.gravity);
+  // 땅은 탑 밑 받침(Phase 16a)의 단 윗면이거나 바닥입니다. 그 땅에 바로 놓인 TV를 고르고, 오르기는 그 땅을 0으로 옮겨 봅니다.
+  const groundOf = (p: (typeof PLANS)[number]) => groundAt(Math.hypot(p.rest.position[0], p.rest.position[2]), tiers);
   const plan = PLANS.find((p) => {
     const c = rubbleCollider(p);
-    return c.yMin < 0.01 && c.yMax > CHARACTER.stepHeight && c.yMax < SINGLE * 1.9 && c.kind === "box";
+    const g = groundOf(p);
+    return c.yMin - g < 0.01 && c.yMin - g > -0.01 && c.yMax - g > CHARACTER.stepHeight && c.yMax - g < SINGLE * 1.9 && c.kind === "box";
   })!;
-  assert.ok(plan, "바닥에 놓인 TV가 있음");
+  assert.ok(plan, "땅에 놓인 TV가 있음");
   // 다가가는 방향(−X)에 면이 수직이 되게 요만 0으로(모서리에 비껴 미끄러지지 않게)
-  const box = { ...rubbleCollider(plan), yaw: 0 };
+  const lying = rubbleCollider(plan);
+  const box = { ...lying, yaw: 0, yMin: lying.yMin - groundOf(plan), yMax: lying.yMax - groundOf(plan) };
   const [x, , z] = plan.rest.position;
   const from = { x: x + 3, z };
   let state: CharacterState = { x: from.x, y: 0, z: from.z, vx: 0, vy: 0, vz: 0, yaw: -Math.PI / 2, grounded: true, jumpsUsed: 0 };

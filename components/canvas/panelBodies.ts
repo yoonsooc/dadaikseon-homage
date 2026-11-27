@@ -1,11 +1,11 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useThree } from "@react-three/fiber";
-import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, type InstancedMesh, type MeshStandardMaterial } from "three";
+import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, InstancedMesh, type Intersection, type MeshStandardMaterial, type Raycaster } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CRT_DIMENSIONS as CRT, SCREEN_CENTER } from "@/config/monitors";
 import { TOWER } from "@/config/tower";
 import { SURFACE } from "@/config/surface";
-import { panelFit, panelPick, type PanelBody } from "@/lib/panels";
+import { panelFit, panelHitBox, panelPick, type PanelBody } from "@/lib/panels";
 import { casingNeutralUv, casingUv } from "@/lib/surface";
 import { TOWER_TVS } from "@/lib/tvs";
 import { BODY_FRONT_Z, OUTER_HEIGHT, OUTER_WIDTH } from "./crtGeometry";
@@ -192,6 +192,40 @@ export function useTowerBodies(): TowerBodies | null {
 }
 
 /** InstancedMesh의 지오메트리·재질을 2026 몸으로 바꿉니다(인스턴스 행렬·수는 그대로). 경계 구도 다시 구합니다. */
+// ---------- 포인터 판정(Phase 16a) ----------
+// 2026 패널의 몸은 그림 자리가 뚫린 테두리(5mm 베젤)라, 화면을 누른 광선이 몸을 지나 뒤의 속 기둥(포인터를 막는 묶음)에 먼저 닿아
+// 탑 TV를 누를 수 없었습니다(옛 CRT 섀시는 화면 뒤가 막힌 상자). 그림을 그리는 화면 묶음은 TV마다 묶음이 바뀌어 판정을 달지 않으므로,
+// 몸 묶음의 레이캐스트만 몸 + 그림 자리를 덮는 상자(lib/panels의 panelHitBox)로 바꿉니다. 그리는 지오메트리·드로 콜은 그대로입니다.
+
+const HIT_DEPTH = 0.06;
+const hitBoxes = new WeakMap<BufferGeometry, BufferGeometry>();
+
+function hitGeometry(geometry: BufferGeometry): BufferGeometry {
+  let hit = hitBoxes.get(geometry);
+  if (!hit) {
+    if (!geometry.boundingBox) geometry.computeBoundingBox();
+    const bounds = geometry.boundingBox!;
+    const box = panelHitBox({ min: bounds.min.toArray(), max: bounds.max.toArray() }, PICTURE, HIT_DEPTH);
+    hit = new BoxGeometry(box.max[0] - box.min[0], box.max[1] - box.min[1], box.max[2] - box.min[2]);
+    hit.translate((box.max[0] + box.min[0]) / 2, (box.max[1] + box.min[1]) / 2, (box.max[2] + box.min[2]) / 2);
+    hit.computeBoundingSphere();
+    hit.computeBoundingBox();
+    hitBoxes.set(geometry, hit);
+  }
+  return hit;
+}
+
+/** 몸 묶음(InstancedMesh)의 raycast 대신 쓰는 함수: 인스턴스마다 판정 상자로 맞힘(instanceId는 그대로) */
+export function panelRaycast(this: InstancedMesh, raycaster: Raycaster, intersects: Intersection[]): void {
+  const geometry = this.geometry;
+  this.geometry = hitGeometry(geometry);
+  try {
+    InstancedMesh.prototype.raycast.call(this, raycaster, intersects);
+  } finally {
+    this.geometry = geometry;
+  }
+}
+
 export function applyBody(mesh: InstancedMesh | null, geometry: BufferGeometry, material: MeshStandardMaterial): void {
   if (!mesh) return;
   mesh.geometry = geometry;

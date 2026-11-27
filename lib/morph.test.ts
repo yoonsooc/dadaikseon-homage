@@ -6,13 +6,14 @@ import { TOWER } from "../config/tower.ts";
 import { MORPH, SHIFT } from "../config/transition.ts";
 import { CHARACTER } from "../config/world.ts";
 import { buildOriginalTower } from "./originalTower.ts";
-import { buildMorph, cellUv, firstReach, frontRank, mergeAt, mergeTile, morphPose, pushFromTower, riseOffset, screenStage, towerReachAt, towerTopAt, wholeImage, wholeUv, type MorphUnit } from "./morph.ts";
-import { buildTower, towerColliders } from "./tower.ts";
+import { buildMorph, cellUv, firstReach, plinthLiftAt, frontRank, mergeAt, mergeTile, morphPose, pushFromTower, riseOffset, screenStage, towerReachAt, towerTopAt, wholeImage, wholeUv, type MorphUnit } from "./morph.ts";
+import { buildTower, plinthGround, plinthTop, towerColliders, towerPlinth } from "./tower.ts";
 import { separation } from "./character.ts";
 
 const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] };
 const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
 const FUTURE = buildTower(TOWER, CHASSIS, SCREEN);
+const PLINTH = towerPlinth(TOWER, FUTURE.tiers);
 const LOOK = {
   chassis: CHASSIS,
   screen: { width: SCREEN.width, height: SCREEN.height, centerX: SCREEN_CENTER[0], centerY: SCREEN_CENTER[1], centerZ: SCREEN_CENTER[2] },
@@ -114,13 +115,39 @@ test("자라는 탑이 캐릭터를 바깥으로 밀어냄: 경사로 안쪽 끝
   // 아주 큰 밑동이어도 경사로 안쪽 끝에서 멈춤
   const capped = pushFromTower(3, 3, 0, 20, radius, RAMP.innerRadius)!;
   assert.ok(Math.abs(Math.hypot(capped.x, capped.z) - (RAMP.innerRadius - radius)) < 1e-9);
-  // 24방위: 밀린 자리는 미래 탑의 원기둥·디딤돌과 겹치지 않음(갇히지 않음)
-  const colliders = towerColliders(FUTURE.tiers, TOWER.antenna, FUTURE.flights);
+  // 24방위: 밀린 자리를 받침(Phase 16a) 위로 올리면(components/canvas/EraWorld가 미래로 들어설 때 하는 일) 미래 탑의 원기둥·디딤돌·받침과
+  // 몸통 높이에서 겹치지 않음(갇히지 않음)
+  const colliders = towerColliders(FUTURE.tiers, TOWER.antenna, FUTURE.flights, PLINTH);
   for (let k = 0; k < 24; k++) {
     const angle = (k / 24) * Math.PI * 2;
     const p = pushFromTower(Math.sin(angle) * 5, Math.cos(angle) * 5, 0, reach, radius, RAMP.innerRadius)!;
-    const hit = colliders.filter((c) => (c.yMin ?? 0) < 1 && separation(c, p.x, p.z, radius) !== null);
+    const ground = plinthGround(PLINTH, Math.hypot(p.x, p.z), radius);
+    const at = { x: (p.x / Math.hypot(p.x, p.z)) * ground.radius, z: (p.z / Math.hypot(p.x, p.z)) * ground.radius };
+    assert.ok(ground.y > 0, `${k}: 받침 위`);
+    const hit = colliders.filter(
+      (c) => c.yMax > ground.y + CHARACTER.stepHeight && c.yMin < ground.y + CHARACTER.height && separation(c, at.x, at.z, radius) !== null,
+    );
     assert.equal(hit.length, 0, `${k}: 미래 탑에 박힘`);
+  }
+});
+
+test("받침(Phase 16a)은 변하는 탑의 가장 낮은 밑면 밑에서 따라 올라와 A 1에 받침 높이가 된다", () => {
+  const height = plinthTop(TOWER);
+  assert.equal(plinthLiftAt(PLAN, 0, height), 0, "A 0: 받침은 바닥 밑(연출 첫 프레임에 튀어나오지 않음)");
+  assert.ok(Math.abs(plinthLiftAt(PLAN, 1, height) - height) < 1e-6, "A 1: 미래 탑 맨 아래 단 밑면 = 받침 높이");
+  for (let s = 0; s <= PLAN.samples; s++) {
+    const a = s / PLAN.samples;
+    const lift = plinthLiftAt(PLAN, a, height);
+    assert.ok(lift >= 0 && lift <= height);
+    // 떨어지지 않는 어느 TV의 자세 상자 밑면도, 끝(A 1)의 미래 탑이 받침과 겹치는 만큼(상자가 몸보다 큰 몫)보다 더 받침 윗면 아래로
+    // 내려가지 않음(받침이 TV를 뚫고 올라오지 않음)
+    const overlap = height - PLAN.baseTable.at(-1)!;
+    assert.ok(overlap >= 0 && overlap < 0.2, `끝의 겹침 ${overlap.toFixed(3)}m`);
+    for (const unit of PLAN.units) {
+      if (unit.drop) continue;
+      const pose = morphPose(unit, a, PLAN.rise);
+      assert.ok(pose.center[1] - pose.dims[1] / 2 >= lift - overlap - 1e-6, `A ${a}`);
+    }
   }
 });
 

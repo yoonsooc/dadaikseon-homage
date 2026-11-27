@@ -215,10 +215,10 @@ export const CINEMA = {
   ],
   /**
    * 끝 영웅 자세: 캐릭터 방위, 반지름 r(머무는 동안 r − rEnd만큼 다가감), 높이 = 발 + lift, 시선 높이 look, 화각 fov. 번쩍임 뒤 from에 내려오기
-   * 시작해 arrive에 닿고 끝(A 1)까지 머뭅니다. 세로 화면은 반지름 × portrait. 안테나 끝(spireTop, 맨 위 턱 33.6m + 안테나 8m)과 캐릭터의 발이 화각 안(위아래 margin)에
+   * 시작해 arrive에 닿고 끝(A 1)까지 머뭅니다. 세로 화면은 반지름 × portrait. 안테나 끝(spireTop, 받침 0.75m 위의 맨 위 턱 34.4m + 안테나 8m, Phase 16a)과 캐릭터의 발이 화각 안(위아래 margin)에
    * 들지 않으면(캐릭터가 경사로 위에 있는 등) 시선을 둘 사이로 옮기고, 그래도 넘치면 반지름을 늘립니다(lib/cinematic의 heroShot).
    */
-  hero: { from: at(FLASH + 0.05), arrive: at(FLASH + 1.45), r: 30, rEnd: 29, lift: 2.5, look: 14, fov: 58, portrait: 1.2, spireTop: 41.6, margin: (3 * Math.PI) / 180 },
+  hero: { from: at(FLASH + 0.05), arrive: at(FLASH + 1.45), r: 30, rEnd: 29, lift: 2.5, look: 14, fov: 58, portrait: 1.2, spireTop: 42.4, margin: (3 * Math.PI) / 180 },
   /** 상승 구간에 카메라 앞의 조각을 그리지 않는 거리: 조각의 반 크기 + 이만큼(그 밖의 구간은 near) */
   clearRise: 2.5,
   clearNear: 1.2,

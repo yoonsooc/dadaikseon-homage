@@ -383,8 +383,8 @@ function Rubble() {
       const q = new Quaternion();
       TOWER_TIERS.forEach((tier, i) => {
         const k = tierSink(i, TOWER_TIERS.length, e);
-        const yMin = tier.yMin + (i * ESCAPE.plateStack - tier.yMin) * k;
-        const yMax = tier.yMax + (plateTop(i) - tier.yMax) * k;
+        const yMin = tier.yMin + (plateTop(i, TOWER_TIERS) - ESCAPE.plateStack - tier.yMin) * k;
+        const yMax = tier.yMax + (plateTop(i, TOWER_TIERS) - tier.yMax) * k;
         const height = Math.max(0.02, yMax - yMin - PLATE);
         const core = TOWER_CORES[tier.index];
         c.setMatrixAt(i, m.compose(new Vector3(0, yMin + height / 2, 0), q, new Vector3(core, height, core)));

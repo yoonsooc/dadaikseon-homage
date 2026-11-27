@@ -121,6 +121,8 @@ export interface MorphPlan {
   topTable: number[];
   /** 캐릭터 높이(0 ~ 1.2m) 안에 걸친 TV가 축에서 가장 멀리 나온 거리(A 0~1을 samples칸) */
   reachTable: number[];
+  /** 떨어지지 않는 TV 가운데 가장 낮은 밑면(m, A 0~1을 samples칸). 받침(Phase 16a)이 그 밑에서 따라 올라옵니다(plinthLiftAt) */
+  baseTable: number[];
   samples: number;
 }
 
@@ -365,19 +367,22 @@ export function buildMorph(original: readonly TowerUnit[], future: readonly Futu
   const base = rise[0];
   for (let b = 0; b <= bins; b++) rise[b] -= base;
 
-  const plan: MorphPlan = { units, rise, frames, top, topTable: [], reachTable: [], samples };
+  const plan: MorphPlan = { units, rise, frames, top, topTable: [], reachTable: [], baseTable: [], samples };
   for (let s = 0; s <= samples; s++) {
     const a = s / samples;
     let top = 0;
     let reach = 0;
+    let base = Infinity;
     for (const unit of units) {
       if (unit.drop) continue;
       const pose = morphPose(unit, a, rise);
       const half = pose.dims[1] / 2;
       top = Math.max(top, pose.center[1] + half);
+      base = Math.min(base, pose.center[1] - half);
       if (pose.center[1] - half < 1.2) reach = Math.max(reach, Math.hypot(pose.center[0], pose.center[2]) + pose.dims[2] / 2);
     }
     plan.topTable.push(top);
+    plan.baseTable.push(Number.isFinite(base) ? base : 0);
     // 밑동은 줄지 않는 것으로 둡니다(위로 부풀며 날아가는 TV가 잠깐 1.2m 위로 올라가도 밀어내는 면은 그대로).
     plan.reachTable.push(Math.max(reach, plan.reachTable.at(-1) ?? 0));
   }
@@ -497,6 +502,19 @@ function sampleTable(table: readonly number[], a: number): number {
 /** A에서 탑 꼭대기(가장 높은 TV의 윗면) */
 export function towerTopAt(plan: MorphPlan, a: number): number {
   return sampleTable(plan.topTable, a);
+}
+
+/**
+ * A에서 받침(Phase 16a)이 바닥 위로 올라온 높이(0 ~ height). 변하는 탑의 가장 낮은 밑면을 넘지 않아, 원작 탑의 맨 아랫줄(바닥에 섬)을
+ * 뚫지 않고 그 밑에서 따라 올라와 끝(A 1)에 미래 탑의 맨 아래 단 밑면(= 받침 높이)과 만납니다. A만의 함수라 되감기도 그대로입니다.
+ */
+export function plinthLiftAt(plan: MorphPlan, a: number, height: number): number {
+  // A 0의 밑면(원작 탑의 맨 아랫줄, 바닥 조금 위)에서 0, A 1의 밑면에서 height가 되게 폅니다. A 1의 밑면은 미래 탑 맨 아래 단의
+  // 자세 상자(MorphPose.dims, 실제 몸보다 조금 큼)라 받침 윗면보다 약 0.11m 낮습니다. 그래서 받침은 TV 밑면보다 그 차이 넘게 올라오지 않습니다.
+  const start = plan.baseTable[0] ?? 0;
+  const end = plan.baseTable.at(-1) ?? height;
+  if (end <= start) return a >= 1 ? height : 0;
+  return height * clamp01((sampleTable(plan.baseTable, a) - start) / (end - start));
 }
 
 /** 탑 꼭대기가 처음 height에 닿는 A. 끝까지 닿지 않으면 1 */

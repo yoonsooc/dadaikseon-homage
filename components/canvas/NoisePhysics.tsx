@@ -11,7 +11,7 @@ import { BOT, turnToward } from "@/lib/crowd";
 import { plateTop } from "@/lib/escape";
 import { hash01 } from "@/lib/noise";
 import { useGridStore } from "@/lib/store";
-import { TOWER_TIERS } from "@/lib/tvs";
+import { TOWER_PLINTH, TOWER_TIERS } from "@/lib/tvs";
 import { RUBBLE } from "./Escape";
 import { escapeSignals } from "./escapeSignals";
 import { NOISE_LEVEL, noisePhysics, noiseSignals } from "./noiseSignals";
@@ -73,9 +73,15 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
       towerColliders.current.push(world.createCollider(rapier.ColliderDesc.cylinder((tier.yMax - tier.yMin) / 2, tier.outerRadius), body));
       fixed.push(body);
     }
+    // 탑 밑의 받침(Phase 16a): 단마다 바닥부터 그 윗면까지의 원기둥. 무너진 뒤에도 남습니다.
+    for (const step of TOWER_PLINTH) {
+      const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(0, step.yMax / 2, 0));
+      world.createCollider(rapier.ColliderDesc.cylinder(step.yMax / 2, step.radius).setFriction(0.9), body);
+      fixed.push(body);
+    }
     // 탈출 뒤 주저앉은 판(처음에는 꺼 둠)
     TOWER_TIERS.forEach((tier, i) => {
-      const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(0, plateTop(i) - ESCAPE.plateStack / 2, 0));
+      const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(0, plateTop(i, TOWER_TIERS) - ESCAPE.plateStack / 2, 0));
       const collider = world.createCollider(rapier.ColliderDesc.cylinder(ESCAPE.plateStack / 2, tier.outerRadius), body);
       collider.setEnabled(false);
       plateColliders.current.push(collider);

@@ -33,6 +33,66 @@ export interface TowerConfig {
   stairs?: TowerStairsConfig;
   /** 없으면 큰 TV를 두지 않습니다. */
   big?: TowerBigConfig;
+  /** 탑 밑의 둥근 계단식 받침(Phase 16a). 없으면 맨 아래 단이 바닥(y 0)에서 시작합니다. 값의 뜻은 config/tower.ts에 적어 두었습니다. */
+  plinth?: TowerPlinthConfig;
+}
+
+export interface TowerPlinthConfig {
+  count: number;
+  rise: number;
+  tread: number;
+  lip: number;
+}
+
+/** 받침의 한 단: 축이 가운데인 원기둥(바닥 y 0에서 yMax까지). 아래 단일수록 반지름이 큽니다. */
+export interface PlinthStep {
+  index: number;
+  radius: number;
+  yMax: number;
+}
+
+/** 받침의 높이(맨 아래 단 TV가 서는 높이). 받침이 없으면 0 */
+export function plinthTop(config: Pick<TowerConfig, "plinth">): number {
+  return config.plinth ? config.plinth.count * config.plinth.rise : 0;
+}
+
+/** 받침의 단들(아래에서 위로). 맨 위 단의 반지름은 맨 아래 단 TV 앞면의 모서리 + lip입니다. */
+export function towerPlinth(config: Pick<TowerConfig, "plinth">, tiers: readonly { outerRadius: number }[]): PlinthStep[] {
+  const plinth = config.plinth;
+  if (!plinth || tiers.length === 0) return [];
+  const top = tiers[0].outerRadius + plinth.lip;
+  return Array.from({ length: plinth.count }, (_, index) => ({
+    index,
+    radius: top + (plinth.count - 1 - index) * plinth.tread,
+    yMax: (index + 1) * plinth.rise,
+  }));
+}
+
+/** 축에서 radius만큼 떨어진 곳의 받침 윗면 높이(그 반지름을 덮는 가장 높은 단). 받침 바깥이면 0 */
+export function plinthHeightAt(steps: readonly PlinthStep[], radius: number): number {
+  let y = 0;
+  for (const step of steps) if (step.radius >= radius) y = Math.max(y, step.yMax);
+  return y;
+}
+
+/**
+ * 축에서 radius만큼 떨어진 곳에 몸통 반지름 bodyRadius인 캐릭터를 세울 때, 받침의 한 단 위에 온전히 서도록 고친 반지름과 그 높이.
+ * radius가 놓인 단의 디딤면(그 단의 반지름과 한 단 위의 반지름 사이) 안으로 몸을 넣습니다. 받침 바깥이면 그대로, 높이 0입니다.
+ */
+export function plinthGround(
+  steps: readonly PlinthStep[],
+  radius: number,
+  bodyRadius: number,
+): { radius: number; y: number } {
+  for (let i = steps.length - 1; i >= 0; i--) {
+    const step = steps[i];
+    const inner = steps[i + 1]?.radius ?? 0;
+    if (radius > step.radius || radius < inner) continue;
+    const lo = inner + bodyRadius + STAND_MARGIN;
+    const hi = step.radius - bodyRadius - STAND_MARGIN;
+    return { radius: lo > hi ? (lo + hi) / 2 : Math.min(hi, Math.max(lo, radius)), y: step.yMax };
+  }
+  return { radius, y: 0 };
 }
 
 /** 큰 TV(2×2칸, 3×3칸짜리)의 설정. 값의 뜻은 config/tower.ts에 적어 두었습니다. */
@@ -155,7 +215,8 @@ const STAND_MARGIN = 0.06;
 
 /** 단별 치수와 한 줄의 대수 */
 export function towerTiers(config: TowerConfig, chassis: ChassisSize): TowerTier[] {
-  let y = 0;
+  // 받침(Phase 16a)이 있으면 맨 아래 단은 받침 위에서 시작합니다.
+  let y = plinthTop(config);
   return config.tiers.map((tier, index) => {
     const width = chassis.width * tier.scale;
     // 앞면이 반지름 radius인 원에 접하도록 둘러 세울 때, 이웃한 앞면이 겹치지 않는 가장 큰 대수
@@ -522,6 +583,8 @@ export function towerColliders(
   tiers: readonly TowerTier[],
   antenna: TowerConfig["antenna"],
   flights: readonly TowerFlight[] = [],
+  /** 받침의 단(towerPlinth). 단마다 바닥부터 그 단 윗면까지의 원기둥이고, 윗면에 섭니다. */
+  plinth: readonly PlinthStep[] = [],
 ): Collider[] {
   const colliders: Collider[] = tiers.map((tier) => ({
     kind: "cylinder",
@@ -534,6 +597,7 @@ export function towerColliders(
   const top = tiers.at(-1)?.yMax ?? 0;
   colliders.push({ kind: "cylinder", x: 0, z: 0, radius: antenna.radius, yMin: top, yMax: top + antenna.height });
   colliders.push(...stairColliders(flights));
+  colliders.push(...plinth.map((step): Collider => ({ kind: "cylinder", x: 0, z: 0, radius: step.radius, yMin: 0, yMax: step.yMax })));
   return colliders;
 }
 
@@ -569,6 +633,8 @@ export function towerStandPoint(
   flights: readonly TowerFlight[] = [],
   /** 앞으로 내민 큰 TV의 상자(bigColliders). 화면 앞의 턱이 이것에 막혀 있으면 그 옆에 섭니다. */
   obstacles: readonly Collider[] = [],
+  /** 받침의 단(towerPlinth). 바닥에 설 자리가 받침 위면 그 단의 디딤면 안, 그 단의 높이에 섭니다. */
+  plinth: readonly PlinthStep[] = [],
 ): Spot {
   const yaw = tv.rotation[1];
   const below = tiers[tv.tier - 1];
@@ -600,6 +666,7 @@ export function towerStandPoint(
       y = below.yMax;
     }
   }
+  if (y === 0) ({ radius, y } = plinthGround(plinth, radius, character.radius));
   // 화면(바깥을 봄)의 반대, 즉 축을 바라보고 섭니다.
   return { x: Math.sin(yaw) * radius, y, z: Math.cos(yaw) * radius, yaw: yaw + Math.PI };
 }
@@ -617,8 +684,9 @@ export function towerSidePoint(
   flights: readonly TowerFlight[] = [],
   /** 디딤돌 말고 더 피해야 할 상자(내민 큰 TV) */
   obstacles: readonly Collider[] = [],
+  plinth: readonly PlinthStep[] = [],
 ): Spot {
-  const stand = towerStandPoint(tv, tiers, character, groundStandOff, flights, obstacles);
+  const stand = towerStandPoint(tv, tiers, character, groundStandOff, flights, obstacles, plinth);
   const radius = Math.hypot(stand.x, stand.z);
   const angle = Math.atan2(stand.x, stand.z);
   const turn = Math.min(offset / Math.max(radius, 1e-6), 0.8);

@@ -10,6 +10,8 @@ import { hallLight } from "@/lib/collapse";
 import { eraScene, rescueBlackout, type WorldMode } from "@/lib/eraTower";
 import { outsideHall, rescuePoint } from "@/lib/hall";
 import { pushFromTower, towerReachAt } from "@/lib/morph";
+import { plinthGround } from "@/lib/tower";
+import { TOWER_PLINTH } from "@/lib/tvs";
 import { useGridStore } from "@/lib/store";
 import { isForward, shiftAmount, shiftFlash, shiftShade, skipShift, stepShift } from "@/lib/transition";
 import { ORIGINAL_LAYOUT, activeWorld, enterWorld } from "./activeWorld";
@@ -171,6 +173,13 @@ export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: f
         if (pushed) Object.assign(playerBody, pushed);
         // 경사로 위에 있었다면 경사로가 사라지므로 같은 자리의 바닥으로 내림(연출 중이면 흰 번쩍임에 가려짐)
         if (playerBody.y > 0.05) Object.assign(playerBody, { y: 0, vy: 0, grounded: true, jumpsUsed: 0 });
+        // 탑 밑의 받침(Phase 16a) 위면 그 단의 디딤면 안, 그 단의 높이에 세움(받침 안에 박히지 않게, 흰 번쩍임·암전에 가려짐)
+        const r = Math.hypot(playerBody.x, playerBody.z);
+        const ground = plinthGround(TOWER_PLINTH, r, CHARACTER.radius);
+        if (ground.y > 0 && r > 1e-6) {
+          const k = ground.radius / r;
+          Object.assign(playerBody, { x: playerBody.x * k, z: playerBody.z * k, y: ground.y, vy: 0, grounded: true, jumpsUsed: 0 });
+        }
       }
       if (mode === "hall" && needsRescue()) {
         // 같은 방위의 탑과 경사로 사이(10.6m)로 옮기고, 암전 동안 추적 시선을 탑 쪽으로 돌려 둡니다(되감기 카메라가 마지막에 여기로 돌아옴)

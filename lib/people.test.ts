@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ESCAPE, PEOPLE } from "../config/escape.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { leadPlan, leadPose, peoplePlans, personPose, pileField, rubbleCollider, rubbleInput, rubblePlans } from "./escape.ts";
+import { groundAt, leadPlan, leadPose, peoplePlans, personPose, pileField, rubbleCollider, rubbleInput, rubblePlans } from "./escape.ts";
 import { curveAt, fieldHeight, findRoute, heightField, pathAt, pathPenetration, personLook, routeOnField, smoothPath } from "./people.ts";
 import { hash01 } from "./quat.ts";
 import { buildTower } from "./tower.ts";
@@ -115,7 +115,8 @@ test("사람들의 길: 빈 땅이 있으면 상자 위를 넘지 않고 틈으�
     for (const p of plan.path) {
       if (Math.hypot(p.x, p.z) < 11.5) continue;
       total++;
-      if (p.y === 0) ground++;
+      // 땅은 탑 밑 받침(Phase 16a)의 단 윗면이거나 바닥(0)입니다.
+      if (p.y === groundAt(Math.hypot(p.x, p.z), tiers)) ground++;
     }
   }
   assert.ok(ground / total >= 0.8, `더미 가장자리 바깥에서 땅을 걷는 몫 ${(ground / total).toFixed(2)}`);

@@ -35,7 +35,7 @@ import { TvScreen, type ScreenLook } from "./TvScreen";
 import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY, SCREEN_POINTS, STEP_CHASSIS_GEOMETRY, TV_MATRICES } from "./towerParts";
 import { TowerNoise } from "./TowerNoise";
 import { AntennaMast } from "./Antenna";
-import { PANEL_TINTS, applyBody, panelIndices, useTowerBodies, type TowerBodies } from "./panelBodies";
+import { PANEL_TINTS, applyBody, panelRaycast, panelIndices, useTowerBodies, type TowerBodies } from "./panelBodies";
 import { noiseSignals } from "./noiseSignals";
 import { escapeSignals } from "./escapeSignals";
 import { escapeCutAt } from "@/lib/escape";
@@ -174,7 +174,10 @@ function Chassis({ geometry, indices, onActivate, panel }: ChassisProps) {
   const tvAt = (instanceId: number | undefined) => (instanceId === undefined ? undefined : TOWER_TVS[indices[instanceId]]);
   const mesh = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
-    if (panel) applyBody(mesh.current, panel.geometry, panel.geometry === panel.bodies.block ? panel.bodies.blockMaterial : panel.bodies.material);
+    if (!panel) return;
+    applyBody(mesh.current, panel.geometry, panel.geometry === panel.bodies.block ? panel.bodies.blockMaterial : panel.bodies.material);
+    // 화면을 누르면 그 TV(Phase 16a): 몸 + 그림 자리를 덮는 상자로 판정(panelBodies의 panelRaycast)
+    if (mesh.current) mesh.current.raycast = panelRaycast;
   }, [panel]);
   return (
     <Batch

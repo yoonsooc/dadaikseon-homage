@@ -7,7 +7,9 @@
 import { BREAK, ESCAPE, GUIDE, OCCUPY, PEOPLE } from "../config/escape.ts";
 import type { Collider } from "./character.ts";
 import { clamp01, hash01, lerp, rotate, smooth, type Quat, type Vec3 } from "./quat.ts";
+import { TOWER } from "../config/tower.ts";
 import { panelPick, type PanelConfig } from "./panels.ts";
+import { plinthHeightAt, towerPlinth } from "./tower.ts";
 import { curveAt, fieldHeight, findRoute, heightField, pathAt, routeOnField, smoothPath, type HeightField, type PathPoint } from "./people.ts";
 
 export type EscapePhase = "idle" | "running" | "done";
@@ -263,14 +265,19 @@ export function rubbleInput(
   }));
 }
 
-/** 무너진 단의 턱 판 높이: 단 i(0이 밑)가 주저앉은 뒤의 윗면 */
-export const plateTop = (i: number, config = ESCAPE) => (i + 1) * config.plateStack;
+/** 무너진 단의 턱 판 높이: 단 i(0이 밑)가 주저앉은 뒤의 윗면. 판은 맨 아래 단의 밑(받침 윗면, Phase 16a)부터 쌓입니다 */
+export const plateTop = (i: number, tiers: readonly TierLike[], config = ESCAPE) => (tiers[0]?.yMin ?? 0) + (i + 1) * config.plateStack;
 
-/** 축에서 r만큼 떨어진 곳의 주저앉은 판 높이(그 반지름을 덮는 단 수 × 판 두께) */
+/** 축에서 r만큼 떨어진 곳의 땅 높이: 탑 밑의 받침(Phase 16a)이 덮으면 그 단의 윗면, 아니면 0 */
+export function groundAt(r: number, tiers: readonly TierLike[], plinth = TOWER.plinth): number {
+  return plinthHeightAt(towerPlinth({ plinth }, tiers), r);
+}
+
+/** 축에서 r만큼 떨어진 곳의 주저앉은 판 높이(받침 윗면 + 그 반지름을 덮는 단 수 × 판 두께). 판이 없으면 땅(받침) 높이 */
 export function plateHeightAt(r: number, tiers: readonly TierLike[], config = ESCAPE): number {
   let count = 0;
   for (const tier of tiers) if (tier.outerRadius >= r) count++;
-  return count * config.plateStack;
+  return count > 0 ? (tiers[0]?.yMin ?? 0) + count * config.plateStack : groundAt(r, tiers);
 }
 
 /**
@@ -409,7 +416,7 @@ export function tierSink(i: number, count: number, e: number, config = ESCAPE): 
 
 /** 주저앉은 단의 걷기 충돌체: 판 두께만큼 겹친 원기둥 */
 export function plateColliders(tiers: readonly TierLike[], config = ESCAPE): Collider[] {
-  return tiers.map((tier, i) => ({ kind: "cylinder", x: 0, z: 0, radius: tier.outerRadius, yMin: i * config.plateStack, yMax: plateTop(i, config) }));
+  return tiers.map((tier, i) => ({ kind: "cylinder", x: 0, z: 0, radius: tier.outerRadius, yMin: plateTop(i, tiers, config) - config.plateStack, yMax: plateTop(i, tiers, config) }));
 }
 
 // ---------- 갇혀 있던 사람들 ----------

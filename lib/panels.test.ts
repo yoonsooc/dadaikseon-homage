@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { TOWER } from "../config/tower.ts";
-import { antennaPoint, antennaYaw, beaconLevel, leverAngle, panelFit, panelPick, signalLevel } from "./panels.ts";
+import { antennaPoint, antennaYaw, beaconLevel, leverAngle, panelFit, panelHitBox, panelPick, signalLevel } from "./panels.ts";
 
 const P = TOWER.panels;
 const ids = Array.from({ length: 900 }, (_, i) => `tw-${i}`);
@@ -61,4 +61,22 @@ test("비컨: 3Hz 이하로 천천히 오르내리고, 동작 줄이기면 켜�
   const samples = Array.from({ length: 200 }, (_, i) => beaconLevel(i * 0.05, false, b));
   assert.ok(Math.min(...samples) >= b.intensity * b.low - 1e-9 && Math.max(...samples) <= b.intensity + 1e-9);
   assert.ok(Math.min(...samples) > 0, "꺼지지 않음(항상 보이는 꼭대기 불)");
+});
+
+test("포인터 판정 상자(Phase 16a): 그림 자리가 뚫린 테두리 몸이어도 화면 한가운데를 덮고, 몸의 경계도 덮는다", () => {
+  const picture = { width: 0.96, height: 0.72, center: [0, 0.03, 0.27] as const };
+  // 그림 자리만 뚫린 5mm 테두리(경계 상자는 그림보다 조금 크고 앞면은 유리보다 2mm 앞)와, 그림보다 좁은 몸(휜 패널처럼)
+  const frame = { min: [-0.485, -0.335, 0.24] as const, max: [0.485, 0.395, 0.272] as const };
+  const narrow = { min: [-0.3, -0.2, 0.25] as const, max: [0.3, 0.2, 0.26] as const };
+  for (const bounds of [frame, narrow]) {
+    const box = panelHitBox(bounds, picture, 0.05);
+    // 그림의 가운데와 두 모서리가 상자 안
+    for (const [x, y] of [[0, 0.03], [-0.48, -0.33], [0.48, 0.39]]) {
+      assert.ok(x >= box.min[0] - 1e-9 && x <= box.max[0] + 1e-9 && y >= box.min[1] - 1e-9 && y <= box.max[1] + 1e-9, `${x},${y}`);
+    }
+    for (let k = 0; k < 3; k++) assert.ok(box.min[k] <= bounds.min[k] + 1e-9 && box.max[k] >= bounds.max[k] - 1e-9);
+    // 앞면은 그림·몸 가운데 앞의 것, 두께는 적어도 minDepth
+    assert.equal(box.max[2], Math.max(bounds.max[2], picture.center[2]));
+    assert.ok(box.max[2] - box.min[2] >= 0.05 - 1e-9);
+  }
 });
