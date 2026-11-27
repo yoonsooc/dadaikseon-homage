@@ -24,6 +24,8 @@ import { BROKEN_PATTERNS, isBroken } from "@/lib/screens";
 import { useGridStore } from "@/lib/store";
 import { TOWER_CORES, TOWER_TIERS, TOWER_TVS, towerBigFrame, type TvUnit } from "@/lib/tvs";
 import { youtubePosterUrl } from "@/lib/youtube";
+import { substituteTile } from "@/lib/youtubePolicy";
+import { madeForKidsOf, useThumbnailsShown } from "./youtubeGate";
 import { createBrokenTextures } from "./brokenGlass";
 import { CHASSIS, DARK_GLASS, FRONT_Z, TRIM_SHAPE, createBigChassisGeometry } from "./crtGeometry";
 import { CrtOverlayMaterial } from "./crtOverlay";
@@ -50,8 +52,12 @@ import { noiseSignals } from "./noiseSignals";
 //   앞면만 그리는 재질에서는 사라지므로 화면 재질을 DoubleSide로 둡니다(조명을 받지 않는 재질이라 모습은 같습니다).
 // - 색조·밝기: 인스턴스 색(setColorAt). 내장 재질이 텍스처 색에 곱합니다. 지지직·깨진 화면에는 밝기만 곱합니다.
 //
-// 켜진 텍스처 화면(gradient, 지지직, 깨짐, Trend 썸네일) 위에는 주사선·비네트 덮개를 InstancedMesh 하나로 한 번 더 그립니다
+// 켜진 텍스처 화면(gradient, 지지직, 깨짐) 위에는 주사선·비네트 덮개를 InstancedMesh 하나로 한 번 더 그립니다
 // (crtOverlay.tsx). 꺼진 화면은 이미 어두운 유리 재질이라 덮개를 얹지 않습니다.
+//
+// YouTube 썸네일(Phase 14e, 정책): 고치지 않고 보여 줍니다. 덮개·색조·밝기·안개·반전을 주지 않고, 노이즈·깨기·꺼짐·탈출·미래 장면처럼
+// 효과가 걸리는 동안(youtubeGate의 useThumbnailsShown이 false)은 그 TV를 우리 gradient 판(lib/youtubePolicy의 substituteTile)으로
+// 먼저 바꿔 효과가 우리 그림에만 걸리게 합니다.
 //
 // 후처리 없이 흉내 내는 빛(screenLight.tsx): 덮개 그림에 구운 유리 반사(덮개의 인스턴스 색이 시선 각에 따른 세기),
 // 켜진 화면 둘레의 번짐(InstancedMesh 하나, 가산 혼합), 타워 밑동 바닥의 빛 웅덩이(원판 하나). 드로 콜은 둘이 늡니다.
@@ -258,8 +264,9 @@ function Thumbnail({ tv, videoId }: { tv: TvUnit; videoId: string }) {
   const texture = thumbnails.textures.get(videoId);
   return (
     // 지오메트리와 텍스처를 다른 화면과 함께 쓰므로, 이 메시가 사라질 때 R3F가 그것들까지 해제하지 않게 합니다.
+    // 썸네일은 원본 그대로: 톤 매핑·안개·인스턴스 색 없이 그립니다.
     <mesh geometry={SCREEN_GEOMETRY} position={tv.position} rotation={tv.rotation} scale={tv.scale} dispose={null}>
-      {texture ? <meshBasicMaterial map={texture} toneMapped={false} /> : <meshStandardMaterial {...DARK_GLASS} />}
+      {texture ? <meshBasicMaterial map={texture} toneMapped={false} fog={false} /> : <meshStandardMaterial {...DARK_GLASS} />}
     </mesh>
   );
 }
@@ -358,6 +365,8 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
   const focusedId = useGridStore((state) => state.focusedId);
   // 7c 질문(과 탈출): 모든 화면이 꺼지므로 줌인·재생 중인 탑 TV의 DOM 화면(겹 판보다 위)도 띄우지 않음(Phase 13b의 남은 일)
   const quiet = useGridStore((state) => state.era.progress >= QUIET_START || state.escape !== "idle");
+  // 효과가 걸리는 동안은 YouTube 화면을 우리 gradient 판으로 바꿈(Phase 14e)
+  const thumbnailsShown = useThumbnailsShown();
 
   useEffect(() => disposeThumbnails, []);
 
@@ -378,16 +387,20 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
     const glow: number[] = [];
     const glowRgb: Rgb[] = TOWER_TVS.map(() => [0, 0, 0]);
     const dom: Array<{ tv: TvUnit; look: ScreenLook | undefined }> = [];
+    const gradientTiles = atlas.tileIds.filter((id) => id !== STATIC_TILE);
     TOWER_TVS.forEach((tv, index) => {
       const screen = screens[tv.id];
       const own = looks.screens[index];
       // 이 TV가 쓰는 아틀라스 그림: gradient는 종류와 TV가 고른 판, 지지직 화면은 한 장을 함께 씁니다.
+      // 효과가 걸리는 동안의 YouTube 화면은 TV마다 정해진 gradient 판(우리 그림)입니다.
       const tile =
         screen?.kind === "gradient"
           ? tileId(screen.gradientId, pickVersion(own.pick, atlas.versions(screen.gradientId)))
           : screen?.kind === "static"
             ? STATIC_TILE
-            : undefined;
+            : screen?.kind === "youtube" && !thumbnailsShown
+              ? substituteTile(tv.id, gradientTiles)
+              : undefined;
       if (screen && !quiet && (tv.id === focusedId || tv.id in streamSince)) {
         // DOM 화면도 같은 그림을 같은 반전·색조로 그려, 줌인할 때 모습이 바뀌지 않습니다.
         const tint = tile === STATIC_TILE ? own.shade : own.tint;
@@ -405,8 +418,8 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
         broken[screen.pattern % BROKEN_PATTERNS].push(index);
         lit.push(index);
       } else if (screen?.kind === "youtube") {
+        // 썸네일 위에는 덮개(주사선·유리 반사)를 얹지 않습니다(lit에 넣지 않음). 둘레 번짐은 화면 바깥(그림의 화면 자리는 알파 0)이라 둡니다.
         posters.push({ tv, videoId: screen.videoId });
-        lit.push(index);
         glow.push(index);
         const level = Math.max(...looks.tints[index]);
         glowRgb[index] = TOWER.light.posterGlow.map((value) => value * level) as Rgb;
@@ -422,11 +435,12 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
       TOWER.light.pool.bins,
     );
     return { off, tiles, broken, posters, dom, lit, glow, glowColors, poolBins };
-  }, [screens, streamSince, focusedId, atlas, looks, quiet]);
+  }, [screens, streamSince, focusedId, atlas, looks, quiet, thumbnailsShown]);
 
   const top = TOWER_TIERS.at(-1)?.yMax ?? 0;
 
-  // 7b ② 필터 버블이 번지게 할 그림: TV 번호의 지금 그림(gradient 판, Trend 썸네일). 꺼짐·깨짐·지지직은 없음(TowerNoise가 gradient 판으로 대신함)
+  // 7b ② 필터 버블이 번지게 할 그림: TV 번호의 지금 그림(gradient 판). 꺼짐·깨짐·지지직은 없음(TowerNoise가 gradient 판으로 대신함).
+  // YouTube 화면은 썸네일이 아니라 그 TV를 대신하는 gradient 판입니다(Phase 14e: 썸네일은 복제·버블·깜빡임에 쓰지 않음).
   const pictureOf = useMemo(
     () =>
       (index: number): Texture | null => {
@@ -434,7 +448,10 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
         if (screen?.kind === "gradient") {
           return atlas.texture(tileId(screen.gradientId, pickVersion(looks.screens[index].pick, atlas.versions(screen.gradientId)))) ?? null;
         }
-        if (screen?.kind === "youtube") return thumbnails.textures.get(screen.videoId) ?? null;
+        if (screen?.kind === "youtube") {
+          const tile = substituteTile(TOWER_TVS[index].id, atlas.tileIds.filter((id) => id !== STATIC_TILE));
+          return tile ? (atlas.texture(tile) ?? null) : null;
+        }
         return null;
       },
     [screens, atlas, looks],
@@ -532,6 +549,9 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
               title={`${tv.codeName} — YouTube 영상`}
               osd={{ codeName: tv.codeName, label: trend?.title ?? tv.label }}
               look={screenLook}
+              thumbnails={thumbnailsShown}
+              madeForKids={screen.kind === "youtube" ? madeForKidsOf(screen.videoId) : null}
+              substitute={screenLook}
             />
           </group>
         );

@@ -24,7 +24,7 @@ export type FullMode = "off" | "native" | "pose";
 
 export type Mode = "walk" | "zoom" | "full";
 
-interface GridState {
+export interface GridState {
   /** 실제로 초기화된 렌더러 백엔드. 캔버스가 준비되기 전에는 null입니다. */
   rendererBackend: RendererBackend | null;
   /** 커서가 올라가 있는 TV */

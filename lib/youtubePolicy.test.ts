@@ -1,0 +1,101 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { NOISE_START, QUIET_START } from "./noise.ts";
+import {
+  PLAYER_FIT_SLACK,
+  PLAYER_MIN_PX,
+  embedAllowed,
+  mayShowThumbnail,
+  playbackAllowed,
+  playerFits,
+  readNoticeDismissed,
+  renderedScreenSize,
+  substituteTile,
+  writeNoticeDismissed,
+  youtubeWatchUrl,
+} from "./youtubePolicy.ts";
+
+const calm = { progress: 0.65, shift: "idle", escape: "idle" };
+
+test("효과가 없는 동안만 썸네일을 그대로 보여 준다", () => {
+  assert.equal(mayShowThumbnail(calm), true);
+  assert.equal(mayShowThumbnail({ ...calm, progress: 0 }), true);
+  // 7b 노이즈(깜빡임·색조·복제·버블·깨기)부터는 우리 그림으로 바꿈
+  assert.equal(mayShowThumbnail({ ...calm, progress: NOISE_START }), false);
+  assert.equal(mayShowThumbnail({ ...calm, progress: NOISE_START - 1e-6 }), true);
+  // 7c 꺼짐(어두운 덮개)
+  assert.equal(mayShowThumbnail({ ...calm, progress: QUIET_START }), false);
+  assert.equal(mayShowThumbnail({ ...calm, progress: 1 }), false);
+  // 미래 장면(번쩍임·암전)과 탈출 결말(깨짐·무너짐·더미)
+  for (const shift of ["flash", "running", "cinema"]) assert.equal(mayShowThumbnail({ ...calm, shift }), false);
+  for (const escape of ["running", "done"]) assert.equal(mayShowThumbnail({ ...calm, escape }), false);
+});
+
+test("깨기·노이즈가 시작되는 경계는 7b의 시작이다", () => {
+  assert.ok(NOISE_START < QUIET_START);
+  assert.equal(mayShowThumbnail({ ...calm, progress: 0.5 }, 0.5), false);
+});
+
+test("아동용이 아님이 확인된 영상만 플레이어를 띄운다", () => {
+  assert.equal(embedAllowed(false), true);
+  assert.equal(embedAllowed(true), false);
+  assert.equal(embedAllowed(null), false);
+  assert.equal(embedAllowed(undefined), false);
+});
+
+test("플레이어는 줌인한 TV에서, 켠 영상이고, 효과가 없고, 크기가 되고, 아동용이 아닐 때만", () => {
+  const ok = { focused: true, streaming: true, thumbnails: true, madeForKids: false, fits: true };
+  assert.equal(playbackAllowed(ok), true);
+  for (const key of ["focused", "streaming", "thumbnails", "fits"] as const) {
+    assert.equal(playbackAllowed({ ...ok, [key]: false }), false, key);
+  }
+  assert.equal(playbackAllowed({ ...ok, madeForKids: true }), false);
+  // 붙여 넣은 주소(아동용 여부를 모름)는 띄우지 않음
+  assert.equal(playbackAllowed({ ...ok, madeForKids: null }), false);
+});
+
+test("플레이어 최소 크기 200×200과 경계의 여유", () => {
+  assert.equal(PLAYER_MIN_PX, 200);
+  // 4:3 화면은 높이가 짧은 쪽
+  assert.equal(playerFits(300, 199, true), false);
+  assert.equal(playerFits(300, 200, true), true);
+  // 아직 띄우지 않았으면 여유만큼 더 커야 띄움
+  assert.equal(playerFits(300, 200, false), false);
+  assert.equal(playerFits(300, 200 + PLAYER_FIT_SLACK, false), true);
+  assert.equal(playerFits(199, 400, true), false);
+});
+
+test("기기 화소 폭에서 CSS 크기를 구한다", () => {
+  assert.deepEqual(renderedScreenSize(1280, 2), { width: 640, height: 480 });
+  assert.deepEqual(renderedScreenSize(400, 1), { width: 400, height: 300 });
+});
+
+test("대신 띄울 그림은 TV마다 고정이고 목록 안에 있다", () => {
+  const tiles = ["a:0", "b:0", "c:1"];
+  assert.equal(substituteTile("tw-1", []), undefined);
+  for (const id of ["tw-1", "tw-2", "sky-3", "crt-04"]) {
+    const tile = substituteTile(id, tiles);
+    assert.ok(tile && tiles.includes(tile));
+    assert.equal(substituteTile(id, tiles), tile);
+  }
+  const used = new Set(Array.from({ length: 40 }, (_, i) => substituteTile(`tw-${i}`, tiles)));
+  assert.equal(used.size, tiles.length);
+});
+
+test("YouTube로 돌아가는 링크", () => {
+  assert.equal(youtubeWatchUrl("aqz-KE-bpKQ"), "https://www.youtube.com/watch?v=aqz-KE-bpKQ");
+});
+
+test("고지 닫힘 기억은 저장소가 막혀도 예외가 없다", () => {
+  const memory = new Map<string, string>();
+  const storage = { getItem: (k: string) => memory.get(k) ?? null, setItem: (k: string, v: string) => void memory.set(k, v) };
+  assert.equal(readNoticeDismissed(() => storage), false);
+  assert.equal(writeNoticeDismissed(() => storage), true);
+  assert.equal(readNoticeDismissed(() => storage), true);
+  const blocked = () => {
+    throw new Error("SecurityError");
+  };
+  assert.equal(readNoticeDismissed(blocked), false);
+  assert.equal(writeNoticeDismissed(blocked), false);
+  assert.equal(writeNoticeDismissed(() => null), false);
+});

@@ -18,6 +18,8 @@ import { useGridNavigation } from "@/lib/useGridNavigation";
 import { guideLine } from "@/lib/escape";
 import { ContextHint, LockBanner, Onboarding, useGuideWords, useTouch } from "./HudHelp";
 import { TouchControls } from "./TouchControls";
+import { FocusedYouTube, LegalLinks, YouTubeNotice, type FeedInfo } from "./YouTubeLegal";
+import { usePlayerCover } from "@/components/canvas/youtubeGate";
 import { UrlInputModal } from "./UrlInputModal";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -84,13 +86,15 @@ function useHudInsets(top: RefObject<HTMLElement | null>, bottom: RefObject<HTML
 interface HudOverlayProps {
   /** 타워의 Trend 영상. 화면 상태를 적을 때 제목을 찾는 데 씁니다. */
   trends: TrendVideo[];
+  /** 영상 목록의 출처 이름과 받은 시각(출처 표시 "… 기준") */
+  feed: FeedInfo;
 }
 
 /**
  * 3D 장면 위에 얹는 2D HUD. 컨테이너는 포인터를 통과시키고 버튼과 메뉴만 받습니다.
  * 빠른 메뉴는 3D 조작 없이 TV에 닿는 경로이므로, 닫혀 있어도 DOM에는 항상 있습니다.
  */
-export function HudOverlay({ trends }: HudOverlayProps) {
+export function HudOverlay({ trends, feed }: HudOverlayProps) {
   const hoveredId = useGridStore((state) => state.hoveredId);
   const nearbyId = useGridStore((state) => state.nearbyId);
   const blockedId = useGridStore((state) => state.blockedId);
@@ -132,6 +136,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
   useHudInsets(topRef, bottomRef);
   const [menuOpen, setMenuOpen] = useState(false);
   const [urlModalOpen, setUrlModalOpen] = useState(false);
+  // 메뉴·Feed URL 대화상자·손짓 안내가 열려 있는 동안은 줌인한 YouTube 플레이어를 내립니다(판이 플레이어 앞에 오지 않게, Phase 14e).
+  usePlayerCover(menuOpen || urlModalOpen || onboardingOpen);
   const menuId = useId();
   /** 전체 화면이 마지막으로 풀린 시각. 같은 ESC가 줌인까지 풀어 버리지 않게 하는 데 씁니다. */
   const fullscreenExitedAt = useRef(-Infinity);
@@ -269,6 +275,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
             {SITE.wordmark}
           </button>
           <p className="hud-rule font-mono text-[0.65rem] tracking-[0.28em] text-studio-100 uppercase">{SITE.tagline}</p>
+          {/* YouTube 출처 표시(썸네일이 보이는 동안 로고와 목록 날짜)와 늘 보이는 개인정보처리방침·YouTube 약관 링크(Phase 14e) */}
+          <LegalLinks feed={feed} />
           <div className="flex gap-2">
             {/* 상태 정보 켜고 끄기(I). 기본은 끔이고 선택은 이 브라우저에 남습니다(lib/hudPrefs). */}
             <button
@@ -414,6 +422,10 @@ export function HudOverlay({ trends }: HudOverlayProps) {
 
       {/* 이 묶음의 위 끝이 --hud-bottom입니다(데스크톱에서 자막이 그 위에 섬). */}
       <footer ref={bottomRef} className="flex flex-col items-start gap-2">
+        {/* 처음 온 방문자에게 한 번: YouTube API Services 사용 · 약관 · 개인정보처리방침(Phase 14e) */}
+        <YouTubeNotice />
+        {/* 줌인한 YouTube TV의 출처(로고·제목·YouTube에서 보기). 플레이어 위가 아니라 HUD 아래 띠에 둡니다. */}
+        <FocusedYouTube titleOf={(videoId) => trends.find((item) => item.videoId === videoId)?.title} />
         {/* 지금 할 수 있는 일 한 줄(lib/hint). 터치 기기에서는 조작 버튼 위 가운데로 옮깁니다(globals.css). */}
         <ContextHint touch={touch} />
         {/* 앞에 있는 TV·NPC의 이름. 대상이 없으면 비워 두고(CSS가 숨김) 알림 영역만 남깁니다. 데스크톱에서는 왼쪽 위로 올립니다(globals.css). */}

@@ -1,0 +1,224 @@
+"use client";
+
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { madeForKidsOf, selectThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
+import { FUTURE_START } from "@/lib/eraTower";
+import { useGridStore } from "@/lib/store";
+import { findTv } from "@/lib/tvs";
+import { feedCaption, type VideoFeed } from "@/lib/videoFeed";
+import {
+  GOOGLE_PRIVACY_URL,
+  PRIVACY_HASH,
+  YOUTUBE_LOGO,
+  YOUTUBE_TERMS_URL,
+  embedAllowed,
+  readNoticeDismissed,
+  writeNoticeDismissed,
+  youtubeWatchUrl,
+} from "@/lib/youtubePolicy";
+
+// YouTube API 서비스 정책을 지키는 화면 요소(Phase 14e). 사이트는 한 장짜리라 새 주소를 만들지 않고 모두 `/` 위의 판으로 둡니다.
+// - YouTubeMark: YouTube 로고(공식 "developed with YouTube", 고치지 않고 크기만 맞춤). 누르면 YouTube로 갑니다.
+// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관" 링크와 목록의 날짜("… 기준")
+// - FocusedYouTube: 줌인한 YouTube TV 옆(HUD 아래 띠)의 로고·제목·YouTube에서 보기
+// - YouTubeNotice: 처음 온 방문자에게 한 번 보이는 한 줄 고지(닫으면 localStorage에 기억)
+// - PrivacyPanel: 주소 끝이 #privacy이면 열리는 개인정보처리방침 판. 어디서든 <a href="#privacy">로 엽니다.
+
+
+export type FeedInfo = Pick<VideoFeed, "label" | "fetchedAt">;
+
+/**
+ * 공식 로고(700×250 그림, 흰 글자). 그림을 고치지 않고 높이만 정하며 비율은 그대로입니다.
+ * 그림의 글자는 가운데 약 496×61px뿐이고 둘레는 투명한 여백이라, 높이 28px로는 글자가 7px 남짓으로 읽히지 않았습니다(Phase 14e 사진).
+ * 그래서 그림은 크게(기본 64px, 글자 약 16px) 그리고, 투명한 여백만큼 음의 바깥 여백(margin)을 줘 둘레 배치가 커지지 않게 합니다.
+ */
+export function YouTubeMark({ href, height = 64 }: { href: string; height?: number }) {
+  const k = height / YOUTUBE_LOGO.height;
+  const inset = YOUTUBE_LOGO.inset;
+  return (
+    <a className="yt-mark pointer-events-auto" href={href} target="_blank" rel="noopener noreferrer" aria-label="YouTube에서 보기 (새 창)">
+      {/* eslint-disable-next-line @next/next/no-img-element -- 공식 로고를 고치지 않고 그대로 씁니다(next/image 변환 없음) */}
+      <img
+        src={YOUTUBE_LOGO.src}
+        alt={YOUTUBE_LOGO.alt}
+        width={height * (YOUTUBE_LOGO.width / YOUTUBE_LOGO.height)}
+        height={height}
+        draggable={false}
+        style={{ display: "block", margin: `${-inset.top * k}px ${-inset.right * k}px ${-inset.bottom * k}px ${-inset.left * k}px` }}
+      />
+    </a>
+  );
+}
+
+/** 지금 화면에 YouTube 썸네일이 보이는 때(미래 세계이고 효과가 없는 동안) */
+function selectYouTubeOnScreen(state: Parameters<typeof selectThumbnailsShown>[0]): boolean {
+  return state.era.progress >= FUTURE_START && selectThumbnailsShown(state);
+}
+
+/** HUD 머리말 아래의 출처 표시와 늘 보이는 링크 */
+export function LegalLinks({ feed }: { feed: FeedInfo }) {
+  const onScreen = useGridStore(selectYouTubeOnScreen);
+  return (
+    <div className="hud-legal flex flex-col items-end gap-1">
+      {onScreen && (
+        <div className="flex items-center gap-2">
+          <span className="hud-legal-caption">{feedCaption(feed)}</span>
+          <YouTubeMark href="https://www.youtube.com/" />
+        </div>
+      )}
+      <p className="hud-legal-links pointer-events-auto">
+        <a href={PRIVACY_HASH}>개인정보처리방침</a>
+        <span aria-hidden="true"> · </span>
+        <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+          YouTube 약관
+        </a>
+      </p>
+    </div>
+  );
+}
+
+/** 줌인한 TV가 YouTube 화면이면 그 옆(HUD 아래 띠)에 로고·제목·YouTube에서 보기를 둡니다. 플레이어 위에는 아무것도 없습니다. */
+export function FocusedYouTube({ titleOf }: { titleOf: (videoId: string) => string | undefined }) {
+  const focusedId = useGridStore((state) => state.focusedId);
+  const screen = useGridStore((state) => (state.focusedId ? state.screens[state.focusedId] : undefined));
+  const shown = useGridStore(selectThumbnailsShown);
+  if (!focusedId || !findTv(focusedId) || screen?.kind !== "youtube" || !shown) return null;
+  const href = youtubeWatchUrl(screen.videoId);
+  const embeddable = embedAllowed(madeForKidsOf(screen.videoId));
+  return (
+    <div className="hud-plate hud-yt-focus pointer-events-auto flex items-center gap-3 px-3 py-2 normal-case">
+      <YouTubeMark href={href} height={60} />
+      <span className="hud-yt-title">{titleOf(screen.videoId) ?? screen.videoId}</span>
+      {!embeddable && <span className="text-studio-300">아동용 여부를 확인하지 못한 영상이라 여기서는 재생하지 않습니다.</span>}
+      <a className="hud-yt-link" href={href} target="_blank" rel="noopener noreferrer">
+        YouTube에서 보기 ↗
+      </a>
+    </div>
+  );
+}
+
+const localStore = () => window.localStorage;
+const noSubscribe = () => () => {};
+
+/** 처음 온 방문자에게 한 번 보이는 한 줄 고지. 닫으면 다시 뜨지 않습니다(저장소가 막혀 있으면 방문마다 보임). */
+export function YouTubeNotice() {
+  const ready = useGridStore((state) => state.stage === "ready");
+  // 저장소는 이 방문 동안 바뀌지 않으므로 구독할 것이 없습니다. 서버 HTML에서는 닫힌 것으로 둡니다.
+  const dismissed = useSyncExternalStore(noSubscribe, () => readNoticeDismissed(localStore), () => true);
+  const [closed, setClosed] = useState(false);
+  if (!ready || dismissed || closed) return null;
+  return (
+    <div className="hud-plate yt-notice pointer-events-auto normal-case" role="note">
+      <span>
+        이 사이트는 YouTube API Services를 사용합니다 ·{" "}
+        <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+          YouTube 약관
+        </a>{" "}
+        · <a href={PRIVACY_HASH}>개인정보처리방침</a>
+      </span>
+      <button
+        type="button"
+        className="yt-notice-close"
+        onClick={() => {
+          writeNoticeDismissed(localStore);
+          setClosed(true);
+        }}
+      >
+        확인
+      </button>
+    </div>
+  );
+}
+
+function subscribeHash(listener: () => void): () => void {
+  window.addEventListener("hashchange", listener);
+  return () => window.removeEventListener("hashchange", listener);
+}
+
+function closePanel() {
+  // 주소에서 #privacy만 지웁니다(스크롤 위치는 그대로).
+  history.replaceState(null, "", window.location.pathname + window.location.search);
+  window.dispatchEvent(new HashChangeEvent("hashchange"));
+}
+
+/**
+ * 개인정보처리방침. 정적 HTML에 처음부터 들어 있고(검색·JS 없이도 읽힘) 주소 끝이 #privacy일 때 판으로 보입니다.
+ * 연락처는 사용자가 채울 자리표시입니다([연락처]).
+ */
+export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
+  const open = useSyncExternalStore(
+    subscribeHash,
+    () => window.location.hash === PRIVACY_HASH,
+    () => false,
+  );
+  usePlayerCover(open);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") closePanel();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+  return (
+    <section className="privacy-panel" role="dialog" aria-modal="false" aria-labelledby="privacy-title" hidden={!open} data-open={open}>
+      <div className="privacy-sheet">
+        <header className="privacy-head">
+          <h2 id="privacy-title">개인정보처리방침</h2>
+          <button type="button" className="privacy-close" onClick={closePanel} aria-label="개인정보처리방침 닫기">
+            닫기 ✕
+          </button>
+        </header>
+        <p>
+          이 사이트는 <strong>YouTube API Services</strong>를 사용합니다. 화면의 영상 목록({feedCaption(feed)})은 YouTube Data API로 사이트를
+          만들 때 받아 오고, 줌인한 TV의 영상은 YouTube 임베드 플레이어로 재생합니다. 이 기능을 쓰면{" "}
+          <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+            YouTube 서비스 약관
+          </a>
+          에 동의하는 것으로 봅니다.
+        </p>
+        <h3>YouTube와 Google이 받는 정보</h3>
+        <ul>
+          <li>
+            TV를 줌인해 영상을 켜면 YouTube 임베드 플레이어가 열리고, 플레이어가 열릴 때 YouTube(Google)가 기본 사용자 정보(IP 주소, 브라우저 정보,
+            본 영상, 쿠키 등)를 수집하고 공유합니다. 플레이어는 개인정보 보호 강화 모드(youtube-nocookie.com)로 엽니다.
+          </li>
+          <li>화면의 썸네일 그림은 YouTube 서버(i.ytimg.com)에서 바로 받아 오므로, 그 요청도 YouTube에 전달됩니다.</li>
+          <li>
+            Google이 정보를 다루는 방식은{" "}
+            <a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+              Google 개인정보처리방침
+            </a>
+            을 따릅니다.
+          </li>
+        </ul>
+        <h3>이 사이트가 저장하는 것</h3>
+        <ul>
+          <li>계정·로그인·분석 도구·광고 추적이 없고, 방문자 정보를 서버에 보내거나 모으지 않습니다.</li>
+          <li>
+            이 브라우저의 localStorage에만 화면 설정을 남깁니다: HUD 상태 정보·키 안내 켜고 끄기, 손짓 안내를 봤는지, 이 고지를 닫았는지. 브라우저의 사이트
+            데이터 지우기로 언제든 지울 수 있습니다.
+          </li>
+          <li>붙여 넣은 YouTube 주소(Feed URL)는 이 페이지 안에서만 쓰고 저장하지 않습니다.</li>
+        </ul>
+        <h3>목록과 갱신</h3>
+        <p>YouTube에서 받은 목록은 날마다 다시 받고, 30일이 넘은 목록은 쓰지 않습니다. 화면의 날짜는 목록을 받은 날입니다.</p>
+        <h3>문의</h3>
+        <p>
+          연락처: <span className="privacy-placeholder">[연락처]</span>
+        </p>
+        <p lang="en" className="privacy-en">
+          This site uses YouTube API Services. By using its YouTube features you agree to the{" "}
+          <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+            YouTube Terms of Service
+          </a>
+          . The embedded YouTube player collects and shares basic user data with YouTube when it loads; see the{" "}
+          <a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
+            Google Privacy Policy
+          </a>
+          . This site keeps only display preferences in your browser&apos;s localStorage and has no accounts or analytics.
+        </p>
+      </div>
+    </section>
+  );
+}

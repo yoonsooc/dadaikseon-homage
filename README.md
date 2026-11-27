@@ -25,7 +25,9 @@
 
 - **이 프로젝트에서 만든 것**: 3D 모델(CRT 다섯 크기, LCD, 봇 「방울」, 캐릭터 「숨은 나」, 군중과 GUIDE, 2026 화면, 안테나)과 화면 그림(gradient, 시험 신호, 노이즈 장면), 탑 전체 그림 세 장. 원작의 영상·사진·로고는 쓰지 않았고, 탑과 홀은 공개 자료의 글을 읽고 다시 만든 것입니다(치수 일부는 추정).
 - **질감**: Poly Haven의 `concrete_floor_worn_001`, `blue_metal_plate`(CC0). 줄눈·테라초·미장 결은 코드로 만들었습니다.
-- **영상**: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube 인기 급상승 영상의 썸네일과 재생(저작권은 각 게시자, YouTube 임베드).
+- **영상**: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube 인기 급상승 영상의 썸네일과 재생(저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰며 아래 "YouTube" 절의 규칙을 따릅니다.
+- **YouTube 로고**: `public/brand/developed-with-youtube-sentence-case-light.png`는 YouTube API 브랜딩 안내(developers.google.com/youtube/terms/branding-guidelines)에서 받은 공식 "developed with YouTube" 로고 원본입니다(고치지 않고 크기만 정해 씀). 이 저장소의 라이선스 대상이 아니고 YouTube 브랜딩 규칙을 따릅니다.
+- **약관과 개인정보**: [YouTube 서비스 약관](https://www.youtube.com/t/terms), 이 사이트의 개인정보처리방침은 페이지 안의 판(`/#privacy`, HUD 오른쪽 위 링크)입니다.
 - **사실의 출처**(자막의 근거, 페이지 마지막 판에도 있음): 성신여자대학교 논문(pp.44–57), The Korea Times(2019-09-15, 2022-09-19), 서울신문(2022 인터뷰), 에스콰이어 코리아(2022), 뉴시스(2023). 목록은 `config/era.ts`의 `ERA_CREDITS`입니다.
 - **라이브러리·글꼴**: three.js, React Three Fiber · drei, Rapier · @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer. 글꼴 Michroma, IBM Plex Mono(Google Fonts).
 
@@ -206,14 +208,24 @@ npm run lint
 | 깨짐 | 금 간 유리 그림 4종. 정지 그림 | 없음(고장 난 TV) |
 | 꺼짐 | 검은 유리. 줌인해서 켜면 gradient | 같음 |
 
-켜진 텍스처 화면 위에는 주사선·비네트 덮개를 한 번 더 그려 줌인한 DOM 화면과 같은 느낌을 맞춥니다. 타워 TV의 덮개에는 유리 반사 하이라이트도 함께 구워 두어, 비스듬히 볼수록 밝게 비칩니다(최대 세기의 0.12배 → 옆에서 1배). 켜진 화면 둘레에는 빛이 살짝 번지고(깨진·꺼진 화면과 줌인한 화면 제외), 타워 밑동 바닥에는 화면 빛이 비친 듯한 색 웅덩이가 있습니다. 번짐과 웅덩이는 밤에 잘 보이고 낮에는 거의 안 보입니다. `?look=plain`이면 반사와 번짐을 끕니다(바닥 웅덩이는 그대로). 모두 후처리 없이 텍스처와 가산 혼합으로 흉내 낸 것이고 설계는 `docs/report/1119/phase-8.md`에 있습니다. 필드 TV는 gradient 3대와 영상 썸네일 3대이고, 영상 TV는 줌인하면 재생합니다.
+켜진 텍스처 화면(YouTube 썸네일은 빼고) 위에는 주사선·비네트 덮개를 한 번 더 그려 줌인한 DOM 화면과 같은 느낌을 맞춥니다. 타워 TV의 덮개에는 유리 반사 하이라이트도 함께 구워 두어, 비스듬히 볼수록 밝게 비칩니다(최대 세기의 0.12배 → 옆에서 1배). 켜진 화면 둘레에는 빛이 살짝 번지고(깨진·꺼진 화면과 줌인한 화면 제외), 타워 밑동 바닥에는 화면 빛이 비친 듯한 색 웅덩이가 있습니다. 번짐과 웅덩이는 밤에 잘 보이고 낮에는 거의 안 보입니다. `?look=plain`이면 반사와 번짐을 끕니다(바닥 웅덩이는 그대로). 모두 후처리 없이 텍스처와 가산 혼합으로 흉내 낸 것이고 설계는 `docs/report/1119/phase-8.md`에 있습니다. 필드 TV는 gradient 3대와 영상 썸네일 3대이고, 영상 TV는 줌인하면 재생합니다.
+
+### YouTube(Phase 14e: API 서비스 정책 맞추기)
+
+- **고치지 않음**: YouTube 썸네일과 플레이어 위에는 주사선·비네트·유리 반사·시야각 어둡게·안내 글자·색 필터·색조·안개·둥근 모서리를 얹지 않습니다. 7b 노이즈(깜빡임·색조·복제·버블)·7c 꺼짐·깨기·탈출·미래 장면처럼 화면에 효과가 걸리는 동안은 YouTube 화면을 TV마다 정해진 우리 gradient 판으로 **먼저 바꾸고** 효과는 그 그림에만 겁니다(`lib/youtubePolicy`의 `mayShowThumbnail`·`substituteTile`). 같은 썸네일은 Trend 화면 수(50)보다 목록이 짧을 때만 여러 화면에 겹쳐 보입니다.
+- **플레이어**: 줌인한 TV 하나에서만 띄웁니다(동시에 자동 재생하는 플레이어는 많아야 하나). 화면에 그려지는 크기가 200×200px 아래면 띄우지 않고(Phase 14e 측정: 1600×1000 CSS px 창에서 896×672, 390×844 휴대폰 흉내에서 304×228 CSS px), 플레이어가 떠 있는 동안 겹치는 HUD(한 줄 안내·고지·시기 표시 등)는 숨깁니다. Referer는 `strict-origin-when-cross-origin`입니다.
+- **아동용 영상**: 빌드 때 `status.madeForKids`를 받아 아동용이면 목록에서 빼고, 아동용이 아님이 확인된 영상만 재생합니다. 필드 TV의 기본 영상과 고정 목록도 빌드 때 함께 조회합니다(할당량 1). **붙여 넣은 주소(Feed URL)는 정적 사이트에서 조회할 수 없어 썸네일만 보이고 재생하지 않습니다**(HUD에 "YouTube에서 보기" 링크).
+- **출처 표시**: 썸네일이 보이는 동안 HUD 오른쪽 위에 공식 로고(누르면 YouTube)와 "YouTube 인기 급상승 · YYYY-MM-DD 기준", 줌인한 YouTube TV에는 HUD 아래 띠에 로고·제목·YouTube에서 보기, 마지막 판 크레딧에 로고·약관·개인정보처리방침 링크가 있습니다.
+- **약관·개인정보**: 처음 온 방문자에게 한 줄 고지("이 사이트는 YouTube API Services를 사용합니다 · YouTube 약관 · 개인정보처리방침", 닫으면 localStorage `grid-system:youtube-notice`). 개인정보처리방침은 `/#privacy`로 여는 판이고 연락처는 **`[연락처]` 자리표시**입니다(배포 전에 채움).
+- **목록의 계약**: 영상 목록은 `lib/trends.ts` 하나가 만들고 모양은 `lib/videoFeed`의 `VideoFeed`입니다. 나중에 실행 중 JSON으로 바꿀 때의 계약은 `docs/deploy.md` 7절.
+- **30일**: 목록은 예약 재빌드로 날마다 새로 받고, 받은 지 30일이 넘은 목록이면 장면이 썸네일·플레이어를 띄우지 않습니다(`components/canvas/youtubeGate`). 썸네일은 `i.ytimg.com`에서 바로 받고 `out/`에 복사하지 않습니다.
 
 ### Trend와 API 키
 
 - 키가 있으면 YouTube Data API v3의 인기 급상승 차트(`regionCode` `KR`)에서 임베드할 수 있는 공개 영상만 골라 씁니다. **빌드할 때 한 번만** 읽고 그 목록이 페이지 HTML에 들어갑니다. 빌드는 페이지를 여러 워커로 나눠 그리는데, 한 워커만 API를 부르고 나머지는 그 결과를 읽습니다.
 - 키가 없거나 호출이 실패하면 빌드는 멈추지 않고 `FALLBACK_TRENDS`(Blender 오픈 무비 12편)를 씁니다. 개발 서버에서는 서버를 켠 뒤 처음 한 번 읽고 끌 때까지 같은 목록을 씁니다.
 - 키는 요청 주소가 아니라 `X-Goog-Api-Key` 헤더로 보냅니다(주소에 넣으면 `.next/cache`에 남습니다).
-- 임베드 가능 여부는 API의 `status.embeddable`로만 거릅니다.
+- 임베드 가능 여부는 API의 `status.embeddable`로, 아동용 여부는 `status.madeForKids`로 거릅니다(아동용은 뺌).
 
 ## 노이즈(7b)와 질문(7c)
 

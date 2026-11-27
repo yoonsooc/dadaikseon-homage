@@ -64,6 +64,8 @@ npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 �
 
 정적 내보내기라 Trend 목록은 빌드한 때의 것입니다. 하루 한 번 다시 빌드하면 충분합니다(인기 급상승 차트는 하루에 몇 번 바뀌지만, 이 사이트에서는 썸네일 그림이 바뀌는 정도입니다).
 
+**이 예약 재빌드는 정책상 필요합니다**(YouTube API Services Developer Policies III.E.4: 인증 없이 받은 API 데이터는 30일 안에 새로 받거나 지움). 목록(영상 ID·제목·아동용 여부)은 빌드한 HTML에 들어가므로, 날마다 다시 빌드해 새 목록으로 바꿉니다. 재빌드가 멈춰 목록이 30일을 넘기면 장면은 YouTube 썸네일·플레이어를 띄우지 않고 우리 gradient를 보여 줍니다(`components/canvas/youtubeGate`의 `FEED_MAX_AGE_DAYS`). 그래도 HTML 안의 목록은 남으므로, 재빌드를 오래 멈출 때는 키 없이 다시 빌드해(고정 목록) 올리거나 사이트를 내립니다. 화면에는 "YouTube 인기 급상승 · YYYY-MM-DD 기준"처럼 받은 날짜를 함께 적습니다(III.E.4.f). 썸네일은 `i.ytimg.com`에서 바로 받고 빌드 결과에 복사하지 않습니다.
+
 Git 연결 프로젝트(3-A)는 **deploy hook**을 씁니다.
 
 1. Pages 프로젝트 설정의 빌드 항목에서 deploy hook을 만듭니다. 이름(예: `daily-trends`)과 브랜치(`main`)를 고르면 고유 URL이 나옵니다(배포 전에 Cloudflare 문서로 확인).
@@ -136,6 +138,8 @@ jobs:
 | 휴대폰 | 실제 휴대폰에서 `/` | 터치 조작이 뜨고 불러오기가 끝남(휴대폰 등급: 해상도 배율 상한, LOD1, 작은 질감) |
 | 없는 주소 | `curl -sI https://<이름>.pages.dev/nope` | 상태 404, 본문은 404 페이지(`out/404.html`) |
 | 키 | 브라우저 개발자 도구에서 키 문자열 검색 | 없음 |
+| YouTube 정책 | 미래 시기에서 HUD 오른쪽 위, 줌인 재생, `/#privacy` | 로고와 "… 기준" 날짜, 플레이어 위에 아무것도 없음, 개인정보처리방침 판(연락처 `[연락처]`를 채웠는지) |
+| 썸네일 복사본 | `find out -name '*.jpg'` | 없음 |
 
 Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, 없으면 사이트 전체를 단일 페이지 앱으로 보고 `index.html`을 200으로 줍니다(배포 전에 Cloudflare 문서로 확인). 이 사이트는 `out/404.html`이 있으므로 앞의 경우입니다.
 
@@ -151,6 +155,32 @@ Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, �
 6. 호스팅: Node 서버가 필요합니다. Cloudflare에서는 Workers와 OpenNext 어댑터(`@opennextjs/cloudflare`)를 쓰는 방법이 있습니다(새 의존성. 배포 전에 Cloudflare·OpenNext 문서로 확인). 주소가 `*.workers.dev`나 연결한 도메인으로 바뀝니다.
 
 바꾸기 전의 모습은 `docs/report/1119/phase-5.md` 18장에 있습니다.
+
+## 7. 영상 목록의 계약(나중에 실행 중 JSON으로 바꿀 때)
+
+지금 목록은 `lib/trends.ts`의 `getVideoFeed()` 한 곳에서 빌드 때 만들고, 모양은 `lib/videoFeed.ts`의 `VideoFeed`입니다. 별도 서버가 실행 중에 목록을 내려줄 때도 **같은 모양의 JSON**이면 되고, 클라이언트는 `parseFeed(json, limit)`으로 검사한 결과만 씁니다(틀리면 null → 고정 목록).
+
+```json
+{
+  "version": 1,
+  "source": "server:query",
+  "label": "검색어 'AI generated'의 결과",
+  "fetchedAt": "2026-11-28T03:00:00Z",
+  "videos": [{ "videoId": "11자리ID", "title": "제목", "madeForKids": false }],
+  "fixed": [{ "videoId": "11자리ID", "title": "제목", "madeForKids": false }]
+}
+```
+
+| 필드 | 뜻과 규칙 |
+| --- | --- |
+| `version` | 계약 판 번호(지금 1). 다르면 읽지 않음 |
+| `source` | 출처 꼬리표(로그용) |
+| `label` | 화면에 적는 출처 이름. 날짜와 함께 "label · YYYY-MM-DD 기준"으로 보임 |
+| `fetchedAt` | API에서 받은 시각(ISO 8601). 30일이 지나면 장면이 YouTube 화면을 띄우지 않음 |
+| `videos` | 탑·하늘 Trend 화면의 영상. **서버가 받은 차례 그대로**(클라이언트는 다시 줄 세우지 않음). `madeForKids`가 true인 영상은 빠지고, false인 영상만 재생 |
+| `fixed` | 목록 밖 고정 영상(필드 TV 기본 영상 등)의 아동용 여부 |
+
+서버가 지킬 것(정책, 판단은 Phase 14e 보고서 참고): 키는 서버에만 두고, `videos.list`로 `status.madeForKids`를 함께 받고, 30일 안에 새로 받고, 클라이언트(API 프로젝트) 하나에 API 프로젝트 하나만 씁니다. 붙여 넣은 주소의 아동용 여부 조회도 이 서버가 맡을 수 있습니다(지금은 정적 사이트라 조회하지 못해 재생하지 않음).
 
 ## 대안: Workers Static Assets
 

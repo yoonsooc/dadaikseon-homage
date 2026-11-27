@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FALLBACK_TRENDS } from "../config/trends.ts";
-import { parseMostPopular } from "./trendList.ts";
+import { parseMadeForKids, parseMostPopular } from "./trendList.ts";
 
 const video = (id: string, overrides: Record<string, unknown> = {}) => ({
   id,
   snippet: { title: `title ${id}` },
-  status: { embeddable: true, privacyStatus: "public" },
+  status: { embeddable: true, privacyStatus: "public", madeForKids: false },
   contentDetails: { contentRating: {} },
   ...overrides,
 });
@@ -25,8 +25,8 @@ test("임베드할 수 있는 공개 영상만 순서대로 고른다", () => {
     ],
   };
   assert.deepEqual(parseMostPopular(payload, 10), [
-    { videoId: "aaaaaaaaaaa", title: "title aaaaaaaaaaa" },
-    { videoId: "fffffffffff", title: "fffffffffff" },
+    { videoId: "aaaaaaaaaaa", title: "title aaaaaaaaaaa", madeForKids: false },
+    { videoId: "fffffffffff", title: "fffffffffff", madeForKids: false },
   ]);
 });
 
@@ -48,4 +48,41 @@ test("고정 목록의 ID는 형식이 맞고 겹치지 않는다", () => {
     assert.ok(title.length > 0);
   }
   assert.equal(new Set(FALLBACK_TRENDS.map((item) => item.videoId)).size, FALLBACK_TRENDS.length);
+});
+
+test("아동용 영상은 빼고, 아동용 여부가 없으면 null로 적는다", () => {
+  const payload = {
+    items: [
+      video("aaaaaaaaaaa", { status: { embeddable: true, privacyStatus: "public", madeForKids: true } }),
+      video("bbbbbbbbbbb", { status: { embeddable: true, privacyStatus: "public" } }),
+      video("ccccccccccc"),
+    ],
+  };
+  assert.deepEqual(
+    parseMostPopular(payload, 10).map((item) => [item.videoId, item.madeForKids]),
+    [
+      ["bbbbbbbbbbb", null],
+      ["ccccccccccc", false],
+    ],
+  );
+});
+
+test("고정 영상의 아동용 여부를 읽는다", () => {
+  const map = parseMadeForKids({
+    items: [
+      { id: "aaaaaaaaaaa", status: { madeForKids: false } },
+      { id: "bbbbbbbbbbb", status: { madeForKids: true } },
+      { id: "ccccccccccc", status: {} },
+      { id: "bad", status: { madeForKids: false } },
+    ],
+  });
+  assert.deepEqual([...map.entries()], [
+    ["aaaaaaaaaaa", false],
+    ["bbbbbbbbbbb", true],
+  ]);
+  assert.equal(parseMadeForKids(null).size, 0);
+});
+
+test("고정 목록은 아동용 여부를 모른다고 적어 둔다(빌드 때 조회로 채움)", () => {
+  for (const item of FALLBACK_TRENDS) assert.equal(item.madeForKids, null);
 });

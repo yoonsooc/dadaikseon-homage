@@ -14,7 +14,8 @@ interface UrlInputModalProps {
 
 /**
  * YouTube 주소를 붙여 넣어 TV의 영상을 실시간으로 바꾸는 플로팅 대화상자.
- * 지정하면 그 TV는 바로 스트리밍을 시작하고, 줌인을 풀어도 계속 재생합니다.
+ * 지정하면 그 TV는 그 영상의 썸네일을 띄웁니다. 정적 사이트는 붙여 넣은 영상의 아동용 여부를 조회할 수 없어(정책 III.E.4.j)
+ * 여기서는 재생하지 않고, 줌인하면 HUD에 "YouTube에서 보기" 링크가 뜹니다(Phase 14e, components/ui/YouTubeLegal).
  * 네이티브 <dialog>라서 포커스 가두기와 ESC 닫기는 브라우저가 처리합니다.
  */
 export function UrlInputModal({ target, onClose }: UrlInputModalProps) {
@@ -88,6 +89,9 @@ export function UrlInputModal({ target, onClose }: UrlInputModalProps) {
 
         <label className="flex flex-col gap-1.5">
           <span className="text-xs text-studio-300">YouTube 주소</span>
+          <span className="text-xs text-studio-300 normal-case">
+            붙여 넣은 영상은 아동용 여부를 확인할 수 없어 썸네일과 YouTube 링크만 보입니다(재생은 YouTube에서).
+          </span>
           <input
             ref={urlInput}
             className="hud-field"

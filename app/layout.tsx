@@ -10,7 +10,8 @@ import { SkyClock } from "@/components/ui/SkyClock";
 import { SITE } from "@/config/era";
 import { getGradients } from "@/lib/gradients";
 import { skyBootScript } from "@/lib/sky";
-import { getTrends } from "@/lib/trends";
+import { getVideoFeed } from "@/lib/trends";
+import { PrivacyPanel } from "@/components/ui/YouTubeLegal";
 import "./globals.css";
 
 // Y2K 디스플레이 서체와 상태 배지용 모노스페이스. 빌드 때 내려받아 같은 도메인에서 제공합니다.
@@ -37,7 +38,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // gradient 정의는 content/gradients에서, Trend 목록은 YouTube Data API에서 빌드할 때 한 번 받습니다.
   // 사이트는 정적 내보내기라 둘 다 HTML에 고정되고, 바꾸려면 다시 빌드합니다(docs/deploy.md의 예약 재빌드).
   const gradients = getGradients();
-  const trends = await getTrends();
+  // 영상 목록의 출처는 lib/trends.ts 하나이고 모양은 lib/videoFeed의 계약(VideoFeed)입니다(Phase 14e).
+  const feed = await getVideoFeed();
 
   return (
     // 인라인 스크립트가 <html>의 style(--sky-0~3)과 data-sky-tone·data-sky-phase를 바꾸므로, React가 그 차이를 오류로 보지 않게 합니다.
@@ -54,8 +56,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* 불러오기 화면. 정적 HTML에 처음부터 들어 있어 장면이 준비될 때까지 덮고, 준비되면 인트로로 넘깁니다. */}
         <BootScreen />
         {/* 3D 캔버스는 화면에 고정되어 뒤에 깔리고, 그 위로 페이지(시기별 구획, app/page.tsx)가 스크롤됩니다. */}
-        <SceneLoader gradients={gradients} trends={trends} />
-        <HudOverlay trends={trends} />
+        <SceneLoader gradients={gradients} feed={feed} />
+        <HudOverlay trends={feed.videos} feed={{ label: feed.label, fetchedAt: feed.fetchedAt }} />
+        {/* 개인정보처리방침(Phase 14e). 새 주소 없이 이 페이지의 #privacy로 여는 판이고, HUD가 잠긴 동안에도 열립니다. */}
+        <PrivacyPanel feed={{ label: feed.label, fetchedAt: feed.fetchedAt }} />
         {/* 스크롤 위치를 시기 진행률로 바꿔 스토어에 쓰고, 줌인·인트로 동안 스크롤을 잠그고, 오른쪽 진행 표시를 그립니다. */}
         <EraScroll />
         {/* 2022 → 미래 전환 연출 동안의 레터박스와 건너뛰기 버튼(Esc) */}

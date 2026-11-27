@@ -2,6 +2,7 @@ import type { CSSProperties } from "react";
 import { ERA_CREDITS, ERA_MESSAGE, ERA_SCROLL_SCREENS, ERA_SEGMENTS, SITE } from "@/config/era";
 import { eraSpans } from "@/lib/era";
 import { EraFinalToggle } from "@/components/ui/EraFinalToggle";
+import { PRIVACY_HASH, YOUTUBE_LOGO, YOUTUBE_TERMS_URL } from "@/lib/youtubePolicy";
 
 /**
  * 한 장짜리 페이지. 시기(구간)마다 구획 하나를 쌓은 긴 스크롤 문서이고, 3D 캔버스는 뒤에 고정되어 있습니다.
@@ -79,6 +80,25 @@ export default function Home() {
                     {ERA_CREDITS.disclaimer.map((line) => (
                       <p key={line}>{line}</p>
                     ))}
+                    {/* YouTube 출처와 약관·개인정보처리방침(Phase 14e). 로고는 공식 그림 그대로이고 누르면 YouTube로 갑니다. */}
+                    <h3>YouTube</h3>
+                    <p className="era-youtube">
+                      <a href="https://www.youtube.com/" target="_blank" rel="noopener noreferrer" aria-label="YouTube (새 창)">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- 공식 로고를 고치지 않고 그대로 씁니다 */}
+                        <img
+                          src={YOUTUBE_LOGO.src}
+                          alt={YOUTUBE_LOGO.alt}
+                          width={(64 * YOUTUBE_LOGO.width) / YOUTUBE_LOGO.height}
+                          height={64}
+                          style={{ display: "inline-block", verticalAlign: "middle", margin: `${(-YOUTUBE_LOGO.inset.top * 64) / YOUTUBE_LOGO.height}px ${(-YOUTUBE_LOGO.inset.right * 64) / YOUTUBE_LOGO.height}px ${(-YOUTUBE_LOGO.inset.bottom * 64) / YOUTUBE_LOGO.height}px ${(-YOUTUBE_LOGO.inset.left * 64) / YOUTUBE_LOGO.height}px` }}
+                        />
+                      </a>{" "}
+                      탑·하늘의 영상 화면과 줌인 재생은 YouTube API Services를 씁니다. 썸네일과 영상은 각 게시자의 것이고 고치지 않고 보여 줍니다.{" "}
+                      <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+                        YouTube 약관
+                      </a>{" "}
+                      · <a href={PRIVACY_HASH}>개인정보처리방침</a>
+                    </p>
                     <h3>{ERA_CREDITS.creditsTitle}</h3>
                     <ul>
                       {ERA_CREDITS.credits.map((line) => (

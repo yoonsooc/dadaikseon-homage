@@ -22,7 +22,10 @@ import {
 import { CrtOverlayMaterial } from "./crtOverlay";
 import type { GradientAtlas } from "./gradientAtlas";
 import { noiseSignals } from "./noiseSignals";
-import { TvScreen, type ScreenOsd } from "./TvScreen";
+import { TvScreen, type ScreenLook, type ScreenOsd } from "./TvScreen";
+import { STATIC_TILE } from "@/lib/look";
+import { substituteTile } from "@/lib/youtubePolicy";
+import { madeForKidsOf, useThumbnailsShown } from "./youtubeGate";
 
 const CHIN_Y = -OUTER_HEIGHT / 2 + CRT.bezelChin / 2;
 const SCREEN_GEOMETRY = createScreenGeometry();
@@ -65,6 +68,12 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
   // 영상 썸네일(포스터)은 DOM이라 항상 붙여 두고, 꺼진 화면과 gradient는 줌인했을 때만 DOM으로 바꿉니다.
   const dom = screen !== undefined && (focused || screen.kind === "youtube");
   const osd = useMemo<ScreenOsd>(() => ({ codeName: config.codeName, label: config.label }), [config]);
+  // 효과가 걸리는 동안(7c 꺼짐 등) YouTube 화면 대신 보여 줄 우리 gradient 판(Phase 14e)
+  const thumbnails = useThumbnailsShown();
+  const substitute = useMemo<ScreenLook | undefined>(() => {
+    const tile = substituteTile(tv.id, atlas.tileIds.filter((id) => id !== STATIC_TILE));
+    return tile ? { tile, flipX: false, flipY: false, tint: null } : undefined;
+  }, [tv.id, atlas]);
 
   useFrame(({ camera, scene }, delta) => {
     if (off.current) off.current.visible = noiseSignals.state.quiet;
@@ -170,6 +179,9 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
             accent={config.accentColor}
             title={`${config.label} — YouTube 영상`}
             osd={osd}
+            thumbnails={thumbnails}
+            madeForKids={screen.kind === "youtube" ? madeForKidsOf(screen.videoId) : null}
+            substitute={substitute}
           />
         ) : (
           // 지오메트리와 gradient 텍스처는 다른 화면과 함께 쓰므로 R3F의 자동 해제에서 뺍니다.

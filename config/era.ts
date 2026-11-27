@@ -266,7 +266,7 @@ export const ERA_CREDITS = {
   creditsTitle: "만든 것과 쓴 것",
   credits: [
     "3D 모델(CRT 다섯 크기, LCD, 봇 「방울」, 2026 화면, 안테나, 캐릭터 「숨은 나」, 군중과 GUIDE)과 화면 그림(gradient, 시험 신호, 노이즈 장면, 탑 전체 그림 세 장)은 이 프로젝트에서 만들었습니다(Blender 스크립트와 코드).",
-    "일부 화면의 영상: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube 인기 급상승 영상의 썸네일(저작권은 각 게시자, YouTube 임베드).",
+    "일부 화면의 영상: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube 인기 급상승 영상의 썸네일(저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰고, 썸네일과 플레이어는 고치거나 덮지 않습니다.",
     "바닥·벽 질감(Phase 14b): Poly Haven의 concrete_floor_worn_001(https://polyhaven.com/a/concrete_floor_worn_001), blue_metal_plate(https://polyhaven.com/a/blue_metal_plate) 텍스처, 모두 CC0. 줄눈·테라초·미장·미끄럼 방지 결은 코드로 만들었습니다.",
     "라이브러리: three.js, React Three Fiber · drei(Poimandres), Rapier(Dimforge) · @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer.",
     "글꼴: Michroma, IBM Plex Mono(Google Fonts).",

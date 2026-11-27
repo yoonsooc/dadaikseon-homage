@@ -22,6 +22,7 @@ import type { TrendVideo } from "@/config/trends";
 import { STATIC_TILE } from "@/lib/look";
 import { crtScale, skyPatternLayout, skyScreenLayout, type SkyScreen } from "@/lib/sky";
 import { youtubePosterUrl } from "@/lib/youtube";
+import { useThumbnailsShown } from "./youtubeGate";
 import { NOISE } from "@/config/noise";
 import { skyScreensShown } from "@/lib/escape";
 import { hash01 } from "@/lib/noise";
@@ -100,7 +101,9 @@ function StaticInstances({ geometry, matrices, children }: { geometry: BufferGeo
   );
 }
 
-/** Trend 썸네일을 띄운 거대 스크린 하나. 불러오기 전과 실패하면 어두운 유리입니다. */
+const NO_VIDEOS: TrendVideo[] = [];
+
+/** Trend 썸네일을 띄운 거대 스크린 하나(원본 그대로: 톤 매핑·안개·덮개 없음). 불러오기 전과 실패하면 어두운 유리입니다. */
 function TrendFace({ screen, videoId }: { screen: SkyScreen; videoId: string }) {
   const [texture, setTexture] = useState<Texture | null>(null);
   useEffect(() => {
@@ -206,8 +209,11 @@ function SkyReplicas({ tiles, atlas }: { tiles: string[]; atlas: GradientAtlas }
  * InstancedMesh 하나, 브라운관 TV의 주사선 덮개가 InstancedMesh 하나, Trend 썸네일은 영상마다 메시 하나입니다.
  * 지금 설정(16장 중 브라운관 5대, 얇은 쪽 gradient 판 3개, 브라운관 쪽 2개, 썸네일 4장)이면 드로 콜 12개입니다.
  */
-export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; trends: TrendVideo[]; overlay: Texture | null }) {
+export function SkyScreens({ atlas, trends: allTrends, overlay }: { atlas: GradientAtlas; trends: TrendVideo[]; overlay: Texture | null }) {
   const tiles = useMemo(() => atlas.tileIds.filter((id) => id !== STATIC_TILE), [atlas]);
+  // 효과가 걸리는 동안(7b 노이즈의 복제·7c 꺼짐·탈출·미래 장면)은 Trend 스크린을 영상이 없을 때처럼 같은 번호의 gradient 판으로 그립니다(Phase 14e).
+  const shown = useThumbnailsShown();
+  const trends = shown ? allTrends : NO_VIDEOS;
   const groups = useMemo(() => {
     const gradient = new Map<string, { tile: string; geometry: BufferGeometry; matrices: Matrix4[] }>();
     const posters: Array<{ screen: SkyScreen; videoId: string }> = [];
@@ -227,7 +233,10 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
       gradient.set(key, group);
     });
     const crts = SKY_SCREENS.filter((screen) => screen.model === "crt");
+    const posterScreens = new Set(posters.map((poster) => poster.screen));
     return {
+      // 주사선 덮개는 우리 그림(gradient)의 브라운관 화면에만. YouTube 썸네일 위에는 얹지 않습니다(Phase 14e).
+      crtCover: crts.filter((screen) => !posterScreens.has(screen)).map(crtMatrix),
       gradient: [...gradient.entries()],
       posters,
       flatChassis: SKY_SCREENS.filter((screen) => screen.model !== "crt").map(chassisMatrix),
@@ -288,8 +297,8 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
       </group>
       {/* 브라운관 TV 화면 위의 주사선·비네트 덮개(타워 TV와 같은 그림). crtOverlay.tsx의 재질(유리 반사 없는 쪽)과 같고 안개만 끕니다.
           덮개 그림의 RGB에 구운 타워용 유리 반사는 검은 재질 색으로 지웁니다. */}
-      {overlay && groups.crt.length > 0 && (
-        <StaticInstances geometry={CRT_SCREEN} matrices={groups.crt}>
+      {overlay && groups.crtCover.length > 0 && (
+        <StaticInstances key={groups.crtCover.length} geometry={CRT_SCREEN} matrices={groups.crtCover}>
           <meshBasicMaterial
             map={overlay}
             color="#000000"

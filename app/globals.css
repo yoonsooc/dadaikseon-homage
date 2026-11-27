@@ -407,9 +407,19 @@ html[data-noise="quiet"] .studio-backdrop::after {
   border: 0;
 }
 
+/* YouTube 썸네일은 고치지 않고 보여 줍니다(Phase 14e, 정책 III.I.4: 색 필터 없음). 4:3 썸네일이 4:3 화면에 그대로 맞습니다. */
 .crt-poster {
-  object-fit: cover;
-  filter: saturate(1.15) contrast(1.05);
+  object-fit: contain;
+}
+
+/* YouTube 화면(썸네일·플레이어)에는 화면 장식을 얹지 않습니다(Phase 14e, RMF "Overlays and frames"):
+   비네트(::after)를 끄고, 둥근 모서리로 플레이어의 귀퉁이가 잘리지 않게 합니다. 주사선·어둡게·반사·안내 글자는 TvScreen이 그리지 않습니다. */
+.crt-screen[data-kind="youtube"] {
+  border-radius: 0;
+}
+
+.crt-screen[data-kind="youtube"]::after {
+  display: none;
 }
 
 /* 초점 화면에서는 영상이 잘 보이도록 주사선을 옅게 합니다. */
@@ -477,6 +487,17 @@ html[data-noise="quiet"] .studio-backdrop::after {
 
 .crt-screen:fullscreen > .crt-exit-full {
   display: block;
+}
+
+/* YouTube 플레이어의 Full 모드: 나가기 버튼이 플레이어 위에 얹히지 않게 위쪽 띠(3.5rem)를 비우고 그 아래에 플레이어를 둡니다. */
+.crt-screen[data-kind="youtube"]:fullscreen > .crt-player,
+.crt-screen[data-kind="youtube"]:fullscreen > .crt-poster {
+  inset: 3.5rem 0 0 0;
+  height: calc(100% - 3.5rem);
+}
+
+.crt-screen[data-kind="youtube"]:fullscreen > .crt-exit-full {
+  inset: 0.6rem auto auto 50%;
 }
 
 .crt-screen > .crt-exit-full:hover,
@@ -2134,5 +2155,154 @@ html[data-shift-act="open"] .shift-chip {
   .hud-hint[data-fresh="true"],
   .hud-lock-arrow {
     animation: none;
+  }
+}
+
+/* ---------- YouTube 출처·약관·개인정보처리방침(Phase 14e) ---------- */
+/* 로고는 공식 그림을 고치지 않고 크기만 정합니다(가장 눈에 띄는 요소가 되지 않게 작게). */
+.yt-mark {
+  display: inline-flex;
+  line-height: 0;
+}
+
+.yt-mark img {
+  display: block;
+  max-width: none;
+}
+
+.hud-legal-caption,
+.hud-legal-links {
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  letter-spacing: 0.08em;
+  color: var(--color-studio-100);
+  text-shadow: 0 0 8px rgb(0 0 0 / 0.8);
+}
+
+.hud-legal-links a,
+.yt-notice a,
+.hud-yt-link,
+.era-youtube a,
+.privacy-sheet a {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.hud-yt-focus {
+  max-width: min(46rem, 100%);
+  flex-wrap: wrap;
+  letter-spacing: 0.04em;
+}
+
+.hud-yt-title {
+  color: #fff;
+  max-width: 22rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.yt-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.9rem;
+  padding: 0.5rem 0.75rem;
+  letter-spacing: 0.04em;
+  max-width: min(40rem, 100%);
+}
+
+.yt-notice-close {
+  border: 1px solid rgb(255 255 255 / 0.3);
+  padding: 0.2rem 0.6rem;
+  color: #fff;
+}
+
+.era-youtube img {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* 개인정보처리방침 판: 주소 끝이 #privacy일 때 HUD 위에 뜹니다. 장면 위 막(16,777,272)보다 위에 둡니다. */
+.privacy-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 16777280;
+  display: grid;
+  place-items: center;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom));
+  background: rgb(0 0 0 / 0.55);
+}
+
+.privacy-panel[hidden] {
+  display: none;
+}
+
+.privacy-sheet {
+  width: min(40rem, 100%);
+  max-height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid rgb(255 255 255 / 0.16);
+  background: rgb(11 11 13 / 0.96);
+  color: var(--color-studio-100);
+  padding: 1.25rem 1.4rem;
+  font-size: 0.85rem;
+  line-height: 1.65;
+}
+
+.privacy-sheet h2 {
+  font-size: 1.05rem;
+  color: #fff;
+}
+
+.privacy-sheet h3 {
+  margin-top: 1rem;
+  font-size: 0.85rem;
+  color: #fff;
+}
+
+.privacy-sheet ul {
+  padding-left: 1.1rem;
+  list-style: disc;
+}
+
+.privacy-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 0.6rem;
+}
+
+.privacy-close {
+  border: 1px solid rgb(255 255 255 / 0.3);
+  padding: 0.25rem 0.7rem;
+  color: #fff;
+}
+
+.privacy-placeholder {
+  background: rgb(255 200 0 / 0.18);
+  padding: 0 0.3rem;
+}
+
+.privacy-en {
+  margin-top: 1rem;
+  color: var(--color-studio-300);
+}
+
+/* 줌인한 YouTube 플레이어가 떠 있는 동안(TvScreen이 <html data-yt-player="on">): 플레이어 앞에 올 수 있는 HUD를 숨깁니다(RMF).
+   그 밖에 플레이어와 겹치는 HUD 묶음은 TvScreen의 감시가 data-yt-clear를 붙여 숨깁니다. */
+html[data-yt-player="on"] .hud-hint,
+html[data-yt-player="on"] .yt-notice,
+html[data-yt-player="on"] .era-progress,
+[data-yt-clear] {
+  visibility: hidden !important;
+}
+
+/* 터치 기기: 줌인 띠의 YouTube 출처 판이 오른쪽 아래의 큰 Full·나가기 버튼 밑으로 들어가지 않게 폭을 줄입니다. */
+@media (pointer: coarse) {
+  .hud-yt-focus {
+    max-width: calc(100% - 10.5rem);
   }
 }

@@ -7,12 +7,13 @@ const VIDEO_ID = /^[\w-]{11}$/;
 interface ApiVideo {
   id?: unknown;
   snippet?: { title?: unknown };
-  status?: { embeddable?: unknown; privacyStatus?: unknown };
+  status?: { embeddable?: unknown; privacyStatus?: unknown; madeForKids?: unknown };
   contentDetails?: { contentRating?: { ytRating?: unknown } };
 }
 
 /**
  * 임베드가 막혔거나 공개 상태가 아니거나 연령 제한이 걸린 영상은 iframe에서 재생되지 않으므로 뺍니다.
+ * 아동용 영상(`status.madeForKids` true)도 뺍니다(Phase 14e, 정책 III.E.4.j). 값이 없으면 null로 적고 플레이어를 띄우지 않습니다.
  * 같은 영상이 두 번 나오면 한 번만 쓰고, limit개까지만 돌려줍니다.
  */
 export function parseMostPopular(payload: unknown, limit: number): TrendVideo[] {
@@ -27,9 +28,26 @@ export function parseMostPopular(payload: unknown, limit: number): TrendVideo[] 
     if (typeof videoId !== "string" || !VIDEO_ID.test(videoId) || seen.has(videoId)) continue;
     if (item.status?.embeddable !== true || item.status.privacyStatus !== "public") continue;
     if (item.contentDetails?.contentRating?.ytRating === "ytAgeRestricted") continue;
+    const madeForKids = typeof item.status.madeForKids === "boolean" ? item.status.madeForKids : null;
+    if (madeForKids === true) continue;
     seen.add(videoId);
     const title = item.snippet?.title;
-    videos.push({ videoId, title: typeof title === "string" && title.trim() !== "" ? title.trim() : videoId });
+    videos.push({ videoId, title: typeof title === "string" && title.trim() !== "" ? title.trim() : videoId, madeForKids });
   }
   return videos;
+}
+
+/**
+ * `videos?part=status&id=…` 응답에서 영상 ID → 아동용 여부를 읽습니다(목록 밖의 고정 영상용). 값이 없는 영상은 맵에 넣지 않습니다.
+ */
+export function parseMadeForKids(payload: unknown): Map<string, boolean> {
+  const items = (payload as { items?: unknown } | null)?.items;
+  const out = new Map<string, boolean>();
+  if (!Array.isArray(items)) return out;
+  for (const item of items as ApiVideo[]) {
+    const videoId = item?.id;
+    const value = item?.status?.madeForKids;
+    if (typeof videoId === "string" && VIDEO_ID.test(videoId) && typeof value === "boolean") out.set(videoId, value);
+  }
+  return out;
 }

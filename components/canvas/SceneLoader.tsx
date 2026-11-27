@@ -5,7 +5,9 @@ import dynamic from "next/dynamic";
 import { selectOver, useGridStore } from "@/lib/store";
 import { initialScreens } from "@/lib/tvs";
 import { eraFlash, eraOverlay } from "./eraSignals";
-import type { SceneData } from "./SceneRoot";
+import type { GradientSet } from "@/lib/gradients";
+import type { VideoFeed } from "@/lib/videoFeed";
+import { registerFeed } from "./youtubeGate";
 
 // three.js 번들은 첫 페인트 이후에 따로 받습니다. 그동안에는 불러오기 화면(components/ui/BootScreen)이 덮고 있습니다.
 const SceneRoot = dynamic(() => import("./SceneRoot").then((mod) => mod.SceneRoot), {
@@ -37,7 +39,10 @@ class SceneBoundary extends Component<{ children: ReactNode }, { failed: boolean
  * 루트 레이아웃에 한 번만 놓이는 3D 장면의 자리입니다.
  * fixed + z-index로 쌓임 맥락을 만들어 drei <Html>의 큰 z-index가 HUD 위로 새지 않게 합니다.
  */
-export function SceneLoader({ gradients, trends }: SceneData) {
+export function SceneLoader({ gradients, feed }: { gradients: GradientSet; feed: VideoFeed }) {
+  const trends = feed.videos;
+  // 영상의 아동용 여부(플레이어를 띄울지)를 장면이 읽을 수 있게 넣습니다. 페이지마다 고정이라 그릴 때 넣어도 됩니다.
+  registerFeed(feed);
   const seedScreens = useGridStore((state) => state.seedScreens);
   const over = useGridStore(selectOver);
 
