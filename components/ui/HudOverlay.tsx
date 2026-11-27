@@ -15,6 +15,8 @@ import { NPC_ID } from "@/lib/npc";
 import { isTvLocked, selectLocked, selectMode, selectOver, useGridStore } from "@/lib/store";
 import { FIELD_TVS, TOWER_TVS, describeScreen, findTv, towerEntrance } from "@/lib/tvs";
 import { useGridNavigation } from "@/lib/useGridNavigation";
+import { guideLine } from "@/lib/escape";
+import { ContextHint, LockBanner, Onboarding, useGuideWords, useTouch } from "./HudHelp";
 import { TouchControls } from "./TouchControls";
 import { UrlInputModal } from "./UrlInputModal";
 
@@ -114,7 +116,13 @@ export function HudOverlay({ trends }: HudOverlayProps) {
   const powerOff = useGridStore((state) => state.powerOff);
   // 불러오는 동안과 인트로 중에는 HUD를 숨기고(globals.css) 포커스·클릭도 받지 않습니다(inert). 끝나면 서서히 나타납니다.
   const stage = useGridStore((state) => state.stage);
-  const shifting = useGridStore((state) => state.shift !== "idle");
+  const shifting = useGridStore((state) => state.shift !== "idle" || state.escape === "running");
+  const breakable = useGridStore((state) => state.breakable);
+  const occupied = useGridStore((state) => state.occupied);
+  const touch = useTouch();
+  const words = useGuideWords();
+  const npcWords = guideLine({ escape: words.escape, noise: words.noise, broke: words.broke, atAntenna: words.antenna });
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
   // 상태 정보와 키 안내를 켜고 끄는 것. 처음 값은 기본값(정적 HTML과 같음)이고, 붙은 뒤 이 방문자가 저장해 둔 값으로 바꿉니다.
   const hud = useGridStore((state) => state.hud);
   const setHud = useGridStore((state) => state.setHud);
@@ -329,7 +337,13 @@ export function HudOverlay({ trends }: HudOverlayProps) {
             )}
             {npcTalking && (
               <p className="hud-plate hud-alert" data-npc="talking">
-                숨은 나 — “…”<span className="sr-only"> 말없이 쳐다보기만 합니다</span>
+                {npcWords ? (
+                  <>숨은 나 — “{npcWords}”</>
+                ) : (
+                  <>
+                    숨은 나 — “…”<span className="sr-only"> 말없이 쳐다보기만 합니다</span>
+                  </>
+                )}
               </p>
             )}
           </div>
@@ -377,11 +391,31 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               </li>
             </ul>
           </section>
+          <section className="hud-touch-only">
+            <h2>Help</h2>
+            <ul>
+              <li>
+                <button
+                  type="button"
+                  className="hud-menu-item"
+                  onClick={() => {
+                    setMenuOpen(false);
+                    setOnboardingOpen(true);
+                  }}
+                >
+                  <span className="text-white">손짓 안내 다시 보기</span>
+                  <span>걷기 · 둘러보기 · 시기</span>
+                </button>
+              </li>
+            </ul>
+          </section>
         </nav>
       </header>
 
       {/* 이 묶음의 위 끝이 --hud-bottom입니다(데스크톱에서 자막이 그 위에 섬). */}
       <footer ref={bottomRef} className="flex flex-col items-start gap-2">
+        {/* 지금 할 수 있는 일 한 줄(lib/hint). 터치 기기에서는 조작 버튼 위 가운데로 옮깁니다(globals.css). */}
+        <ContextHint touch={touch} />
         {/* 앞에 있는 TV·NPC의 이름. 대상이 없으면 비워 두고(CSS가 숨김) 알림 영역만 남깁니다. 데스크톱에서는 왼쪽 위로 올립니다(globals.css). */}
         <p
           aria-live="polite"
@@ -454,6 +488,13 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               <kbd>C</kbd>
               <span>{interactHint}</span>
             </li>
+            {/* 깨기: 7b·7c에서 탑 화면 앞이나 안테나에서 X를 길게(약 0.5초). 대상이 없으면 흐리게 */}
+            {future && (
+              <li data-active={breakable && !occupied ? "true" : undefined} title="길게 눌러 깨기. 안테나에서는 신호 끊기">
+                <kbd>X</kbd>
+                <span>{breakable === "antenna" ? "Hold — 신호 끊기" : breakable ? "Hold — 깨기" : "Hold — Break"}</span>
+              </li>
+            )}
           </ul>
         )}
         {/* 조작 띠. 줌인한 동안에는 그 TV의 전원·영상·Full을 다루고, 꺼진 TV·gradient TV·타워 TV 모두 같습니다.
@@ -524,6 +565,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
       {!menuOpen && !urlModalOpen && <TouchControls onToggleFull={toggleFull} onExit={backToGrid} />}
 
       {urlModalOpen && <UrlInputModal target={feedTarget} onClose={() => setUrlModalOpen(false)} />}
+      <LockBanner touch={touch} />
+      <Onboarding touch={touch} reopen={onboardingOpen} onClose={() => setOnboardingOpen(false)} />
     </div>
   );
 }

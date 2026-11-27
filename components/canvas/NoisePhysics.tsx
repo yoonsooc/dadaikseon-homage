@@ -6,12 +6,17 @@ import { Physics, useRapier, type RapierCollider, type RapierRigidBody } from "@
 import { CHASSIS_SIZE } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { CHARACTER } from "@/config/world";
+import { ESCAPE } from "@/config/escape";
 import { BOT, turnToward } from "@/lib/crowd";
+import { plateTop } from "@/lib/escape";
 import { hash01 } from "@/lib/noise";
-import { TOWER_TIERS } from "@/lib/tvs";
+import { useGridStore } from "@/lib/store";
+import { CHASSIS, TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
+import { RUBBLE } from "./Escape";
+import { escapeSignals } from "./escapeSignals";
 import { NOISE_LEVEL, noisePhysics, noiseSignals } from "./noiseSignals";
 import { FALLS, REPLICAS } from "./noisePlan";
-import { playerBody } from "./playerBody";
+import { followView, playerBody } from "./playerBody";
 
 // 7b 노이즈의 물리(Rapier, @react-three/rapier). Noise가 미래 세계에 들어선 뒤(진행률 0.64) 지연 로드하는 별도 묶음이고, Rapier 자체는
 // 복원(RestorePhysics)·미래 전환(CollapsePhysics)과 같은 묶음을 나눠 씁니다. 몸은 world에 바로 만들고 지웁니다(시나리오 6절, 상한이 있는 작은 풀).
@@ -22,13 +27,16 @@ import { playerBody } from "./playerBody";
 // - 넘친 TV: 앞으로 작게 넘어 떨어진 TV(want)만 fallPool대까지 몸이고, 쉬면 그 자세를 적고 몸을 지웁니다.
 // 캐릭터는 키네마틱 캡슐이라 봇·블록·TV를 밀어낼 뿐 막히지 않습니다(이동은 lib/character 그대로). 되감기(그리는 쪽이 mode를 0으로 돌림)면 그 몸을 지웁니다.
 // 7c 질문과 7b 밖에서는 시간을 멈춥니다(질문에서 모든 것이 그 자리에 멈춤).
+// - 탈출 결말(Phase 13c): 무너지는 탑 TV 가운데 땅의 자리에 가까이 내려앉는 몇 대(want, 데스크톱 24·휴대폰 8)만 몸으로 떨어지고, 쉬면 그 자세를
+//   적고(mode 2) 고정 충돌체가 됩니다. 계산식으로 내려앉은 TV도 고정 충돌체라 몸이 그 위에 얹힙니다. 탑이 무너지면 단의 원기둥 충돌체를 끄고
+//   주저앉은 판으로 바꿉니다. 탈출 중에는 질문(quiet)이어도 이 몸들만을 위해 시간이 흐릅니다. 건너뛰거나 끝나면 떨어지던 몸은 계산식 자세로 돌아갑니다.
 
 const BOT_POOL = NOISE.bots.pool[NOISE_LEVEL];
 const BLOCK_POOL = NOISE.spam.pool[NOISE_LEVEL];
 const FALL_POOL = NOISE.excess.fallPool[NOISE_LEVEL];
 const BLOCK_CAP = NOISE.spam.cap[NOISE_LEVEL];
 /** 봇 몸: 캡슐 반지름·반높이(m), 바닥에서 가운데까지 */
-const BOT_RADIUS = 0.13;
+const BOT_RADIUS = 0.2;
 const BOT_HALF = 0.18;
 const BOT_CENTER = BOT_RADIUS + BOT_HALF;
 /** 이 거리(m) 안의 봇만 몸이 됩니다. 몸을 다시 고르는 간격(초) */
@@ -46,6 +54,11 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
   const blockFixed = useRef(new Map<number, RapierCollider>());
   const falls = useRef(new Map<number, { body: RapierRigidBody; born: number }>());
   const anchor = useRef<RapierRigidBody | null>(null);
+  const rubble = useRef(new Map<number, { body: RapierRigidBody; born: number }>());
+  const rubbleFixed = useRef(new Map<number, RapierCollider>());
+  const towerColliders = useRef<RapierCollider[]>([]);
+  const plateColliders = useRef<RapierCollider[]>([]);
+  const towerDown = useRef(false);
   const picked = useRef(-1);
   const running = useRef(false);
 
@@ -57,9 +70,17 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
     // 미래 탑: 단마다 원기둥(다 자란 모양)
     for (const tier of TOWER_TIERS) {
       const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(0, (tier.yMin + tier.yMax) / 2, 0));
-      world.createCollider(rapier.ColliderDesc.cylinder((tier.yMax - tier.yMin) / 2, tier.outerRadius), body);
+      towerColliders.current.push(world.createCollider(rapier.ColliderDesc.cylinder((tier.yMax - tier.yMin) / 2, tier.outerRadius), body));
       fixed.push(body);
     }
+    // 탈출 뒤 주저앉은 판(처음에는 꺼 둠)
+    TOWER_TIERS.forEach((tier, i) => {
+      const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(0, plateTop(i) - ESCAPE.plateStack / 2, 0));
+      const collider = world.createCollider(rapier.ColliderDesc.cylinder(ESCAPE.plateStack / 2, tier.outerRadius), body);
+      collider.setEnabled(false);
+      plateColliders.current.push(collider);
+      fixed.push(body);
+    });
     // 쌓인 블록의 고정 충돌체를 붙이는 몸 하나
     anchor.current = world.createRigidBody(rapier.RigidBodyDesc.fixed());
     fixed.push(anchor.current);
@@ -67,7 +88,9 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
     world.createCollider(rapier.ColliderDesc.capsule(CHARACTER.height / 2 - CHARACTER.radius, CHARACTER.radius), capsule);
     player.current = capsule;
     noisePhysics.ready = true;
-    const own = { bots: bots.current, blocks: blocks.current, falls: falls.current, fixed: blockFixed.current };
+    const own = { bots: bots.current, blocks: blocks.current, falls: falls.current, fixed: blockFixed.current, rubble: rubble.current, rubbleFixed: rubbleFixed.current };
+    const tiers = towerColliders.current;
+    const sunk = plateColliders.current;
     return () => {
       noisePhysics.ready = false;
       noisePhysics.botBodies = 0;
@@ -84,6 +107,14 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
         world.removeRigidBody(body);
         noisePhysics.falls.mode[k] = 0;
       });
+      own.rubble.forEach(({ body }, i) => {
+        world.removeRigidBody(body);
+        noisePhysics.rubble.mode[i] = 0;
+      });
+      own.rubble.clear();
+      own.rubbleFixed.clear();
+      tiers.length = 0;
+      sunk.length = 0;
       own.bots.clear();
       own.blocks.clear();
       own.falls.clear();
@@ -97,10 +128,13 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
 
   useFrame((_, delta) => {
     const state = noiseSignals.state;
-    const run = state.active && !state.quiet && !noiseSignals.reduced;
-    if (run !== running.current) {
-      running.current = run;
-      onRunning(run);
+    const escape = useGridStore.getState().escape;
+    const run = state.active && !state.quiet && !noiseSignals.reduced && escape === "idle";
+    const runEscape = escape === "running" && !noiseSignals.reduced;
+    const go = run || runEscape;
+    if (go !== running.current) {
+      running.current = go;
+      onRunning(go);
     }
     const crowd = noiseSignals.crowd;
     const dt = Math.min(delta, 0.05);
@@ -164,7 +198,10 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
         const dx = playerBody.x - t.x;
         const dz = playerBody.z - t.z;
         const dist = Math.hypot(dx, dz) || 1e-6;
-        const want = dist <= arrive ? 0 : Math.min(maxSpeed, (dist - arrive) * 1.6);
+        // lib/crowd와 같은 멈춤 거리(번호마다 원판의 가장자리), 카메라 쪽 부채꼴 안이면 다가오지 않음
+        const stop = Math.sqrt(arrive * arrive + (id * NOISE.bots.prewarm.area) / Math.PI);
+        const toCamera = -(dx * -Math.sin(followView.yaw) + dz * -Math.cos(followView.yaw)) / dist;
+        const want = dist <= stop || toCamera > NOISE.bots.viewCone.cos ? 0 : Math.min(maxSpeed, (dist - stop) * 1.6);
         const k = Math.min(1, dt * 5);
         body.setLinvel({ x: v.x + ((dx / dist) * want - v.x) * k, y: v.y, z: v.z + ((dz / dist) * want - v.z) * k }, true);
         const speed = Math.hypot(v.x, v.z);
@@ -285,9 +322,98 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
         fp.want[k] = 0;
       });
     }
+
+    // ---- 탈출: 무너지는 탑 TV
+    const down = escapeSignals.towerDown;
+    if (down !== towerDown.current) {
+      towerDown.current = down;
+      towerColliders.current.forEach((collider) => collider.setEnabled(!down));
+      plateColliders.current.forEach((collider) => collider.setEnabled(down));
+    }
+    const rp = noisePhysics.rubble;
+    const e = escapeSignals.elapsed;
+    if (escape === "idle") {
+      // 되감기: 몸과 고정 충돌체를 모두 지움
+      rubble.current.forEach(({ body }, i) => {
+        world.removeRigidBody(body);
+        rp.mode[i] = 0;
+      });
+      rubble.current.clear();
+      rubbleFixed.current.forEach((collider) => world.removeCollider(collider, false));
+      rubbleFixed.current.clear();
+      return;
+    }
+    const rubbleBox = (i: number) => {
+      const size = TOWER_TVS[i].tower?.size ?? 1;
+      const scale = TOWER_TVS[i].scale;
+      return rapier.ColliderDesc.cuboid((CHASSIS.width * size * scale) / 2, (CHASSIS.height * size * scale) / 2, (CHASSIS.depth * scale) / 2);
+    };
+    rubble.current.forEach((entry, i) => {
+      const t = entry.body.translation();
+      const r = entry.body.rotation();
+      if (escape !== "running") {
+        // 건너뛰었거나 끝남: 떨어지던 몸은 계산식의 쉬는 자세로
+        world.removeRigidBody(entry.body);
+        rubble.current.delete(i);
+        rp.mode[i] = 0;
+        return;
+      }
+      rp.pose.set([t.x, t.y, t.z, r.x, r.y, r.z, r.w], i * 7);
+      const v = entry.body.linvel();
+      if (e - entry.born > 0.8 && (entry.body.isSleeping() || Math.hypot(v.x, v.y, v.z) < SETTLED * 2 || e - entry.born > 4.5)) {
+        world.removeRigidBody(entry.body);
+        rubble.current.delete(i);
+        rp.mode[i] = 2;
+        if (anchor.current) rubbleFixed.current.set(i, world.createCollider(rubbleBox(i).setTranslation(t.x, t.y, t.z).setRotation(r).setFriction(0.8), anchor.current));
+      }
+    });
+    if (!runEscape || !anchor.current) return;
+    const [gx, gz] = [playerBody.x, playerBody.z];
+    RUBBLE.forEach((plan, i) => {
+      if (rp.mode[i] !== 0) return;
+      if (rp.want[i] && e >= plan.at && rubble.current.size < ESCAPE.pool[NOISE_LEVEL]) {
+        const yaw = plan.yaw0;
+        const body = world.createRigidBody(
+          rapier.RigidBodyDesc.dynamic()
+            .setTranslation(...plan.start)
+            .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
+            .setLinvel(...plan.velocity)
+            .setAngvel({ x: (hash01(i * 3 + 2) - 0.5) * 3, y: (hash01(i * 5 + 2) - 0.5) * 2, z: (hash01(i * 7 + 2) - 0.5) * 3 })
+            .setCanSleep(true),
+        );
+        world.createCollider(rubbleBox(i).setFriction(0.7).setRestitution(0.12).setDensity(300), body);
+        rubble.current.set(i, { body, born: e });
+        rp.mode[i] = 1;
+        rp.want[i] = 0;
+        return;
+      }
+      // 계산식으로 내려앉은 TV 가운데 땅의 자리 가까이(몸이 떨어지는 곳)만 고정 충돌체로
+      if (!rp.want[i] && e >= plan.at + plan.duration && !rubbleFixed.current.has(i)) {
+        const [x, y, z] = plan.rest.position;
+        if (Math.hypot(x - gx, z - gz) > 14) return;
+        const q = eulerQuat(plan.rest.pitch, plan.rest.yaw, plan.rest.roll);
+        rubbleFixed.current.set(i, world.createCollider(rubbleBox(i).setTranslation(x, y, z).setRotation(q), anchor.current!));
+      }
+    });
   });
 
   return null;
+}
+
+/** Euler YXZ(pitch x, yaw y, roll z) → 사원수(three의 Euler "YXZ"와 같음) */
+function eulerQuat(x: number, y: number, z: number): { x: number; y: number; z: number; w: number } {
+  const c1 = Math.cos(x / 2);
+  const c2 = Math.cos(y / 2);
+  const c3 = Math.cos(z / 2);
+  const s1 = Math.sin(x / 2);
+  const s2 = Math.sin(y / 2);
+  const s3 = Math.sin(z / 2);
+  return {
+    x: s1 * c2 * c3 + c1 * s2 * s3,
+    y: c1 * s2 * c3 - s1 * c2 * s3,
+    z: c1 * c2 * s3 - s1 * s2 * c3,
+    w: c1 * c2 * c3 + s1 * s2 * s3,
+  };
 }
 
 export default function NoisePhysics() {

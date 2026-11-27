@@ -1,11 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
+import { BREAK } from "@/config/escape";
 import { NPC } from "@/config/npc";
-import { queue, setStick, setTouchTilt, stickVector } from "@/lib/input";
+import { queue, setStick, setTouchBreak, setTouchTilt, stickVector } from "@/lib/input";
+import { NOISE_START } from "@/lib/noise";
 import { NPC_ID } from "@/lib/npc";
 import { selectLocked, selectMode, useGridStore } from "@/lib/store";
 import { findTv } from "@/lib/tvs";
+import { HoldGauge } from "./HudHelp";
 
 /** 터치 뒤에 브라우저가 따라 보내는 click을 같은 입력으로 보는 시간(ms) */
 const CLICK_ECHO_MS = 500;
@@ -82,12 +85,13 @@ function MoveStick() {
  * 점프 버튼. 손가락이 닿는 순간 반응해야 하므로 click이 아니라 pointerdown에서 대기열에 넣습니다.
  * 키보드나 화면 낭독기는 click만 내므로 그것도 받되, 터치에 따라온 click은 이미 처리한 것이라 흘려보냅니다.
  */
-function JumpButton() {
+function JumpButton({ pinned }: { pinned: boolean }) {
   const touchedAt = useRef(-Infinity);
   return (
     <button
       type="button"
       className="touch-button touch-button-jump"
+      aria-disabled={pinned}
       onPointerDown={(event) => {
         if (event.button !== 0) return;
         touchedAt.current = performance.now();
@@ -100,7 +104,69 @@ function JumpButton() {
         if (performance.now() - touchedAt.current > CLICK_ECHO_MS) queue("jump");
       }}
     >
-      점프<span className="sr-only"> — 공중에서 한 번 더 누르면 더블점프</span>
+      <span className="touch-icon" aria-hidden="true">
+        ⤒
+      </span>
+      <span className="touch-label">점프</span>
+      {pinned ? <span className="touch-note">잠김</span> : <span className="sr-only"> — 공중에서 한 번 더 누르면 더블점프</span>}
+    </button>
+  );
+}
+
+/**
+ * 깨기 버튼(키보드의 X). 누르고 있는 동안(약 0.5초) 둘레의 게이지가 차고 다 차면 앞의 탑 화면이 깨집니다(안테나에서는 신호 끊기).
+ * 판정은 Player가 하고(lib/escape의 stepHold), 여기서는 누르고 있는지만 씁니다. 키보드·화면 낭독기의 클릭은 그만큼 누른 것으로 칩니다.
+ */
+function BreakButton({ target, pinned }: { target: "screen" | "antenna" | null; pinned: boolean }) {
+  const touchedAt = useRef(-Infinity);
+  const release = useRef<number | undefined>(undefined);
+  useEffect(
+    () => () => {
+      window.clearTimeout(release.current);
+      setTouchBreak(false);
+    },
+    [],
+  );
+  const note = pinned ? "잠김" : target === "antenna" ? "신호 끊기" : target ? "길게" : "탑 화면 앞";
+  return (
+    <button
+      type="button"
+      className="touch-button touch-button-break"
+      data-state={pinned ? "locked" : target ? "ready" : "idle"}
+      aria-disabled={pinned || !target}
+      aria-keyshortcuts="X"
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        touchedAt.current = performance.now();
+        try {
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // 이미 끝난 포인터
+        }
+        setTouchBreak(true);
+      }}
+      onPointerUp={() => {
+        touchedAt.current = performance.now();
+        setTouchBreak(false);
+      }}
+      onPointerCancel={() => setTouchBreak(false)}
+      onLostPointerCapture={() => setTouchBreak(false)}
+      onContextMenu={(event) => event.preventDefault()}
+      onClick={() => {
+        if (performance.now() - touchedAt.current <= CLICK_ECHO_MS) return;
+        // 키보드(Enter·Space)·화면 낭독기: 그만큼 누르고 있던 것으로
+        setTouchBreak(true);
+        window.clearTimeout(release.current);
+        release.current = window.setTimeout(() => setTouchBreak(false), BREAK.holdSeconds * 1000 + 150);
+      }}
+    >
+      <HoldGauge className="touch-gauge" />
+      <span className="touch-icon" aria-hidden="true">
+        ✸
+      </span>
+      <span className="touch-label">{target === "antenna" ? "끊기" : "깨기"}</span>
+      <span className="touch-note">{note}</span>
+      <span className="sr-only"> — 길게 누르면 {target === "antenna" ? "안테나의 신호를 끊습니다" : "앞의 화면을 깹니다"}</span>
     </button>
   );
 }
@@ -131,11 +197,17 @@ function LookButtons() {
   return (
     <div className="touch-look" role="group" aria-label="시점 위아래">
       <button type="button" className="touch-button touch-button-look" {...hold(1)}>
-        <span aria-hidden="true">▲</span>
+        <span className="touch-icon" aria-hidden="true">
+          ▲
+        </span>
+        <span className="touch-label">위</span>
         <span className="sr-only">시점 위로(누르고 있는 동안)</span>
       </button>
       <button type="button" className="touch-button touch-button-look" {...hold(-1)}>
-        <span aria-hidden="true">▼</span>
+        <span className="touch-icon" aria-hidden="true">
+          ▼
+        </span>
+        <span className="touch-label">아래</span>
         <span className="sr-only">시점 아래로(누르고 있는 동안)</span>
       </button>
     </div>
@@ -144,11 +216,11 @@ function LookButtons() {
 
 /** 상호작용 버튼의 글자와 화면 낭독기용 설명. HUD의 [C] 안내와 같은 갈래입니다. */
 const INTERACT = {
-  talk: { label: "말 걸기", detail: "숨은 나" },
-  locked: { label: "잠금", detail: "TV 조작이 잠겨 있습니다" },
-  zoom: { label: "줌인", detail: "" },
-  idle: { label: "줌인", detail: "화면 앞에 서면 쓸 수 있습니다" },
-  broken: { label: "고장", detail: "고장 난 화면이라 쓸 수 없습니다" },
+  talk: { label: "말 걸기", detail: "숨은 나", note: "숨은 나" },
+  locked: { label: "잠금", detail: "TV 조작이 잠겨 있습니다", note: "TV 잠금" },
+  zoom: { label: "줌인", detail: "", note: "" },
+  idle: { label: "줌인", detail: "화면 앞에 서면 쓸 수 있습니다", note: "화면 앞" },
+  broken: { label: "고장", detail: "고장 난 화면이라 쓸 수 없습니다", note: "고장 난 화면" },
 } as const;
 
 interface TouchControlsProps {
@@ -172,6 +244,10 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   const blockedId = useGridStore((state) => state.blockedId);
   const locked = useGridStore(selectLocked);
   const full = useGridStore((state) => state.full);
+  const breakable = useGridStore((state) => state.breakable);
+  const occupied = useGridStore((state) => state.occupied);
+  // 깨기는 미래 세계의 노이즈(7b·7c)에서만 뜻이 있어 그때만 보입니다
+  const breakEra = useGridStore((state) => state.era.progress >= NOISE_START);
 
   if (mode !== "walk") {
     return (
@@ -184,10 +260,17 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
             disabled={locked && full === "off"}
             onClick={onToggleFull}
           >
-            {full === "off" ? "Full" : "Full 해제"}
+            <span className="touch-icon" aria-hidden="true">
+              ⛶
+            </span>
+            <span className="touch-label">{full === "off" ? "Full" : "Full 해제"}</span>
+            {locked && full === "off" && <span className="touch-note">TV 잠금</span>}
           </button>
           <button type="button" className="touch-button" onClick={onExit}>
-            나가기
+            <span className="touch-icon" aria-hidden="true">
+              ✕
+            </span>
+            <span className="touch-label">나가기</span>
           </button>
         </div>
       </div>
@@ -200,11 +283,13 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   const detail = target === "zoom" && tv ? (tv.kind === "tower" ? tv.codeName : tv.label) : INTERACT[target].detail;
 
   return (
-    <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode}>
+    <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode} data-occupied={occupied ? "true" : undefined}>
       <MoveStick />
       <LookButtons />
+      {/* 깨기: 위·아래 시점 버튼 위(줌인 버튼의 왼쪽). 오른쪽 세로 줄을 더 늘리면 진행 표시를 가림 */}
+      {breakEra && <BreakButton target={breakable} pinned={occupied} />}
       <div className="touch-pad">
-        {/* 대상이 없거나 잠긴 동안에도 누를 수는 있습니다. 눌러도 아무 일이 없다는 것만 알립니다. */}
+        {/* 대상이 없거나 잠긴 동안에도 누를 수는 있습니다. 눌러도 아무 일이 없다는 것만 알립니다(까닭은 버튼 안의 작은 글자로도 보임). */}
         <button
           type="button"
           className="touch-button touch-button-interact"
@@ -213,10 +298,14 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
           style={{ "--accent": nearNpc ? NPC.color.accent : tv?.accentColor } as CSSProperties}
           onClick={() => queue("interact")}
         >
-          {INTERACT[target].label}
+          <span className="touch-icon" aria-hidden="true">
+            {nearNpc ? "…" : "◎"}
+          </span>
+          <span className="touch-label">{INTERACT[target].label}</span>
+          {INTERACT[target].note && <span className="touch-note">{INTERACT[target].note}</span>}
           <span className="sr-only"> — {detail}</span>
         </button>
-        <JumpButton />
+        <JumpButton pinned={occupied} />
       </div>
     </div>
   );

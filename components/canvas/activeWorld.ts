@@ -5,7 +5,10 @@ import { hallWalkArea, rampEndCollider } from "@/lib/hall";
 import type { Interactable } from "@/lib/interaction";
 import { buildOriginalTower, originalTowerColliders } from "@/lib/originalTower";
 import { scaffoldSolids } from "@/lib/restoration";
+import { collidersNear } from "@/lib/escape";
 import { useGridStore } from "@/lib/store";
+import { FIELD_TVS } from "@/lib/tvs";
+import { escapeSignals, fallenColliders } from "./escapeSignals";
 import { WORLD_COLLIDERS, WORLD_TARGETS } from "./field";
 
 // 지금 시기의 세계(원작 홀 또는 미래)에 따라 바뀌는 판정 재료. 매 프레임 읽는 값이라 React 상태가 아니라 모듈 객체로 둡니다.
@@ -38,4 +41,30 @@ export const activeWorld: { mode: WorldMode } & typeof HALL_WORLD = { mode: "hal
 
 export function enterWorld(mode: WorldMode): void {
   Object.assign(activeWorld, { mode }, mode === "hall" ? HALL_WORLD : FUTURE_WORLD);
+  nearby.key = "";
+}
+
+/** 필드 TV의 충돌체(WORLD_COLLIDERS의 앞쪽). 탈출로 탑이 무너진 뒤에는 탑의 원기둥·디딤돌 대신 무너진 더미가 들어갑니다. */
+const FIELD_COLLIDERS = WORLD_COLLIDERS.slice(0, FIELD_TVS.length);
+/** 쓰러진 TV를 고르는 반지름(m): 걷기와 추적 카메라(약 6.6m 뒤)의 가림이 쓰는 거리 */
+const NEAR_RADIUS = 10;
+/** 탑이 무너진 뒤의 C 대상: 필드 TV와 NPC(탑 TV는 더미 속) */
+const TARGETS_DOWN = WORLD_TARGETS.filter((target) => !target.id.startsWith("tw-"));
+const nearby = { key: "", x: 0, z: 0 };
+
+/**
+ * 미래 세계의 충돌체에 쓰러진 것(13b의 넘친 TV, 탈출의 무너진 TV·판)을 붙입니다. 목록이 바뀌었거나(version) 캐릭터가 지난번 자리에서 2m 넘게
+ * 움직였을 때만 캐릭터 둘레 NEAR_RADIUS 안의 것을 다시 고릅니다(Player가 매 프레임 이동 전에 부름).
+ */
+export function refreshFallen(x: number, z: number): void {
+  if (activeWorld.mode !== "future") return;
+  const key = `${fallenColliders.version}:${escapeSignals.towerDown ? 1 : 0}`;
+  if (key === nearby.key && Math.hypot(x - nearby.x, z - nearby.z) < 2) return;
+  nearby.key = key;
+  nearby.x = x;
+  nearby.z = z;
+  const base = escapeSignals.towerDown ? FIELD_COLLIDERS : WORLD_COLLIDERS;
+  const extra = [...fallenColliders.overflow, ...fallenColliders.rubble];
+  activeWorld.colliders = extra.length === 0 ? base : [...base, ...collidersNear(extra, x, z, NEAR_RADIUS)];
+  activeWorld.targets = escapeSignals.towerDown ? TARGETS_DOWN : WORLD_TARGETS;
 }

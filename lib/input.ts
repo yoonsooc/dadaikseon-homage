@@ -23,6 +23,8 @@ const LOOK_KEYS: Record<string, readonly [turn: number, tilt: number]> = {
   KeyR: [0, 1],
   KeyF: [0, -1],
 };
+/** 누르고 있는 동안 게이지가 차는 키(깨기 X, 약 0.5초). 길게 누르기의 판정은 lib/escape의 stepHold */
+const HOLD_KEYS: Record<string, HoldAction> = { KeyX: "break" };
 /** 한 번 누를 때마다 한 번 처리하는 키 */
 const ACTION_KEYS: Record<string, QueuedAction> = { Space: "jump", KeyC: "interact" };
 
@@ -34,6 +36,8 @@ const stick = { right: 0, forward: 0, run: false };
  * 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 버튼으로 옮겼습니다.
  */
 let touchTilt = 0;
+/** 터치 조작의 "깨기" 버튼을 누르고 있는지. 키보드의 X에 더해집니다. */
+let touchBreak = false;
 /**
  * 한 번 누를 때마다 한 번 처리할 동작의 대기 횟수. 읽는 쪽이 consume()으로 하나씩 가져갑니다.
  * 켜짐/꺼짐이 아니라 횟수로 둡니다. 프레임 하나가 길면 그 사이에 점프가 두 번 눌릴 수 있는데,
@@ -44,8 +48,10 @@ const queued = { jump: 0, interact: 0 };
 const QUEUE_LIMIT: Record<QueuedAction, number> = { jump: 2, interact: 1 };
 
 export type QueuedAction = keyof typeof queued;
+/** 누르고 있는 동안 이어지는 동작 */
+export type HoldAction = "break";
 /** 키가 조작에서 맡은 역할 */
-export type KeyRole = "move" | "run" | "look" | QueuedAction;
+export type KeyRole = "move" | "run" | "look" | HoldAction | QueuedAction;
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
 
@@ -54,6 +60,7 @@ export function keyRole(code: string): KeyRole | null {
   if (Object.hasOwn(MOVE_KEYS, code)) return "move";
   if (RUN_KEYS.has(code)) return "run";
   if (Object.hasOwn(LOOK_KEYS, code)) return "look";
+  if (Object.hasOwn(HOLD_KEYS, code)) return HOLD_KEYS[code];
   return Object.hasOwn(ACTION_KEYS, code) ? ACTION_KEYS[code] : null;
 }
 
@@ -121,6 +128,18 @@ export function readMove(): { right: number; forward: number; run: boolean } {
   };
 }
 
+/** 깨기(X 또는 터치의 깨기 버튼)를 누르고 있는지 */
+export function readHold(): boolean {
+  if (touchBreak) return true;
+  for (const code of pressed) if (Object.hasOwn(HOLD_KEYS, code)) return true;
+  return false;
+}
+
+/** 터치 조작의 깨기 버튼. 누르는 동안 true, 떼거나 취소되면 false */
+export function setTouchBreak(held: boolean): void {
+  touchBreak = held;
+}
+
 /** 지금 눌린 키로 정한 시점 회전. turn은 오른쪽이 +1, tilt는 위가 +1입니다. */
 export function readLook(): { turn: number; tilt: number } {
   let turn = 0;
@@ -140,6 +159,7 @@ export function resetInput(): void {
   pressed.clear();
   setStick(0, 0, false);
   touchTilt = 0;
+  touchBreak = false;
   queued.jump = 0;
   queued.interact = 0;
 }
@@ -201,6 +221,7 @@ export function attachKeyboard(isWalking: () => boolean): () => void {
     if (role === null) return;
     if (role === "jump" && isControl(event.target)) return; // 포커스된 버튼·링크는 스페이스로 누를 수 있어야 합니다
     if (role === "move" || role === "jump") event.preventDefault(); // 방향키와 스페이스로 페이지가 스크롤되지 않게
+    if (role === "break" && event.repeat) return; // 누르고 있는 동안의 반복 keydown은 눌린 집합에 이미 있음
     // HUD 버튼에 포커스가 남아 있으면 다음 스페이스가 점프 대신 그 버튼을 누릅니다.
     // 이동하거나 시점을 돌리기 시작했다는 것은 조작이 세계로 넘어왔다는 뜻이므로 포커스를 풉니다.
     if ((role === "move" || role === "look") && isControl(document.activeElement)) document.activeElement.blur();

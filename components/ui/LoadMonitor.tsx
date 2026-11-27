@@ -9,6 +9,7 @@ import {
   evaluateLoad,
   frameLimitMs,
   parseLoadForce,
+  realLoadScore,
   streamLimit,
   type PressureState,
 } from "@/lib/load";
@@ -96,13 +97,15 @@ export function LoadMonitor() {
         pressure: active ? pressure : null,
         heapRatio: heap && heap.jsHeapSizeLimit > 0 ? heap.usedJSHeapSize / heap.jsHeapSizeLimit : null,
         // 7b ③ 과잉: 장면이 일부러 넘치게 하는 노이즈 비율(진행률의 함수, lib/noise). 기기 등급과 상관없습니다.
-        noise: noiseAt(state.era.progress, "desktop").load,
+        // 탈출 결말(Phase 13c) 중과 끝난 뒤에는 신호가 끊겨 0
+        noise: state.escape !== "idle" ? 0 : noiseAt(state.era.progress, "desktop").load,
         force: state.loadForce,
       };
       const result = evaluateLoad(memory, sample);
       memory = result.memory;
       state.setLoad({
         score: round(result.reading.score, 2),
+        realScore: round(realLoadScore(result.reading.ratios), 2),
         over: result.reading.over,
         reasons: result.reading.reasons,
         streamLimit: sample.streamLimit,

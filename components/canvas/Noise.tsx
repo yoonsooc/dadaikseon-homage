@@ -23,9 +23,13 @@ import {
   type MeshBasicMaterial,
   type MeshStandardMaterial,
 } from "three";
+import { ESCAPE, OCCUPY } from "@/config/escape";
+import { CHASSIS_SIZE } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
-import { BOT, createCrowd, prewarmSpot, setCrowdSize, stepCrowd, type Spawn } from "@/lib/crowd";
+import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, type Spawn } from "@/lib/crowd";
+import { botVanishAt, restingBox, shatterAt, stepOccupation, vanishScale } from "@/lib/escape";
+import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
 import {
   blockBirth,
@@ -43,6 +47,8 @@ import { activeWorld } from "./activeWorld";
 import { buildBotModel, type BotModel } from "./botModel";
 import { CHASSIS } from "./crtGeometry";
 import { eraLight, eraShift } from "./eraSignals";
+import { Escape } from "./Escape";
+import { escapeSignals, fallenColliders } from "./escapeSignals";
 import type { GradientAtlas } from "./gradientAtlas";
 import { NOISE_LEVEL, noisePhysics, noiseSignals, setInstances } from "./noiseSignals";
 import { followView, playerBody } from "./playerBody";
@@ -76,20 +82,50 @@ const GLOW = "#4cdbff";
 function useNoiseDirector() {
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
   const last = useRef(0);
+  const occupyClock = useRef(0);
   useFrame((_, delta) => {
     const store = useGridStore.getState();
     const progress = store.era.progress;
     // 미래 세계에서 전환 연출이 없을 때만(연출 중·홀에서는 노이즈 없음)
     const live = activeWorld.mode === "future" && eraShift.state.phase === "idle";
-    const state = live ? noiseAt(progress, NOISE_LEVEL) : noiseAt(0, NOISE_LEVEL);
+    // 탈출(Phase 13c): 끝난 뒤에는 7c의 정적(신호가 끊겨 노이즈가 돌아오지 않음), 연출 중에는 시계가 멈추고 깨짐이 다 내려오면 정적
+    const escape = store.escape;
+    // 노이즈의 모습은 신호를 끊은 순간(fromProgress)에서 멈춤(스크롤해도 스팸·복제가 더 늘지 않음)
+    let state = live ? noiseAt(escape === "idle" ? progress : escapeSignals.fromProgress, NOISE_LEVEL) : noiseAt(0, NOISE_LEVEL);
+    let fade = 0;
+    if (live && escape !== "idle") {
+      const [s0, s1] = ESCAPE.shatter;
+      fade = escape === "done" ? 1 : smooth((escapeSignals.elapsed - s0) / (s1 - s0));
+      state = { ...state, load: 0, sphere: state.sphere * (1 - fade), quiet: escape === "done" || escapeSignals.elapsed >= ESCAPE.cameraBack[0] };
+    }
     // 물리를 거는 "앞으로 작게 넘음"은 지난 프레임의 진행률(before) → 지금(progress)으로 봅니다.
     noiseSignals.before = last.current;
     last.current = progress;
     noiseSignals.state = state;
     noiseSignals.reduced = reduced.matches;
-    if (state.active && !state.quiet && !reduced.matches) noiseSignals.time += Math.min(delta, 0.1);
-    // 7c: 장면 조명을 어둡게(EraWorld가 이번 프레임에 쓴 값 위에 곱함). 안개는 StudioFog, 배경은 <html data-noise="quiet">
+    if (state.active && !state.quiet && !reduced.matches && escape === "idle") noiseSignals.time += Math.min(delta, 0.1);
+    // 7c: 장면 조명을 어둡게(EraWorld가 이번 프레임에 쓴 값 위에 곱함). 안개는 StudioFog, 배경은 <html data-noise="quiet">. 탈출 중에는 깨짐을 따라 어두워짐
     if (state.quiet) eraLight.factor *= NOISE.quiet.light;
+    else if (fade > 0) eraLight.factor *= 1 + (ESCAPE.dim - 1) * fade;
+
+    // 봇 점령 잠금(OCCUPY.every초마다): 둘러싸인 채 서 있으면 잠기고, 7b 앞으로 되감거나 미래 전환·탈출이 시작되면 풀림
+    occupyClock.current += Math.min(delta, 0.1);
+    if (occupyClock.current >= OCCUPY.every) {
+      const dt = occupyClock.current;
+      occupyClock.current = 0;
+      const crowd = noiseSignals.crowd;
+      // 필터 버블(② 반투명 구)이 선 뒤부터: 버블 안에서 서 있거나 들여다보는(줌인) 동안 둘러싸이면 잠김
+      const active = live && state.active && state.sphere > 0 && escape === "idle" && store.shift === "idle" && store.stage === "ready";
+      const ratio = active && crowd ? occupancy(crowd, playerBody.x, playerBody.z, OCCUPY.radius, OCCUPY.area).ratio : 0;
+      escapeSignals.occupy = stepOccupation(escapeSignals.occupy, { active, ratio, speed: Math.hypot(playerBody.vx, playerBody.vz), dt });
+      noiseSignals.occupancy = ratio;
+      const locked = escapeSignals.occupy.locked;
+      if (locked !== store.occupied) {
+        store.setOccupied(locked);
+        // 줌인한 채 둘러싸이면 줌인을 풀어(스크롤이 다시 됨) 잠긴 것을 보여 줌
+        if (locked && store.focusedId) store.unfocus();
+      }
+    }
     const root = document.documentElement;
     if (state.quiet && root.dataset.noise !== "quiet") root.dataset.noise = "quiet";
     else if (!state.quiet && root.dataset.noise) delete root.dataset.noise;
@@ -232,7 +268,12 @@ function Bots() {
       return;
     }
     setCrowdSize(crowd, state.bots, (id, burst) => spawnBot(id, burst, state.bots));
-    if (!state.quiet && !noiseSignals.reduced) stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3 }, delta);
+    if (!state.quiet && !noiseSignals.reduced && useGridStore.getState().escape === "idle") {
+      // 카메라 쪽 부채꼴은 비켜 둠(캐릭터와 둘레의 봇이 읽히게)
+      const vx = -Math.sin(followView.yaw);
+      const vz = -Math.cos(followView.yaw);
+      stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3, view: { x: vx, z: vz } }, delta);
+    }
     model.glow.emissiveIntensity = state.quiet ? 0.04 : 1.6;
     model.body.color.setScalar(state.quiet ? 0.45 : 1);
 
@@ -240,13 +281,17 @@ function Bots() {
     let slot = 0;
     let key = 0;
     const parts = model.parts;
+    // 탈출: 차례(가까운 것부터)대로 작아지며 사라짐(없앤 봇은 removed라 아래에서 빠짐)
+    const rank = useGridStore.getState().escape !== "idle" ? escapeSignals.botRank : null;
     for (let i = 0; i < crowd.capacity; i++) {
       const s = crowd.state[i];
       if (s !== BOT.walking && s !== BOT.falling) continue;
       const speed = Math.hypot(crowd.vx[i], crowd.vz[i]);
       const frames = s === BOT.falling ? model.tumble : noiseSignals.reduced || speed < NOISE.bots.idleSpeed ? null : model.run;
       const pose = frames ? frames[Math.floor(crowd.phase[i] * frames.length) % frames.length] : model.rest;
-      const scale = crowd.scale[i];
+      const vanish = rank && rank[i] >= 0 ? vanishScale(escapeSignals.elapsed, botVanishAt(rank[i], escapeSignals.botTotal)) : 1;
+      if (vanish <= 0.001) continue;
+      const scale = crowd.scale[i] * vanish;
       for (let p = 0; p < parts.length; p++) {
         const mesh = list[p];
         if (mesh) writeBotPart(mesh.instanceMatrix.array as Float32Array, slot * 16, crowd.x[i], crowd.y[i], crowd.z[i], crowd.heading[i], scale, pose, p * 16);
@@ -405,13 +450,14 @@ function Gates() {
 
 const PHRASES = NOISE.spam.phrases;
 /**
- * 블록 모양: 상자 하나. 글자는 앞뒤(±Z)와 윗면에만 오고, 옆면(±X)과 밑면은 그림의 빈 띠(아래 끝)를 써서 글자가 비치거나 뒤집혀 보이지 않게 합니다.
+ * 블록 모양: 상자 하나. 글자는 앞뒤(±Z)에만 오고, 옆면(±X)·윗면·밑면은 그림의 빈 띠(아래 끝)를 써서 글자가 비치거나 뒤집혀 보이지 않게 합니다.
  * (BoxGeometry의 면 차례: +X, −X, +Y, −Y, +Z, −Z, 면마다 꼭짓점 넷)
  */
 const BLOCK = (() => {
   const geometry = new BoxGeometry(1, 1, 1);
   const uv = geometry.attributes.uv;
-  for (const face of [0, 1, 3]) for (let k = 0; k < 4; k++) uv.setXY(face * 4 + k, 0.5, 0.02);
+  // Phase 13c: 윗면(2)도 빈 띠로. 물리로 구르거나 방위가 돌아간 블록의 윗면 글자가 거꾸로·거울처럼 보이던 것을 없앰(옆에서 보는 앞뒤 글자만 남김)
+  for (const face of [0, 1, 2, 3]) for (let k = 0; k < 4; k++) uv.setXY(face * 4 + k, 0.5, 0.02);
   uv.needsUpdate = true;
   return geometry;
 })();
@@ -621,6 +667,8 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
   const screenMaterial = useRef<MeshBasicMaterial>(null);
   const fallback = useMemo(() => atlas.texture(atlas.tileIds.find((id) => id !== STATIC_TILE) ?? STATIC_TILE) ?? null, [atlas]);
   const fallStart = useRef(new Float32Array(FALLS.length).fill(-1));
+  /** 내려앉은 넘친 TV의 걷기 충돌체를 마지막으로 만든 때의 열쇠(바뀔 때만 다시 만듦) */
+  const restKey = useRef("");
 
   useLayoutEffect(() => {
     const mesh = screens.current;
@@ -667,33 +715,56 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
         material.map = picture;
         material.needsUpdate = true;
       }
-      material.color.setScalar(state.quiet ? 0 : 1);
+      // 탈출: 깨짐이 위에서 내려오는 동안 복제의 화면도 꺼짐
+      const [s0, s1] = ESCAPE.shatter;
+      const off = useGridStore.getState().escape !== "idle" ? Math.min(1, Math.max(0, (escapeSignals.elapsed - s0) / (s1 - s0))) : 0;
+      material.color.setScalar(state.quiet ? 0 : 1 - off);
     }
-    if (n === 0) return;
+    if (n === 0) {
+      if (fallenColliders.overflow.length > 0) {
+        fallenColliders.overflow = [];
+        fallenColliders.version += 1;
+        restKey.current = "";
+      }
+      return;
+    }
     const m = new Matrix4();
     const q = new Quaternion();
     const e = new Euler(0, 0, 0, "YXZ");
     const v = new Vector3();
     const s = new Vector3();
+    // 탈출: 탑에 붙은 복제는 그 높이의 화면이 깨질 때 먼저 부서져 사라짐(바닥에 내려앉은 넘친 TV는 남음). 그래야 깨짐이 내려가는 탑 몸통이 보임
+    const escaping = useGridStore.getState().escape !== "idle";
+    const top = TOWER_TIERS.at(-1)?.yMax ?? 1;
+    /** 내려앉은 넘친 TV(걷기 충돌체로 씀): 번호와 자세 */
+    const rested: Array<{ k: number; center: Vec3; q: Quat; scale: number }> = [];
     for (let r = 0; r < n; r++) {
       const replica = REPLICAS[r];
       const k = FALL_OF.get(r);
       s.setScalar(replica.scale);
+      let grounded = false;
       if (k !== undefined && state.local >= FALLS[k].at) {
         const plan = FALLS[k];
         if (phys.mode[k] !== 0) {
           const o = k * 7;
           v.set(phys.pose[o], phys.pose[o + 1], phys.pose[o + 2]);
           q.set(phys.pose[o + 3], phys.pose[o + 4], phys.pose[o + 5], phys.pose[o + 6]);
+          grounded = phys.mode[k] === 2;
         } else {
           const pose = fallPose(plan, replica.position, noiseSignals.time - fallStart.current[k]);
           v.set(...pose.position);
           const spin = pose.settled ? 1 : Math.min(1, (noiseSignals.time - fallStart.current[k]) / plan.duration);
           q.setFromEuler(e.set(replica.pitch * (1 - spin), replica.yaw + (plan.rest.yaw - replica.yaw) * spin, plan.rest.roll * spin));
+          grounded = pose.settled;
         }
+        if (grounded) rested.push({ k, center: [v.x, v.y, v.z], q: [q.x, q.y, q.z, q.w], scale: replica.scale });
       } else {
         v.set(...replica.position);
         q.setFromEuler(e.set(replica.pitch, replica.yaw, 0));
+      }
+      if (escaping && !grounded) {
+        const at = shatterAt(replica.position[1], top) + 0.15;
+        s.multiplyScalar(Math.max(0, 1 - (escapeSignals.elapsed - at) / 0.35));
       }
       m.compose(v, q, s);
       a.setMatrixAt(r, m);
@@ -701,6 +772,14 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
     }
     a.instanceMatrix.needsUpdate = true;
     b.instanceMatrix.needsUpdate = true;
+    // 내려앉은 넘친 TV는 걷기 충돌체(캐릭터가 부딪히고 더블점프로 올라섬). 기울어진 것은 요 상자로 어림(lib/escape의 restingBox)
+    const key = rested.map((item) => `${item.k}:${phys.mode[item.k]}`).join(",");
+    if (key !== restKey.current) {
+      restKey.current = key;
+      const [w, h, d] = CHASSIS_SIZE;
+      fallenColliders.overflow = rested.map((item) => restingBox(item.center, item.q, [(w * item.scale) / 2, (h * item.scale) / 2, (d * item.scale) / 2]));
+      fallenColliders.version += 1;
+    }
   });
 
   return (
@@ -743,7 +822,8 @@ function Bulb() {
   useFrame(({ camera }) => {
     if (!group.current) return;
     const booting = useGridStore.getState().boot.marks.frame === undefined;
-    group.current.visible = booting || noiseSignals.state.quiet;
+    // 탈출로 탑이 무너지면 전구는 무너진 첨탑 끝(Escape)에서 빛남
+    group.current.visible = booting || (noiseSignals.state.quiet && !escapeSignals.towerDown);
     // 빛무리는 늘 카메라를 봄
     halo.current?.quaternion.copy(camera.quaternion);
   });
@@ -783,6 +863,8 @@ export function Noise({ atlas }: { atlas: GradientAtlas }) {
       <BubbleSphere />
       <Replicas atlas={atlas} />
       <Bulb />
+      {/* Phase 13c: 탈출 결말(무너지는 탑, 갇혀 있던 사람들, 시간표) */}
+      <Escape />
       {physics && (
         <Suspense fallback={null}>
           <NoisePhysics />

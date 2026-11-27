@@ -114,3 +114,22 @@ function mean(crowd: ReturnType<typeof createCrowd>, target: { x: number; z: num
   for (let i = 0; i < crowd.capacity; i++) sum += Math.hypot(crowd.x[i] - target.x, crowd.z[i] - target.z);
   return sum / crowd.capacity;
 }
+
+test("카메라 쪽 부채꼴의 봇은 옆으로 비켜 캐릭터와 카메라 사이가 빔(Phase 13c)", () => {
+  const crowd = createCrowd(400);
+  setCrowdSize(crowd, 400, (id) => ({ ...prewarmSpot(id, 400, 0, 0), y: 0, vx: 0, vy: 0, vz: 0, state: BOT.walking }));
+  const view = { x: 0, z: 1 };
+  const inCone = () => {
+    let n = 0;
+    for (let i = 0; i < crowd.capacity; i++) {
+      const d = Math.hypot(crowd.x[i], crowd.z[i]);
+      if (d > 0.5 && d < NOISE.bots.viewCone.reach && crowd.z[i] / d > NOISE.bots.viewCone.cos) n++;
+    }
+    return n;
+  };
+  const before = inCone();
+  for (let k = 0; k < 240; k++) stepCrowd(crowd, { x: 0, z: 0, grounded: true, view }, 1 / 60);
+  const after = inCone();
+  assert.ok(before > 10, `처음 부채꼴 안 ${before}`);
+  assert.ok(after < before * 0.35, `부채꼴 안의 봇이 줄어듦 ${before} → ${after}`);
+});

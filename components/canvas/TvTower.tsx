@@ -19,6 +19,7 @@ import { TOWER } from "@/config/tower";
 import type { TrendVideo } from "@/config/trends";
 import { azimuthBins, type Rgb } from "@/lib/light";
 import { STATIC_TILE, pickVersion, tileId, tvLook, type LookConfig } from "@/lib/look";
+import { QUIET_START } from "@/lib/noise";
 import { BROKEN_PATTERNS, isBroken } from "@/lib/screens";
 import { useGridStore } from "@/lib/store";
 import { TOWER_CORES, TOWER_TIERS, TOWER_TVS, towerBigFrame, type TvUnit } from "@/lib/tvs";
@@ -313,6 +314,8 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
   const screens = useGridStore((state) => state.screens);
   const streamSince = useGridStore((state) => state.streamSince);
   const focusedId = useGridStore((state) => state.focusedId);
+  // 7c 질문(과 탈출): 모든 화면이 꺼지므로 줌인·재생 중인 탑 TV의 DOM 화면(겹 판보다 위)도 띄우지 않음(Phase 13b의 남은 일)
+  const quiet = useGridStore((state) => state.era.progress >= QUIET_START || state.escape !== "idle");
 
   useEffect(() => disposeThumbnails, []);
 
@@ -343,7 +346,7 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
           : screen?.kind === "static"
             ? STATIC_TILE
             : undefined;
-      if (screen && (tv.id === focusedId || tv.id in streamSince)) {
+      if (screen && !quiet && (tv.id === focusedId || tv.id in streamSince)) {
         // DOM 화면도 같은 그림을 같은 반전·색조로 그려, 줌인할 때 모습이 바뀌지 않습니다.
         const tint = tile === STATIC_TILE ? own.shade : own.tint;
         dom.push({ tv, look: tile ? { tile, flipX: own.flipX, flipY: own.flipY, tint } : undefined });
@@ -377,7 +380,7 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
       TOWER.light.pool.bins,
     );
     return { off, tiles, broken, posters, dom, lit, glow, glowColors, poolBins };
-  }, [screens, streamSince, focusedId, atlas, looks]);
+  }, [screens, streamSince, focusedId, atlas, looks, quiet]);
 
   const top = TOWER_TIERS.at(-1)?.yMax ?? 0;
 

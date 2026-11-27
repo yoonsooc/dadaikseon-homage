@@ -1,11 +1,14 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Color, InstancedBufferAttribute, type InstancedMesh, type MeshBasicMaterial, type Texture } from "three";
 import { NOISE } from "@/config/noise";
+import { crackRadius, shatterAt } from "@/lib/escape";
 import { bubbleOrder, flickerColor, spreadCount } from "@/lib/noise";
 import type { Vec3 } from "@/lib/quat";
 import { useGridStore } from "@/lib/store";
-import { TOWER_TVS } from "@/lib/tvs";
+import { TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
+import { createBrokenTextures } from "./brokenGlass";
+import { breakSignals, escapeSignals } from "./escapeSignals";
 import { noiseSignals, setInstances } from "./noiseSignals";
 import { playerBody } from "./playerBody";
 import { SCREEN_GEOMETRY, SCREEN_POINTS, TV_MATRICES } from "./towerParts";
@@ -16,11 +19,16 @@ import { SCREEN_GEOMETRY, SCREEN_POINTS, TV_MATRICES } from "./towerParts";
 //   앞쪽 spread(m) 안이 같은 그림입니다. 아직 다가간 TV가 없으면 ②가 시작될 때 캐릭터에게 가장 가까운 탑 TV입니다.
 // - ② 먼 화면의 깜빡임 / 7c 꺼짐: 먼 차례부터 자극적인 원색 판을 얹고 화면마다 박자를 어긋나게 1초에 2.2번 이하로 바꿉니다(lib/noise의 flickerColor).
 //   7c(질문)에는 같은 묶음이 901장을 모두 덮어 검은 화면(꺼짐)이 됩니다. 동작 줄이기에서는 색이 바뀌지 않습니다.
+// - 깨기(Phase 13c, 드로 콜 하나 더): X로 깬 화면에서 금이 이웃 화면으로 번지고(lib/escape의 crackRadius, 버블의 근원이면 더 멀리), 탈출의
+//   "신호 끊기"에서는 위에서부터 모든 화면이 깨집니다(shatterAt). 금 간 화면은 깨진 유리 그림 한 장으로 덮고 C의 대상에서 빠집니다.
 
 const COUNT = TOWER_TVS.length;
 const POINTS: Vec3[] = SCREEN_POINTS.map((point) => [point.center.x, point.center.y, point.center.z]);
 const PALETTE = NOISE.bubble.colors.map((hex) => new Color(hex));
 const OFF = new Color("#030304");
+const TOP = TOWER_TIERS.at(-1)?.yMax ?? 1;
+/** 금이 간 화면을 다시 구하는 간격(s) */
+const CRACK_EVERY = 0.1;
 
 interface TowerNoiseProps {
   /** TV 번호(TOWER_TVS의 인덱스)의 지금 그림(gradient 판, Trend 썸네일). 없으면(꺼짐·깨짐·지지직) null */
@@ -29,10 +37,68 @@ interface TowerNoiseProps {
   fallback: Texture | null;
 }
 
+/** 깨진 유리 그림 하나(나머지는 바로 해제) */
+export function pickBrokenTexture(pattern: number) {
+  const all = createBrokenTextures();
+  all.forEach((texture, k) => k !== pattern && texture.dispose());
+  return all[pattern] ?? null;
+}
+
+/**
+ * 금이 간 화면(깬 화면에서 번진 것과 탈출의 깨짐)을 CRACK_EVERY초마다 다시 구해 겹 묶음에 씁니다. 바뀐 것만 C 대상의 목록(breakSignals.cracked)에 반영합니다.
+ */
+function paintCracks(mesh: InstancedMesh | null, memo: { at: number; flags: Uint8Array; count: number }, escaping: boolean): void {
+  if (!mesh) return;
+  const now = performance.now() / 1000;
+  const breaks = breakSignals.breaks;
+  if (!escaping && breaks.length === 0) {
+    if (memo.count > 0 || breakSignals.cracked.size > 0) {
+      memo.flags.fill(0);
+      memo.count = 0;
+      breakSignals.cracked.clear();
+    }
+    setInstances(mesh, 0);
+    return;
+  }
+  if (now - memo.at < CRACK_EVERY) return;
+  memo.at = now;
+  const e = escapeSignals.elapsed;
+  const radii = breaks.map((b) => crackRadius(now - b.at, b.source));
+  let count = 0;
+  let changed = false;
+  for (let i = 0; i < COUNT; i++) {
+    const p = POINTS[i];
+    let hit = escaping && e >= shatterAt(p[1], TOP);
+    for (let k = 0; !hit && k < breaks.length; k++) {
+      const q = POINTS[breaks[k].index];
+      hit = Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) <= radii[k];
+    }
+    const flag = hit ? 1 : 0;
+    if (flag !== memo.flags[i]) {
+      memo.flags[i] = flag;
+      changed = true;
+      if (hit) breakSignals.cracked.add(TOWER_TVS[i].id);
+      else breakSignals.cracked.delete(TOWER_TVS[i].id);
+    }
+    if (hit) count++;
+  }
+  if (changed) {
+    let slot = 0;
+    for (let i = 0; i < COUNT; i++) if (memo.flags[i]) mesh.setMatrixAt(slot++, TV_MATRICES[i]);
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+  memo.count = count;
+  setInstances(mesh, count);
+}
+
 export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
   const same = useRef<InstancedMesh>(null);
   const flicker = useRef<InstancedMesh>(null);
   const sameMaterial = useRef<MeshBasicMaterial>(null);
+  const cracks = useRef<InstancedMesh>(null);
+  const crackTexture = useMemo(() => pickBrokenTexture(2), []);
+  useEffect(() => () => void crackTexture?.dispose(), [crackTexture]);
+  const crackMemo = useRef({ at: -1, flags: new Uint8Array(COUNT), count: 0 });
   const memo = useRef({ source: -1, order: [] as number[], sorted: [] as number[], sameCount: -1, flickerCount: -1, quiet: false, steps: new Int16Array(COUNT).fill(-1) });
 
   // 처음부터 인스턴스 색이 있는 셰이더로 만들어지게 둡니다.
@@ -55,6 +121,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
     }
     const state = noiseSignals.state;
     const own = memo.current;
+    paintCracks(cracks.current, crackMemo.current, store.escape !== "idle");
     if (!state.active) {
       setInstances(sameMesh, 0);
       setInstances(flickerMesh, 0);
@@ -64,6 +131,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
         own.source = -1;
         noiseSignals.picture = null;
         noiseSignals.source = null;
+        noiseSignals.sourceIndex = -1;
       }
       return;
     }
@@ -101,6 +169,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
       own.flickerCount = -1;
       own.steps.fill(-1);
       noiseSignals.source = POINTS[source];
+      noiseSignals.sourceIndex = source;
     }
     if (own.source >= 0) {
       const picture = pictureOf(own.source) ?? fallback;
@@ -142,6 +211,9 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
 
   return (
     <>
+      <instancedMesh ref={cracks} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null} renderOrder={1}>
+        <meshBasicMaterial map={crackTexture} color="#8a8f99" toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-16} />
+      </instancedMesh>
       <instancedMesh ref={same} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null}>
         <meshBasicMaterial ref={sameMaterial} map={fallback} toneMapped={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-8} />
       </instancedMesh>

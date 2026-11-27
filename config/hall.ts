@@ -82,3 +82,19 @@ export const ERA_SWITCH = {
   /** 옮겨 놓을 반지름(같은 방위, 탑과 경사로 사이의 빈 바닥). 되감기 카메라가 홀 안에서 캐릭터 옆에 섭니다(Phase 13a 다듬기). */
   rescueRadius: 10.6,
 } as const;
+
+/**
+ * 환경맵 반사(Phase 13c): 앱 안에서 만든 방(three의 RoomEnvironment)을 PMREM으로 구운 환경맵을 재질에 직접 붙이고(envMap), 재질마다 세기를 줍니다.
+ * 재질에 envMap이 없으면 두 렌더러 모두 장면의 environmentIntensity(시각·시기별, config/sky.ts)를 쓰므로, 세기는 그 값 × gain입니다
+ * (그래서 홀이 어두워지는 시기에는 반사도 함께 어두워짐). 바닥 타일은 거칠기를 낮춰 반사가 보이게 하되, 홀의 따뜻한 색이 하얗게 씻기지 않는 값입니다. [추정]
+ */
+export const HALL_REFLECT = {
+  /** 홀 바닥(마름모 타일) */
+  floor: { roughness: 0.24, metalness: 0.12, gain: 3.2 },
+  /** 경사로 난간 */
+  rail: { roughness: 0.38, metalness: 0.35, gain: 2.0 },
+  /** 천창의 강철 틀 */
+  steel: { roughness: 0.3, metalness: 0.8, gain: 1.6 },
+  /** 미래 세계의 격자 바닥 */
+  future: { roughness: 0.62, metalness: 0.08, gain: 1.6 },
+} as const;

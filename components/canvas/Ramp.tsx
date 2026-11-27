@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo } from "react";
 import { BufferAttribute, BufferGeometry, DoubleSide } from "three";
-import { HALL_LOOK, RAMP } from "@/config/hall";
+import { HALL_LOOK, HALL_REFLECT, RAMP } from "@/config/hall";
+import { useEnvReflection } from "./envLight";
 import { RAMP_OUTER, RAMP_SWEEP, rampEndCollider, rampHeightAt } from "@/lib/hall";
 
 // 나선 경사로(판 + 탑 쪽 난간벽 + 나무 손잡이 + 끝의 막이 벽). 홀 벽·천장이 무너지는 동안에도 서 있다가 번쩍임 꼭대기에 잔해와 함께
@@ -96,13 +97,14 @@ export function Ramp() {
     [ramp, rail],
   );
   const end = rampEndCollider();
+  const railMaterial = useEnvReflection(HALL_REFLECT.rail.gain);
   return (
     <group>
       <mesh geometry={ramp}>
         <meshStandardMaterial color={HALL_LOOK.ramp} roughness={0.9} metalness={0} side={DoubleSide} />
       </mesh>
       <mesh geometry={rail}>
-        <meshStandardMaterial color={HALL_LOOK.rail} roughness={0.55} metalness={0} side={DoubleSide} />
+        <meshStandardMaterial ref={railMaterial} color={HALL_LOOK.rail} roughness={HALL_REFLECT.rail.roughness} metalness={HALL_REFLECT.rail.metalness} side={DoubleSide} />
       </mesh>
       {/* 경사로 끝의 막이 벽 */}
       {end.kind === "box" && (

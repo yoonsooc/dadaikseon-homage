@@ -300,6 +300,8 @@ export function createFrameTracker(config: FrameConfig = LOAD.frame): FrameTrack
 export interface LoadState {
   /** 신호별 비율의 최댓값. 1이 한도이고 HUD에는 백분율로 나옵니다. */
   score: number;
+  /** 노이즈(장면의 연출)를 뺀 실제 부하의 점수. NPC가 이것만 봅니다(Phase 13c, lib/npc의 npcLoad). 없으면 score */
+  realScore?: number;
   /** 초과 상태인지. 히스테리시스가 적용된 값이라 점수가 1 아래로 내려와도 한동안 true입니다. */
   over: boolean;
   /** 초과 사유. 초과가 아니면 빈 배열입니다. */
@@ -328,6 +330,13 @@ export const INITIAL_LOAD_STATE: LoadState = {
   streamLimit: LOAD.streams.desktop,
   signals: { streams: 0, frameP95Ms: null, frameLimitMs: null, pressure: null, heapRatio: null, noise: 0 },
 };
+
+/** 신호별 비율에서 노이즈(7b ③의 연출)를 뺀 최댓값: 기기의 실제 부하 */
+export function realLoadScore(ratios: Partial<Record<LoadSignal, number>>): number {
+  let score = 0;
+  for (const [signal, ratio] of Object.entries(ratios) as [LoadSignal, number][]) if (signal !== "noise") score = Math.max(score, ratio);
+  return score;
+}
 
 /** HUD에 적는 초과 사유. 예: "Streams 6/6 · Frame 52ms" */
 export function describeReasons(load: Pick<LoadState, "reasons" | "streamLimit" | "signals">): string {

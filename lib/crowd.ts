@@ -154,7 +154,7 @@ export function liveIds(crowd: Crowd, fromX?: number, fromZ?: number): number[] 
  * 점령 정도: (x, z)에서 반지름 radius 안에 땅 위에 선 봇 수와, 그 원을 꽉 채우는 수(봇 하나가 차지하는 넓이 area) 대비 비율.
  * 나중 Phase에서 비율이 문턱을 넘으면 캐릭터 이동을 잠급니다(occupationLocked). 지금은 재기만 합니다.
  */
-export function occupancy(crowd: Crowd, x: number, z: number, radius: number, area = NOISE.bots.prewarm.area): { count: number; ratio: number } {
+export function occupancy(crowd: Crowd, x: number, z: number, radius: number, area: number = NOISE.bots.prewarm.area): { count: number; ratio: number } {
   const r2 = radius * radius;
   let count = 0;
   for (let i = 0; i < crowd.capacity; i++) {
@@ -189,6 +189,11 @@ export interface CrowdTarget {
   z: number;
   /** 캐릭터가 땅 위에 있는지(턱 위에 올라가 있으면 봇은 밑에서 모이기만 함) */
   grounded: boolean;
+  /**
+   * 캐릭터에서 추적 카메라 쪽을 가리키는 수평 단위 벡터(Phase 13c). 주면 그 방향의 부채꼴(viewCone) 안에 든 봇이 옆으로 비켜
+   * 카메라와 캐릭터 사이가 비고, 무리가 화면 아래를 자갈 더미처럼 메우지 않습니다. 없으면 비키지 않습니다.
+   */
+  view?: { x: number; z: number };
 }
 
 const GRAVITY = 9.81;
@@ -214,6 +219,8 @@ export function stepCrowd(crowd: Crowd, target: CrowdTarget, dt: number, config 
   if (!(dt > 0)) return;
   const step = Math.min(dt, 0.05);
   const { cell, maxSpeed, accel, separation, separationStrength, clearance, arrive } = config;
+  const cone = config.viewCone;
+  const view = target.view;
   rebuildGrid(crowd, cell);
   const { head, next, mask } = crowd.grid;
   const sep2 = separation * separation;
@@ -242,9 +249,24 @@ export function stepCrowd(crowd: Crowd, target: CrowdTarget, dt: number, config 
     let dx = target.x - x;
     let dz = target.z - z;
     const dist = Math.hypot(dx, dz) || 1e-6;
-    const want = dist <= arrive ? 0 : Math.min(maxSpeed, (dist - arrive) * 1.6);
+    // 카메라 쪽 부채꼴 안이면 다가오지 않고 옆으로 비킴(가운데일수록 세게)
+    let side = 0;
+    if (view && dist < cone.reach && dist > 1e-3) {
+      const along = -(dx * view.x + dz * view.z) / dist;
+      if (along > cone.cos) side = ((along - cone.cos) / (1 - cone.cos)) * cone.strength;
+    }
+    // 멈추는 거리는 번호마다 다름(먼저 나온 봇이 안쪽): 번호 i의 봇은 i마리가 area씩 차지한 원판의 가장자리에서 멈춰,
+    // 무리가 캐릭터 둘레에 고른 간격의 원판을 이룹니다(Phase 13c: 640마리가 한가운데로 몰려 자갈 더미처럼 뭉치던 것을 풂).
+    const stop = Math.sqrt(arrive * arrive + (i * config.prewarm.area) / Math.PI);
+    const want = dist <= stop || side > 0 ? 0 : Math.min(maxSpeed, (dist - stop) * 1.6);
     let ax = (dx / dist) * want - crowd.vx[i];
     let az = (dz / dist) * want - crowd.vz[i];
+    if (side > 0) {
+      // 부채꼴의 가운데 선에서 먼 쪽(가까운 가장자리)으로
+      const sign = -dx * view!.z + dz * view!.x >= 0 ? 1 : -1;
+      ax += view!.z * sign * side * maxSpeed;
+      az += -view!.x * sign * side * maxSpeed;
+    }
     ax *= accel;
     az *= accel;
     // 떨어지기(이웃 칸 9개)

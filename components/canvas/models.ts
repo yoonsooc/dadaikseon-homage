@@ -176,3 +176,22 @@ export function loadBotModel(renderer: object): Promise<{ scene: Object3D; anima
   });
   return pendingBot;
 }
+
+const pendingRigid = new Map<string, Promise<{ scene: Object3D; animations: AnimationClip[] }>>();
+
+/**
+ * 단단한 노드 모형(스키닝 없음) GLB 하나를 읽습니다. 사람 모형(peopleModel)·NPC 모형(npcModel)을 Fable의 GLB로 바꿀 때 씁니다.
+ * 같은 주소는 한 번만 받습니다. 실패하면 다음에 다시 받을 수 있게 지웁니다.
+ */
+export function loadRigidGlb(renderer: object, url: string): Promise<{ scene: Object3D; animations: AnimationClip[] }> {
+  const cached = pendingRigid.get(url);
+  if (cached) return cached;
+  const { loader, release } = sharedLoader(renderer);
+  const pending = loader
+    .loadAsync(url)
+    .then((gltf) => ({ scene: gltf.scene, animations: gltf.animations }))
+    .finally(release);
+  pending.catch(() => pendingRigid.delete(url));
+  pendingRigid.set(url, pending);
+  return pending;
+}

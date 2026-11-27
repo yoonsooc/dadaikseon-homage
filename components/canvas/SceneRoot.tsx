@@ -52,6 +52,8 @@ import { Ramp } from "./Ramp";
 import { cameraFlight, followView, playerBody, sceneLoop } from "./playerBody";
 import { CyberSky, SKY_SCREENS, SkyScreens } from "./Sky";
 import { TvTower } from "./TvTower";
+import { studioEnv } from "./envLight";
+import { breakSignals, escapeSignals, fallenColliders, startEscape } from "./escapeSignals";
 import { World } from "./World";
 
 type RendererFactory = Extract<GLProps, (...args: never[]) => Promise<unknown>>;
@@ -172,12 +174,14 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
       generator.dispose();
       disposeTarget = () => target.dispose();
       setEnvironment(target.texture);
+      studioEnv.texture = target.texture;
       useGridStore.getState().markBoot("environment");
     })();
 
     return () => {
       cancelled = true;
       setEnvironment(null);
+      studioEnv.texture = null;
       disposeTarget?.();
       room.dispose();
     };
@@ -327,6 +331,9 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         restore: restorePhysics,
         // 7b 노이즈·7c 질문: 상태(state), 봇 무리(crowd: removeBot·occupancy를 붙일 곳), 물리 몸(physics), 복제·낙하 계획의 수(plan)
         noise: { signals: noiseSignals, physics: noisePhysics, plan: NOISE_PLAN },
+        // Phase 13c: 탈출(signals: 시각 elapsed·towerDown·건너뛰기 skip), 깨기(breaks: 게이지 hold·깬 화면 breaks·금 간 cracked),
+        // 쓰러진 것의 걷기 충돌체(fallen), 검증용 시작(start(azimuth)). 안테나에 세우려면 body를 맨 위 턱(y ≈ 33.64)에 둡니다.
+        escape: { signals: escapeSignals, breaks: breakSignals, fallen: fallenColliders, start: startEscape },
       },
     });
   }, []);

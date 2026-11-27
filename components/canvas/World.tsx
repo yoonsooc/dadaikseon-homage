@@ -1,7 +1,9 @@
 import { useEffect, useMemo } from "react";
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import type { SkyPalette } from "@/config/sky";
+import { HALL_REFLECT } from "@/config/hall";
 import { WORLD } from "@/config/world";
+import { useEnvReflection } from "./envLight";
 
 // 바닥 원판의 반지름. 가장자리가 안개 속에 완전히 묻히는 크기입니다: 걸을 수 있는 반지름(44m)에 카메라가 물러나는 거리와
 // 안개가 끝나는 거리를 더한 값으로, 세로 화면(물러남 1.5배)에서 44 + 9.9 + 225 ≈ 279m입니다. 카메라의 far(400m)보다는 가까워야 합니다.
@@ -41,12 +43,13 @@ function createGridTexture(): CanvasTexture {
 export function World({ palette }: { palette: SkyPalette }) {
   const grid = useMemo(() => createGridTexture(), []);
   useEffect(() => () => grid.dispose(), [grid]);
+  const floor = useEnvReflection(HALL_REFLECT.future.gain);
 
   return (
     <group rotation-x={-Math.PI / 2}>
       <mesh>
         <circleGeometry args={[GROUND_RADIUS, 96]} />
-        <meshStandardMaterial map={grid} color={palette.ground} roughness={0.92} metalness={0} />
+        <meshStandardMaterial ref={floor} map={grid} color={palette.ground} roughness={HALL_REFLECT.future.roughness} metalness={HALL_REFLECT.future.metalness} />
       </mesh>
       {/* 보이지 않는 벽이 있는 자리 */}
       <mesh position-z={0.01}>

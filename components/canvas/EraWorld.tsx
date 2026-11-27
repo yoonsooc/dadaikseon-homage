@@ -14,6 +14,7 @@ import { useGridStore } from "@/lib/store";
 import { isForward, shiftAmount, shiftFlash, shiftShade, skipShift, stepShift } from "@/lib/transition";
 import { ORIGINAL_LAYOUT, activeWorld, enterWorld } from "./activeWorld";
 import { eraFlash, eraLight, eraOverlay, eraShift, eraWarmup } from "./eraSignals";
+import { escapeSignals } from "./escapeSignals";
 import { followView, playerBody } from "./playerBody";
 import { BREAK_AT, MORPH_PLAN } from "./shiftPlan";
 
@@ -153,7 +154,8 @@ export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: f
     if (originalGroup.current) originalGroup.current.visible = shifting ? a < MORPH.handover : a <= 0;
     if (future.current) future.current.visible = a > 0;
     if (extrasGroup.current) extrasGroup.current.visible = swapped;
-    if (towerGroup.current) towerGroup.current.visible = swapped;
+    // 탈출 결말(Phase 13c)로 탑이 무너지면 무너진 더미(Escape)가 대신 그립니다
+    if (towerGroup.current) towerGroup.current.visible = swapped && !escapeSignals.towerDown;
     if (npcGroup.current) npcGroup.current.visible = a >= 1;
 
     const now = performance.now();
@@ -202,7 +204,7 @@ export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: f
 
     const rescueShade = rescue.since === null ? 0 : rescueBlackout((now - rescue.since) / 1000);
     if (rescueShade === 0) rescue.since = null;
-    setOpacity(eraOverlay.element, Math.max(shiftShade(shift), rescueShade));
+    setOpacity(eraOverlay.element, Math.max(shiftShade(shift), rescueShade, escapeSignals.shade));
     setOpacity(eraFlash.element, shiftFlash(shift, a, BREAK_AT));
     // 장면의 막(globals.css): pre 충돌 전("2022 ▶▶"), crash 충돌 뒤("▶▶ FUTURE"), open 번쩍임 뒤(위아래 띠가 걷힘)
     const nextAct = shift.phase !== "forward" ? "" : a < BREAK_AT ? "pre" : a < SHIFT.barsOff ? "crash" : "open";

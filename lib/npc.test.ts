@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { LOAD } from "../config/load.ts";
 import { NPC } from "../config/npc.ts";
 import { INITIAL_LOAD_MEMORY, evaluateLoad, type LoadForce } from "./load.ts";
-import { INITIAL_NPC_STATE, NPC_TIMING, oldestStreams, stepNpc, type NpcEffect, type NpcState } from "./npc.ts";
+import { INITIAL_NPC_STATE, NPC_TIMING, npcLoad, oldestStreams, stepNpc, type NpcEffect, type NpcState } from "./npc.ts";
 
 const TICK = 100;
 
@@ -219,4 +219,22 @@ test("받은 상태와 세계를 고치지 않는다", () => {
 test("시작 시각이 같으면 먼저 등록된 화면이 앞이다", () => {
   assert.deepEqual(oldestStreams({ x: 5, b: 5, a: 1 }), ["a", "x", "b"]);
   assert.deepEqual(oldestStreams({}), []);
+});
+
+test("NPC는 노이즈만의 초과를 보지 않음: 스트림을 끄거나 사용자를 멈추지 않고, 실제 부하에서는 전처럼", () => {
+  // 노이즈만으로 넘침(7b ③): NPC에게는 초과가 아니고 점수도 실제 부하
+  const noiseOnly = npcLoad({ over: true, score: 1.33, reasons: ["noise"], realScore: 0.2 });
+  assert.deepEqual(noiseOnly, { over: false, score: 0.2 });
+  const world = { now: 0, over: noiseOnly.over, score: noiseOnly.score, mode: "zoom" as const, focusedId: "tw-0-0-01", streamSince: { "tw-0-0-01": 1 } };
+  let state = INITIAL_NPC_STATE;
+  for (let now = 0; now < 10000; now += 100) {
+    const step = stepNpc(state, { ...world, now });
+    assert.equal(step.effects.length, 0);
+    state = step.state;
+  }
+  assert.equal(state.phase, "idle");
+  // 실제 부하(스트림)와 노이즈가 함께 넘치면 초과로 보고, 점수는 노이즈를 뺀 값
+  assert.deepEqual(npcLoad({ over: true, score: 1.33, reasons: ["streams", "noise"], realScore: 1 }), { over: true, score: 1 });
+  // realScore가 없던 예전 상태는 score 그대로
+  assert.deepEqual(npcLoad({ over: true, score: 1.1, reasons: ["frame"] }), { over: true, score: 1.1 });
 });

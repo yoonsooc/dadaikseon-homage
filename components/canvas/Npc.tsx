@@ -1,13 +1,21 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MathUtils, type Group } from "three";
+import { ESCAPE, GUIDE } from "@/config/escape";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
-import { INITIAL_NPC_STATE, stepNpc } from "@/lib/npc";
+import { guideSpot } from "@/lib/escape";
+import { NOISE_START } from "@/lib/noise";
+import { INITIAL_NPC_STATE, npcLoad, stepNpc } from "@/lib/npc";
 import { selectMode, useGridStore } from "@/lib/store";
-import { findTv } from "@/lib/tvs";
-import { Character, type CharacterMotion } from "./Character";
+import { flightEntrance } from "@/lib/tower";
+import { TOWER_FLIGHTS, TOWER_TIERS, findTv } from "@/lib/tvs";
+import { type CharacterMotion } from "./Character";
+import { activeWorld } from "./activeWorld";
+import { escapeLeadSpot } from "./Escape";
+import { escapeSignals } from "./escapeSignals";
 import { npcSpot, sidePoint } from "./field";
+import { NpcFigure } from "./npcModel";
 import { playerBody } from "./playerBody";
 
 interface NpcProps {
@@ -20,9 +28,15 @@ const TURN_RANGE = 5;
 const MARK_COLOR = "#fde047";
 const BUBBLE_COLOR = "#f8fafc";
 const INK_COLOR = "#18181b";
+/** 안테나로 오르는 길의 어귀(첫 계단 구간의 첫 디딤돌 옆). 7b에서 NPC가 캐릭터와 이 사이에 서서 길을 가리킵니다. */
+const STAIRS = TOWER_FLIGHTS[0] ? flightEntrance(TOWER_FLIGHTS[0], TOWER_TIERS, CHARACTER) : { x: 0, z: 9.5 };
 
 /**
- * 숨어 있는 NPC("숨은 나"). 사용자의 캐릭터와 같은 모형을 다른 색으로 씁니다.
+ * 숨어 있는 NPC("숨은 나"). 모습은 npcModel의 NpcFigure(지금은 사용자의 캐릭터와 같은 모형을 다른 색으로)가 맡습니다.
+ *
+ * Phase 13c의 안내 역할: 7b 노이즈가 시작되면 캐릭터 가까이(안테나로 오르는 길 쪽)로 걸어와 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
+ * "안테나로" 같은 짧은 말을 HUD에 띄웁니다(lib/escape의 guideLine). 탈출 중에는 갇혀 있던 사람들 앞에서 밑동에서 걸어 나옵니다.
+ * 부하로 사용자를 멈추거나 화면을 끄는 행동(워프)은 실제 부하에서만이고(노이즈만의 초과는 보지 않음, lib/npc의 npcLoad), 그동안은 안내보다 먼저입니다.
  *
  * 무엇을 할지는 lib/npc.ts의 상태 기계가 정하고, 여기서는 (1) 그 판단을 주기적으로 돌려 결과를 실행하고
  * (2) 스토어에 적힌 모습(경고 여부, 서 있는 곳)을 그립니다. 충돌체는 없습니다. 워프로 옮겨 다니므로
@@ -35,6 +49,8 @@ export function Npc({ onStopUser }: NpcProps) {
   /** 서 있는 자리. 워프할 때만 바뀝니다. */
   const pose = useRef({ ...NPC.home });
   const stopUser = useRef(onStopUser);
+  /** 지난 프레임에 안내 중이었는지(끝나면 제자리로 돌려 놓음) */
+  const guided = useRef(false);
   const alert = useGridStore((state) => state.npc.alert);
   const at = useGridStore((state) => state.npc.at);
   const talking = useGridStore((state) => state.npcTalking);
@@ -49,10 +65,11 @@ export function Npc({ onStopUser }: NpcProps) {
     let brain = INITIAL_NPC_STATE;
     const timer = window.setInterval(() => {
       const state = useGridStore.getState();
+      const seen = npcLoad(state.load);
       const step = stepNpc(brain, {
         now: performance.now(),
-        over: state.load.over,
-        score: state.load.score,
+        over: seen.over,
+        score: seen.score,
         mode: selectMode(state),
         focusedId: state.focusedId,
         streamSince: state.streamSince,
@@ -86,14 +103,61 @@ export function Npc({ onStopUser }: NpcProps) {
   }, [at]);
 
   useFrame(({ camera }, delta) => {
+    // 안내(Phase 13c): 워프해 있지 않으면 7b에서는 캐릭터 옆(오르는 길 쪽)으로 걸어가고, 탈출 중에는 사람들을 이끔
+    const store = useGridStore.getState();
+    const guiding = at === null && activeWorld.mode === "future" && store.era.progress >= NOISE_START;
+    let walking = 0;
+    let face: number | null = null;
+    let hidden = false;
+    if (guiding) {
+      const current = pose.current;
+      let goal: { x: number; z: number; yaw: number };
+      if (store.escape === "idle") {
+        goal = guideSpot(playerBody, STAIRS);
+      } else {
+        const e = escapeSignals.elapsed;
+        // 탈출: 사람들이 나오기 전에는 더미 속(숨김), 나올 때 맨 앞에서 땅의 자리 쪽으로
+        hidden = store.escape === "running" && e < ESCAPE.people[0] - 0.6;
+        const lead = escapeLeadSpot(e);
+        goal = lead;
+        if (hidden || e < ESCAPE.people[0] + 0.2) Object.assign(current, { x: lead.x, z: lead.z });
+      }
+      const dx = goal.x - current.x;
+      const dz = goal.z - current.z;
+      const d = Math.hypot(dx, dz);
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (d > 8 || reduced) {
+        Object.assign(current, { x: goal.x, z: goal.z });
+      } else if (d > 0.05) {
+        const stepLength = Math.min(d, GUIDE.speed * delta * Math.min(1, d / 0.6));
+        current.x += (dx / d) * stepLength;
+        current.z += (dz / d) * stepLength;
+        walking = stepLength / Math.max(delta, 1e-3);
+        face = Math.atan2(dx, dz);
+      }
+      current.y = 0;
+      if (walking < 0.2) face = goal.yaw;
+      npcSpot.x = current.x;
+      npcSpot.z = current.z;
+      npcSpot.y = INTERACTION.eyeHeight;
+    } else if (guided.current) {
+      // 안내가 끝나면(7b 앞으로, 또는 워프) 제자리나 그 TV 옆으로
+      const tv = findTv(at);
+      const next = tv ? sidePoint(tv, NPC.sideStep) : NPC.home;
+      Object.assign(pose.current, next);
+      Object.assign(npcSpot, { x: next.x, y: next.y + INTERACTION.eyeHeight, z: next.z });
+    }
+    guided.current = guiding;
+    motion.current.speed = walking;
     const { x, y, z, yaw } = pose.current;
     const body = figure.current;
     if (body) {
       body.position.set(x, y, z);
-      // 제자리에서는 가까이 온 사용자 쪽으로 몸을 돌립니다. TV 옆에서는 그 TV를 봅니다.
+      body.visible = !hidden;
+      // 제자리에서는 가까이 온 사용자 쪽으로 몸을 돌립니다. TV 옆에서는 그 TV를 봅니다. 안내 중에는 가는 쪽이나 오르는 길을 봅니다.
       const dx = playerBody.x - x;
       const dz = playerBody.z - z;
-      const facing = at === null && Math.hypot(dx, dz) < TURN_RANGE ? Math.atan2(dx, dz) : yaw;
+      const facing = face ?? (at === null && Math.hypot(dx, dz) < TURN_RANGE ? Math.atan2(dx, dz) : yaw);
       const turn = Math.atan2(Math.sin(facing - body.rotation.y), Math.cos(facing - body.rotation.y));
       body.rotation.y += turn * (1 - Math.exp(-6 * delta));
       if (body.scale.x !== 1) {
@@ -114,11 +178,7 @@ export function Npc({ onStopUser }: NpcProps) {
   return (
     <>
       <group ref={figure}>
-        <Character
-          color={alert ? NPC.color.alert : NPC.color.calm}
-          accent={alert ? NPC.color.alertAccent : NPC.color.accent}
-          motion={motion}
-        />
+        <NpcFigure alert={alert} motion={motion} />
         <mesh rotation-x={-Math.PI / 2} position-y={0.012}>
           <circleGeometry args={[CHARACTER.radius * 1.25, 24]} />
           <meshBasicMaterial color="#000000" transparent opacity={0.32} depthWrite={false} />

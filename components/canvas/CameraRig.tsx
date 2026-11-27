@@ -7,13 +7,15 @@ import { FOLLOW_CAMERA, INTRO } from "@/config/world";
 import { FOLLOW_MIN_CLEAR, dragView, followRig } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
 import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
+import { escapeShot } from "@/lib/escape";
 import { canControl, useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
-import { findTv } from "@/lib/tvs";
+import { TOWER_TIERS, findTv } from "@/lib/tvs";
 import { hallClearFraction } from "@/lib/hall";
 import { restoreClearFraction } from "@/lib/restoration";
 import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
+import { escapeSignals } from "./escapeSignals";
 import { BREAK_AT } from "./shiftPlan";
 import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody } from "./playerBody";
@@ -295,6 +297,19 @@ export function CameraRig() {
       introTarget.set(...shot.target);
       state.camera.quaternion.setFromRotationMatrix(lookMatrix.lookAt(state.camera.position, introTarget, WORLD_UP));
       setFov(state.camera as PerspectiveCamera, shot.fov);
+    } else if (focusedId === null && useGridStore.getState().escape === "running") {
+      // 탈출 결말: 캐릭터 바깥 위에서 깨져 내려가는 화면을 보다가, 암전에 넓은 자리로 컷해 무너지는 탑을 보고, 끝에 추적 자세로(lib/escape의 escapeShot)
+      const { shot } = escapeShot(
+        escapeSignals.elapsed,
+        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        escapeSignals.azimuth,
+        [playerBody.x, playerBody.y, playerBody.z],
+        TOWER_TIERS.at(-1)?.yMax ?? 0,
+      );
+      state.camera.position.set(...shot.position);
+      introTarget.set(...shot.target);
+      state.camera.quaternion.setFromRotationMatrix(lookMatrix.lookAt(state.camera.position, introTarget, WORLD_UP));
+      setFov(state.camera as PerspectiveCamera, shot.fov);
     } else if (focusedId === null) {
       state.camera.position.copy(pose.position);
       state.camera.quaternion.copy(pose.quaternion);
@@ -318,7 +333,7 @@ export function CameraRig() {
     const settling = flight.current?.fromFov;
     if (settling !== undefined && flight.current) {
       setFov(state.camera as PerspectiveCamera, MathUtils.lerp(settling, FOLLOW_CAMERA.fov, flight.current.progress.t));
-    } else if (phase !== "forward" && phase !== "reverse") {
+    } else if (phase !== "forward" && phase !== "reverse" && useGridStore.getState().escape !== "running") {
       setFov(state.camera as PerspectiveCamera, FOLLOW_CAMERA.fov);
     }
     // 우선순위 -0.5: Player(-1)가 캐릭터를 옮긴 뒤, 화면 DOM(drei <Html>, 우선순위 0)이 자리를 계산하기 전에 실행합니다.

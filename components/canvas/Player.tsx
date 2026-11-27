@@ -4,14 +4,17 @@ import { MathUtils, type Group, type Mesh } from "three";
 import { CHARACTER, FOLLOW_CAMERA, INTERACTION } from "@/config/world";
 import { turnView } from "@/lib/camera";
 import { MAX_FRAME, advanceCharacter } from "@/lib/character";
-import { attachKeyboard, consume, readLook, readMove, resetInput } from "@/lib/input";
+import { HOLD_IDLE, atAntenna, escapeGroundSpot, stepHold } from "@/lib/escape";
+import { attachKeyboard, consume, readHold, readLook, readMove, resetInput } from "@/lib/input";
 import { pickInteractable, splitTarget } from "@/lib/interaction";
 import { NPC_ID } from "@/lib/npc";
 import { isBroken } from "@/lib/screens";
 import { canControl, useGridStore } from "@/lib/store";
-import { findTv, type TvUnit } from "@/lib/tvs";
+import { TOWER_TIERS, TOWER_TVS, findTv, type TvUnit } from "@/lib/tvs";
 import { Character, type CharacterMotion } from "./Character";
-import { activeWorld } from "./activeWorld";
+import { activeWorld, refreshFallen } from "./activeWorld";
+import { breakScreen, breakSignals, buzz, escapeSignals, startEscape } from "./escapeSignals";
+import { noiseSignals } from "./noiseSignals";
 import { standPoint } from "./field";
 import { followView, playerBody } from "./playerBody";
 
@@ -20,10 +23,18 @@ const takeJump = () => consume("jump");
 /** 인트로가 끝나기 전(조작 잠금)의 입력: 움직이지 않고 점프도 없습니다. */
 const STILL = { right: 0, forward: 0, run: false };
 const noJump = () => false;
+/** 탑 TV id → 번호(TOWER_TVS의 인덱스) */
+const TOWER_INDEX = new Map(TOWER_TVS.map((tv, index) => [tv.id, index]));
 
 interface PlayerProps {
   /** TV 앞에서 C(터치에서는 상호작용 버튼)를 눌렀을 때 */
   onInteract: (tv: TvUnit) => void;
+}
+
+/** 탈출 연출에서 캐릭터를 옮겨 놓을 땅의 자리 방위: 지금 서 있는 방위(안테나 위면 카메라 쪽) */
+function escapeGroundAzimuth(): number {
+  const spot = escapeGroundSpot(playerBody.x - Math.sin(followView.yaw), playerBody.z - Math.cos(followView.yaw));
+  return Math.atan2(spot.x, spot.z);
 }
 
 /** 사용자가 조작하는 캐릭터. 입력을 읽어 충돌 계산을 돌리고 그 결과를 모형에 옮깁니다. */
@@ -74,15 +85,18 @@ export function Player({ onInteract }: PlayerProps) {
     const walking = focusedId === null;
 
     if (walking) {
-      // 인트로가 끝나기 전과 미래 전환 연출 중에는 몸의 물리(중력·충돌)만 돌리고 입력은 읽지 않습니다.
-      const locked = !canControl(useGridStore.getState());
+      // 인트로가 끝나기 전과 미래 전환·탈출 연출 중에는 몸의 물리(중력·충돌)만 돌리고 입력은 읽지 않습니다.
+      // 봇에게 점령되면(occupied) 시점과 C는 그대로이고 이동·점프·깨기만 막습니다(7b 앞으로 스크롤하면 풀림).
+      const before = useGridStore.getState();
+      const locked = !canControl(before);
+      const pinned = locked || before.occupied;
       // Q/E/R/F는 시점만 돌립니다. 이동 방향이 시점 기준이라 이동보다 먼저 적용하고,
       // 멈췄다 돌아온 긴 프레임에 시점이 한꺼번에 돌지 않게 시간을 자릅니다.
       if (!locked) Object.assign(followView, turnView(followView, readLook(), Math.min(delta, MAX_FRAME)));
 
       // 카메라가 보는 방향 기준의 입력을 월드 좌표로 옮깁니다. 정면 (sin, cos), 오른쪽 (-cos, sin).
       // A/D는 시점을 돌리지 않는 순수한 좌우 이동입니다.
-      const move = locked ? STILL : readMove();
+      const move = pinned ? STILL : readMove();
       const sin = Math.sin(followView.yaw);
       const cos = Math.cos(followView.yaw);
       const intent = {
@@ -92,18 +106,37 @@ export function Player({ onInteract }: PlayerProps) {
       };
       // 긴 프레임은 1/60초 스텝으로 나눠 돌리고, 그 사이 눌린 점프는 스텝마다 하나씩 차례로 적용합니다.
       // 충돌체와 걷는 영역은 지금 시기의 세계(원작 홀의 벽·경사로·탑, 또는 미래 세계)의 것입니다(activeWorld, EraWorld가 바꿈).
+      // 쓰러진 TV(넘친 TV, 무너진 탑의 더미)도 캐릭터 둘레의 것은 충돌체입니다(밟고 오를 수 있음).
+      refreshFallen(playerBody.x, playerBody.z);
+      if (pinned) consume("jump"); // 잠긴 동안 누른 점프가 풀리는 순간 한꺼번에 들어가지 않게
       Object.assign(
         playerBody,
-        advanceCharacter(playerBody, intent, locked ? noJump : takeJump, activeWorld.colliders, CHARACTER, activeWorld.area, delta),
+        advanceCharacter(playerBody, intent, pinned ? noJump : takeJump, activeWorld.colliders, CHARACTER, activeWorld.area, delta),
       );
 
       // 앞에 선 TV가 고장 난 화면이면 C의 대상은 없습니다. 그 TV는 안내(HUD)에 고장이라고 알리는 데만 씁니다.
       const store = useGridStore.getState();
+      // 깨기로 금이 간 탑 화면도 고장 난 화면처럼 C의 대상이 아닙니다.
       const { nearby, blocked } = splitTarget(pickInteractable(playerBody, activeWorld.targets, INTERACTION), (id) =>
-        isBroken(store.screens[id]),
+        isBroken(store.screens[id]) || breakSignals.cracked.has(id),
       );
       if (nearby !== store.nearbyId) setNearby(nearby);
       if (blocked !== store.blockedId) setBlocked(blocked);
+      // 깨기(X 길게): 7b·7c의 미래 세계에서 앞의 탑 화면이나, 맨 위 턱의 안테나에서
+      const noiseOn = activeWorld.mode === "future" && noiseSignals.state.active && store.escape === "idle" && !escapeSignals.towerDown;
+      const antenna = noiseOn && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS);
+      const screenIndex = noiseOn && !antenna && nearby?.startsWith("tw-") ? TOWER_INDEX.get(nearby) : undefined;
+      const breakable = pinned ? null : antenna ? "antenna" : screenIndex !== undefined ? "screen" : null;
+      if (breakable !== store.breakable) store.setBreakable(breakable);
+      // 느린 프레임(초당 몇 장)에서도 누른 시간이 벽시계와 맞게 0.25초까지 셈
+      const hold = stepHold(breakSignals.hold, readHold(), breakable !== null, Math.min(delta, 0.25));
+      breakSignals.hold = hold.state;
+      if (hold.fired) {
+        buzz();
+        if (breakable === "antenna") startEscape(escapeGroundAzimuth());
+        // 버블이 번지는 동안(② 시작 뒤) 그 근원 화면을 깨면 더 멀리 번짐
+        else if (screenIndex !== undefined) breakScreen(screenIndex, screenIndex === noiseSignals.sourceIndex && noiseSignals.state.spread > 0);
+      }
       if (!locked && consume("interact") && nearby) {
         // NPC에게는 말을 걸고(TV 조작이 잠긴 동안에도 됩니다), TV는 줌인합니다.
         if (nearby === NPC_ID) {
@@ -115,6 +148,7 @@ export function Player({ onInteract }: PlayerProps) {
       }
     }
 
+    if (!walking) breakSignals.hold = HOLD_IDLE;
     motion.current.speed = walking ? Math.hypot(playerBody.vx, playerBody.vz) : 0;
     motion.current.airborne = !playerBody.grounded;
     if (playerBody.grounded) footing.current = playerBody.y;

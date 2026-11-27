@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { eraShift } from "@/components/canvas/eraSignals";
+import { escapeSignals } from "@/components/canvas/escapeSignals";
 import { SHIFT } from "@/config/transition";
 import { useGridStore } from "@/lib/store";
 
@@ -24,7 +25,9 @@ if (typeof window !== "undefined") {
  */
 export function ShiftSkip() {
   const shift = useGridStore((state) => state.shift);
-  const cinematic = shift === "forward" || shift === "reverse";
+  // 탈출 결말(Phase 13c)도 같은 띠와 건너뛰기를 씁니다(건너뛰면 끝 상태: 무너진 탑, 사라진 봇, 7c의 정적)
+  const escaping = useGridStore((state) => state.escape === "running");
+  const cinematic = shift === "forward" || shift === "reverse" || escaping;
   const button = useRef<HTMLButtonElement>(null);
   const previous = useRef(shift);
 
@@ -39,10 +42,10 @@ export function ShiftSkip() {
       timers.push(window.setTimeout(() => (root.dataset.shift = "settle-hud"), SHIFT.settle.hud * 1000));
       timers.push(window.setTimeout(() => (root.dataset.shift = "off"), SHIFT.settle.caption * 1000));
     } else {
-      root.dataset.shift = shift === "idle" ? "off" : cinematic ? "cinematic" : "fade";
+      root.dataset.shift = cinematic ? "cinematic" : shift === "idle" ? "off" : "fade";
     }
     if (!cinematic) return () => timers.forEach((t) => window.clearTimeout(t));
-    root.dataset.shiftDirection = shift;
+    root.dataset.shiftDirection = escaping ? "escape" : shift;
     // 이 연출이 시작되기 전에 포커스가 있던 곳으로 돌려 줄 자리
     const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const own = button.current;
@@ -52,7 +55,8 @@ export function ShiftSkip() {
       // HUD의 Esc(메뉴 닫기·줌인 풀기)보다 먼저 받아 연출만 건너뜁니다.
       event.preventDefault();
       event.stopImmediatePropagation();
-      eraShift.skip = true;
+      if (escaping) escapeSignals.skip = true;
+      else eraShift.skip = true;
     };
     window.addEventListener("keydown", onKey, { capture: true });
     return () => {
@@ -62,7 +66,7 @@ export function ShiftSkip() {
         before?.focus?.({ preventScroll: true });
       }
     };
-  }, [shift, cinematic]);
+  }, [shift, cinematic, escaping]);
   useEffect(
     () => () => {
       delete document.documentElement.dataset.shift;
@@ -89,10 +93,11 @@ export function ShiftSkip() {
           type="button"
           className="shift-skip"
           onClick={() => {
-            eraShift.skip = true;
+            if (escaping) escapeSignals.skip = true;
+            else eraShift.skip = true;
           }}
         >
-          <span className="shift-skip-label">{shift === "forward" ? "미래로 넘어가는 중" : "2022로 되감는 중"}</span>
+          <span className="shift-skip-label">{escaping ? "신호를 끊는 중" : shift === "forward" ? "미래로 넘어가는 중" : "2022로 되감는 중"}</span>
           <span className="shift-skip-action">
             건너뛰기 <kbd>Esc</kbd>
           </span>

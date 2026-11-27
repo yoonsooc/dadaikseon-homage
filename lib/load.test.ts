@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LOAD } from "../config/load.ts";
 import {
+  realLoadScore,
   INITIAL_LOAD_MEMORY,
   createFrameTracker,
   describeReasons,
@@ -329,3 +330,9 @@ test("노이즈와 실제 부하가 함께 넘쳤으면 실제 부하의 해제 
   assert.equal(result.reading.over, false);
 });
 
+
+test("실제 부하 점수는 노이즈를 뺀 최댓값", () => {
+  assert.equal(realLoadScore({ streams: 0.5, noise: 1.4 }), 0.5);
+  assert.equal(realLoadScore({ noise: 1.4 }), 0);
+  assert.equal(realLoadScore({ frame: 1.2, streams: 0.3 }), 1.2);
+});

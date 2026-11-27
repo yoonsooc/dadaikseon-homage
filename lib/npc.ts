@@ -134,3 +134,12 @@ export function stepNpc(state: NpcState, world: NpcWorld, timing: NpcTiming = NP
       return move("alert", state.at, timing.restMs, [{ kind: "powerOff", tvId: state.at }]);
   }
 }
+
+/**
+ * NPC가 보는 부하(Phase 13c): 7b ③ 과잉의 노이즈(장면의 연출)만으로 넘친 것은 초과로 보지 않고, 점수도 노이즈를 뺀 실제 부하(realScore)입니다.
+ * 그래서 노이즈 때문에 사용자의 스트림을 끄거나 줌인을 끊지 않고, 실제 부하(스트림·프레임 등)로 넘치면 전처럼 움직입니다.
+ */
+export function npcLoad(load: { over: boolean; score: number; reasons: readonly string[]; realScore?: number }): { over: boolean; score: number } {
+  const real = load.reasons.some((reason) => reason !== "noise");
+  return { over: load.over && real, score: load.realScore ?? load.score };
+}

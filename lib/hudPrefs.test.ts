@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { keyRole } from "./input.ts";
+import { readOnboardingSeen, writeOnboardingSeen } from "./hudPrefs.ts";
 import {
   HUD_DEFAULTS,
   HUD_STORAGE_KEY,
@@ -68,4 +69,24 @@ test("단축키 I·K는 걷기·시점·점프·줌인 키와 겹치지 않음",
     // HudOverlay가 따로 쓰는 키(F: Full, Escape)도 아님
     assert.ok(!["KeyF", "Escape"].includes(code));
   }
+});
+
+test("깨기 X는 길게 누르는 키이고 HUD 단축키(I·K·F·Escape)와 겹치지 않음", () => {
+  assert.equal(keyRole("KeyX"), "break");
+  assert.ok(!Object.hasOwn(HUD_TOGGLE_KEYS, "KeyX"));
+  assert.ok(!["KeyF", "Escape"].includes("KeyX"));
+  // 걷기·시점·점프·줌인 키와도 다름
+  for (const code of ["KeyW", "KeyA", "KeyS", "KeyD", "KeyQ", "KeyE", "KeyR", "KeyF", "Space", "KeyC"]) assert.notEqual(keyRole(code), "break", code);
+});
+
+test("손짓 안내는 한 번 보면 다시 뜨지 않고, 저장소가 막혀도 예외가 나오지 않음", () => {
+  const store = memory();
+  assert.equal(readOnboardingSeen(() => store), false);
+  assert.equal(writeOnboardingSeen(() => store), true);
+  assert.equal(readOnboardingSeen(() => store), true);
+  const broken = () => {
+    throw new Error("blocked");
+  };
+  assert.equal(readOnboardingSeen(broken), false);
+  assert.equal(writeOnboardingSeen(broken), false);
 });

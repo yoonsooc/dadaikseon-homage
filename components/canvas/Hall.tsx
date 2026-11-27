@@ -18,7 +18,8 @@ import {
   Shape,
   ShapeGeometry,
 } from "three";
-import { HALL, HALL_LOOK } from "@/config/hall";
+import { HALL, HALL_LOOK, HALL_REFLECT } from "@/config/hall";
+import { applyEnvReflection, useEnvReflection } from "./envLight";
 import { eraLight, eraShift, eraWarmup } from "./eraSignals";
 import { BREAK_AT, SHELL_HANDOVER } from "./shiftPlan";
 
@@ -129,6 +130,9 @@ export function Hall() {
   /** 충돌에 파편으로 터지는 천창 유리와 틀 */
   const glass = useRef<Group>(null);
   const floor = useRef<MeshStandardMaterial>(null);
+  /** 천창의 강철 틀(환경맵 반사) */
+  const steelA = useEnvReflection(HALL_REFLECT.steel.gain);
+  const steelB = useEnvReflection(HALL_REFLECT.steel.gain);
 
   useEffect(() => {
     const mesh = lamps.current;
@@ -139,8 +143,10 @@ export function Hall() {
 
   const lampColor = useMemo(() => new Color(HALL_LOOK.lamp), []);
   const skyColor = useMemo(() => new Color(HALL_LOOK.skylight), []);
-  useFrame(() => {
+  useFrame(({ scene }) => {
     const k = eraLight.factor;
+    // 바닥 타일의 반사(환경맵, Phase 13c)
+    applyEnvReflection(floor.current, scene.environmentIntensity, HALL_REFLECT.floor.gain);
     const lampMaterial = lamps.current?.material as MeshBasicMaterial | undefined;
     // 둥근 조명은 홀 조명에 따라 켜지고 꺼지고, 천창은 바깥 빛이라 덜 어두워집니다. 미래 전환에서 홀 조명이 꺼지면(0.3) 조명은 완전히 꺼진 색
     const out = eraShift.amount > 0 && k <= 0.31;
@@ -168,7 +174,7 @@ export function Hall() {
       {/* 바닥 */}
       <mesh rotation-x={-Math.PI / 2} position-y={0.001}>
         <circleGeometry args={[HALL.wallRadius + 0.02, 96]} />
-        <meshStandardMaterial ref={floor} map={floorMap} roughness={0.55} metalness={0} />
+        <meshStandardMaterial ref={floor} map={floorMap} roughness={HALL_REFLECT.floor.roughness} metalness={HALL_REFLECT.floor.metalness} />
       </mesh>
       <group ref={shell}>
         {/* 벽: 안쪽 면만 */}
@@ -201,11 +207,11 @@ export function Hall() {
         {/* 천창의 틀(가운데 십자) */}
         <mesh position-y={HALL.ceiling + 0.55}>
           <boxGeometry args={[HALL.skylight, 0.08, 0.12]} />
-          <meshStandardMaterial color={HALL_LOOK.steel} />
+          <meshStandardMaterial ref={steelA} color={HALL_LOOK.steel} roughness={HALL_REFLECT.steel.roughness} metalness={HALL_REFLECT.steel.metalness} />
         </mesh>
         <mesh position-y={HALL.ceiling + 0.55} rotation-y={Math.PI / 2}>
           <boxGeometry args={[HALL.skylight, 0.08, 0.12]} />
-          <meshStandardMaterial color={HALL_LOOK.steel} />
+          <meshStandardMaterial ref={steelB} color={HALL_LOOK.steel} roughness={HALL_REFLECT.steel.roughness} metalness={HALL_REFLECT.steel.metalness} />
         </mesh>
       </group>
     </group>

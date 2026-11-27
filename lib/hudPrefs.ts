@@ -55,3 +55,28 @@ export function writeHudPrefs(storage: () => StorageLike | null | undefined, pre
     return false;
   }
 }
+
+// ---------- 처음 온 터치 방문자의 손짓 안내(세 장) ----------
+
+export const ONBOARDING_STORAGE_KEY = "grid-system:onboarding";
+
+/** 손짓 안내를 이미 봤는지. 저장소가 막혀 있으면 false(이번 방문에는 다시 보임)지만 예외는 밖으로 나오지 않습니다. */
+export function readOnboardingSeen(storage: () => StorageLike | null | undefined): boolean {
+  try {
+    return storage()?.getItem(ONBOARDING_STORAGE_KEY) === "seen";
+  } catch {
+    return false;
+  }
+}
+
+/** 손짓 안내를 봤다고 적습니다. 실패하면 false */
+export function writeOnboardingSeen(storage: () => StorageLike | null | undefined): boolean {
+  try {
+    const target = storage();
+    if (!target) return false;
+    target.setItem(ONBOARDING_STORAGE_KEY, "seen");
+    return true;
+  } catch {
+    return false;
+  }
+}

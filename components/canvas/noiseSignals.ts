@@ -2,6 +2,7 @@ import type { InstancedMesh, Texture } from "three";
 import { NOISE, type NoiseLevel } from "@/config/noise";
 import type { Crowd } from "@/lib/crowd";
 import { noiseAt, type NoiseState } from "@/lib/noise";
+import { TOWER_TVS } from "@/lib/tvs";
 
 // 7b 노이즈·7c 질문의 매 프레임 값. Noise(우선순위 -1)가 진행률에서 상태를 구해 쓰고, 탑의 겹 그림(TowerNoise)·하늘(Sky)·필드 TV(CrtMonitor)·
 // 조명과 안개(SceneRoot)·물리(NoisePhysics)가 읽습니다. React 상태가 아니라 모듈 객체라 다시 그리지 않습니다.
@@ -22,11 +23,15 @@ export const noiseSignals = {
   /** ② 필터 버블: 번지는 그림(캐릭터가 마지막으로 다가간 탑 화면의 그림)과 그 화면의 자리. 복제(③)도 같은 그림을 씁니다. */
   picture: null as Texture | null,
   source: null as [number, number, number] | null,
+  /** 근원 화면의 탑 TV 번호(없으면 −1). 이 화면을 깨면 금이 더 멀리 번집니다(Phase 13c) */
+  sourceIndex: -1,
   /**
    * ① 봇 무리(lib/crowd). 봇마다 번호가 고정이라 나중 Phase가 removeBot(crowd, id)로 하나씩 없애고, occupancy로 캐릭터 둘레의 점령을 잽니다.
    * 봇 모델이 오기 전에는 null입니다.
    */
   crowd: null as Crowd | null,
+  /** 지금 캐릭터 둘레의 점령 비율(lib/crowd의 occupancy, 검증용) */
+  occupancy: 0,
 };
 
 /**
@@ -49,6 +54,8 @@ export const noisePhysics = {
   blockLanded: new Uint8Array(NOISE.spam.cap[NOISE_LEVEL]),
   /** 지금 물리 몸이 있는 봇 수(검증용) */
   botBodies: 0,
+  /** 탈출 결말의 무너지는 탑 TV(번호 = TOWER_TVS의 인덱스). 캐릭터에게 가까운 몇 대(want)만 몸으로 떨어지고, 쉬면 그 자세(mode 2)를 적음 */
+  rubble: poses(TOWER_TVS.length),
 };
 
 /** 그릴 수를 정하고, 0이면 숨김(수가 0인 InstancedMesh도 WebGL2에서 드로 콜 하나로 세어짐) */

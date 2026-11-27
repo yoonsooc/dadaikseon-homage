@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { NPC } from "@/config/npc";
 import type { EraSegmentId } from "@/config/era";
 import type { BootMarks, BootStep } from "./boot";
+import type { EscapePhase } from "./escape";
 import { eraAt } from "./era";
 import { HUD_DEFAULTS, type HudPrefs } from "./hudPrefs";
 import type { IntroStage } from "./intro";
@@ -54,6 +55,17 @@ interface GridState {
    * 바뀔 때만 다시 그리면 되는 UI(건너뛰기 버튼, 스크롤 잠금)가 고르고, 매 프레임의 시간은 components/canvas/eraSignals의 eraShift에 있습니다.
    */
   shift: ShiftPhase;
+  /**
+   * 탈출 결말(안테나에서 X 길게 → "신호 끊기", lib/escape). running 동안은 미래 전환처럼 스크롤과 조작이 잠기고, done은 끝 상태(탑이 무너지고
+   * 봇이 사라진 채 7c의 정적)입니다. 7b 앞(< 0.70)으로 되감으면 idle로 돌아갑니다. 매 프레임의 시간은 components/canvas/escapeSignals에 있습니다.
+   */
+  escape: EscapePhase;
+  /** 봇 점령 잠금(lib/escape의 stepOccupation). 켜진 동안 이동·점프·깨기를 받지 않고, 스크롤(7b 앞으로)만 풉니다. */
+  occupied: boolean;
+  /** 길게 눌러 깰 수 있는 대상(Player가 바뀔 때만 씀). HUD의 안내 줄과 터치의 깨기 버튼이 읽습니다. */
+  breakable: "screen" | "antenna" | null;
+  /** 이번 7b에서 화면을 하나라도 깼는지(NPC의 말이 바뀜) */
+  broke: boolean;
 
   /** TV별 현재 화면(TV id → 내용). seedScreens가 채우기 전에는 비어 있습니다. */
   screens: Record<string, ScreenState>;
@@ -110,6 +122,10 @@ interface GridState {
   jumpEra: (progress: number) => void;
   setHud: (prefs: Partial<HudPrefs>) => void;
   setShift: (shift: ShiftPhase) => void;
+  setEscape: (escape: EscapePhase) => void;
+  setOccupied: (occupied: boolean) => void;
+  setBreakable: (breakable: "screen" | "antenna" | null) => void;
+  setBroke: (broke: boolean) => void;
   setFull: (full: FullMode) => void;
   focus: (id: string) => void;
   unfocus: () => void;
@@ -162,6 +178,10 @@ export const useGridStore = create<GridState>((set) => ({
   era: { target: 0, progress: 0, id: eraAt(0).id, local: 0 },
   hud: HUD_DEFAULTS,
   shift: "idle",
+  escape: "idle",
+  occupied: false,
+  breakable: null,
+  broke: false,
   screens: {},
   defaults: {},
   wake: {},
@@ -199,6 +219,10 @@ export const useGridStore = create<GridState>((set) => ({
     }),
   setHud: (prefs) => set((state) => ({ hud: { ...state.hud, ...prefs } })),
   setShift: (shift) => set((state) => (state.shift === shift ? state : { shift })),
+  setEscape: (escape) => set((state) => (state.escape === escape ? state : { escape })),
+  setOccupied: (occupied) => set((state) => (state.occupied === occupied ? state : { occupied })),
+  setBreakable: (breakable) => set((state) => (state.breakable === breakable ? state : { breakable })),
+  setBroke: (broke) => set((state) => (state.broke === broke ? state : { broke })),
   setFull: (full) => set((state) => ({ full: state.focusedId ? full : "off" })),
   // 다른 TV로 옮겨 가면 Full 모드는 풀립니다(전체 화면 요소가 그 TV의 화면이므로).
   // 잠금은 여기가 아니라 사용자가 TV를 고르는 길(useGridNavigation의 activateTv: E, 클릭, 빠른 메뉴)에서 막습니다.
@@ -237,6 +261,7 @@ export const useGridStore = create<GridState>((set) => ({
         : next.signals;
       if (
         previous.score === next.score &&
+        previous.realScore === next.realScore &&
         previous.over === next.over &&
         previous.streamLimit === next.streamLimit &&
         reasons === previous.reasons &&
@@ -282,9 +307,14 @@ export function selectOver(state: Pick<GridState, "load">): boolean {
   return state.load.over;
 }
 
-/** 조작을 받는지: 시작 연출이 끝났고(ready) 미래 전환 연출 중이 아님 */
-export function canControl(state: Pick<GridState, "stage" | "shift">): boolean {
-  return state.stage === "ready" && state.shift === "idle";
+/** 조작을 받는지: 시작 연출이 끝났고(ready) 미래 전환 연출·탈출 연출 중이 아님. 봇 점령 잠금(occupied)은 따로 봅니다(시점·C는 그대로). */
+export function canControl(state: Pick<GridState, "stage" | "shift"> & { escape?: EscapePhase }): boolean {
+  return state.stage === "ready" && state.shift === "idle" && state.escape !== "running";
+}
+
+/** 걷기(이동·점프·깨기)를 받는지: 조작을 받고 봇에게 점령되지 않음 */
+export function canWalk(state: Pick<GridState, "stage" | "shift" | "occupied"> & { escape?: EscapePhase }): boolean {
+  return canControl(state) && !state.occupied;
 }
 
 /** 지금의 조작 모드: 걷기 → (E) 줌인 → (F) Full */
