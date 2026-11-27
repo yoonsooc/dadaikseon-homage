@@ -11,7 +11,7 @@ import { BOT, turnToward } from "@/lib/crowd";
 import { plateTop } from "@/lib/escape";
 import { hash01 } from "@/lib/noise";
 import { useGridStore } from "@/lib/store";
-import { CHASSIS, TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
+import { TOWER_TIERS } from "@/lib/tvs";
 import { RUBBLE } from "./Escape";
 import { escapeSignals } from "./escapeSignals";
 import { NOISE_LEVEL, noisePhysics, noiseSignals } from "./noiseSignals";
@@ -343,11 +343,8 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
       rubbleFixed.current.clear();
       return;
     }
-    const rubbleBox = (i: number) => {
-      const size = TOWER_TVS[i].tower?.size ?? 1;
-      const scale = TOWER_TVS[i].scale;
-      return rapier.ColliderDesc.cuboid((CHASSIS.width * size * scale) / 2, (CHASSIS.height * size * scale) / 2, (CHASSIS.depth * scale) / 2);
-    };
+    // 몸 상자(탑에 그려진 몸 그대로, Phase 15a): 얇은 패널은 얇은 상자
+    const rubbleBox = (i: number) => rapier.ColliderDesc.cuboid(...RUBBLE[i].box);
     rubble.current.forEach((entry, i) => {
       const t = entry.body.translation();
       const r = entry.body.rotation();

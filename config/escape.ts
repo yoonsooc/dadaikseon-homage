@@ -44,8 +44,11 @@ export const ESCAPE = {
    * 늘리며 그 뒤의 시간표(shatter 끝 ~ seconds)를 모두 2.5초 뒤로 옮겼습니다.
    */
   cutHold: { seconds: 0.8, ease: 0.35, distance: 2.6, lift: 1.1, side: 0.8, fov: 40 },
-  /** 화면이 위에서부터 깨지는 구간(E, 꼭대기 → 밑동) */
-  shatter: [0.2, 5.9] as const,
+  /**
+   * 화면이 위에서부터 깨지는 구간(E, 꼭대기 → 밑동). 끝은 무너짐(collapse[0])보다 앞이라 탑이 더미로 바뀌는 순간에는 모든 화면이 이미 금 간
+   * 그림입니다(Phase 15a: 5.9였을 때 밑동의 화면 몇 줄이 바뀌는 순간에 7b 그림에서 깨진 유리로 튐)
+   */
+  shatter: [0.2, 5.7] as const,
   /** 암전(E): 이 사이에 캐릭터를 땅의 자리로 옮기고 카메라를 넓은 자리로 컷합니다 */
   blackout: [4.6, 5.6] as const,
   /** 탑이 무너지는 구간(E): TV는 위에서부터 이 구간 안에 떨어지기 시작합니다 */
@@ -87,7 +90,7 @@ export const ESCAPE = {
     keyColor: "#ffd6aa",
     environment: 0.42,
     fog: "#e6d2c6",
-    glass: { dark: 0.32, base: 0.72, glow: 1.35, glowShare: 0.16 },
+    glass: { dark: 0.32, base: 0.72, glow: 1.35, glowShare: 0.16, fadeIn: 1.8 },
     structure: { dark: "#0c0c0e", dawn: "#56565e" },
     /** 주저앉은 턱 판의 새벽 색(어두울 때는 섀시 색) */
     plate: "#4a4b53",
@@ -170,6 +173,26 @@ export const PEOPLE = {
       accent: ["#e8e3d8", "#d0a83b", "#c94f3d", "#2d4a6b", "#eae6dc"],
     },
   },
+} as const;
+
+/**
+ * 사람·NPC·봇과 캐릭터의 부딪힘(Phase 15a, 계산 lib/bump). 걷기 충돌체(lib/character의 Collider, 밟고 설 수 있는 것)와 따로, 매 프레임
+ * 그린 자리에서 원기둥(움직이는 것)을 다시 만들어 캐릭터 둘레 near(m) 안의 것만 봅니다. 반지름은 모형의 폭에 캐릭터와 같은 여유를 준 값:
+ * 캐릭터(폭 0.32m)의 충돌 반지름이 0.24m이므로 사람(군중 모형 폭 0.324m, 키 1m) 0.24 × 키 배율, 봇(폭 0.263m, 키 0.62m) 0.2 × 배율.
+ * people(사람·NPC)은 단단함: 캐릭터가 걸어 들어가며 더 겹치지 못하고, 이미 겹쳐 있으면(사람이 걸어 들어옴) hardPush(m/s, 뛰는 사람 3.2m/s보다
+ * 빠름)로 밀려 나옵니다. 단단한 것 둘 이상과 pressed(m) 넘게 겹쳐 있으면 그 프레임은 무르게(사이로 빠져나감).
+ * bots는 무름: 막지 않고 softPush(m/s, 캐릭터가 걷는 3.2m/s보다 느림)로만 밀어 둘러싸여도 언제든 걸어 나갈 수 있습니다(시나리오 3절).
+ * sidestep: 걷는 사람·이끄는 NPC의 길이 캐릭터에게서 clear(m) 안으로 지나면 그리는 자리만 옆으로 비킴(길·계획은 그대로, E만의 함수).
+ * 길 방향으로 앞 ahead(m)·뒤 behind(m) 안에서 부드럽게 커지고 작아지며, 그리는 쪽이 rate(1/s)로 따라감(동작 줄이기는 바로).
+ */
+export const BUMP = {
+  near: 6,
+  people: { radius: 0.24, height: 1 },
+  bots: { radius: 0.2, height: 0.62 },
+  hardPush: 3.5,
+  softPush: 1.6,
+  pressed: 0.03,
+  sidestep: { clear: 0.7, ahead: 1.6, behind: 1.0, rate: 7 },
 } as const;
 
 /** NPC의 안내(7b·탈출) */

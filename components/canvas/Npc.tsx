@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MathUtils, type Group } from "three";
-import { GUIDE } from "@/config/escape";
+import { BUMP, GUIDE } from "@/config/escape";
+import { sidestep } from "@/lib/bump";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
 import { guideSpot } from "@/lib/escape";
@@ -13,7 +14,7 @@ import { TOWER_FLIGHTS, TOWER_TIERS, findTv } from "@/lib/tvs";
 import { type CharacterMotion } from "./Character";
 import { activeWorld } from "./activeWorld";
 import { escapeLeadSpot } from "./Escape";
-import { escapeSignals } from "./escapeSignals";
+import { escapeSignals, moverSignals } from "./escapeSignals";
 import { npcSpot, sidePoint } from "./field";
 import { NpcFigure } from "./npcModel";
 import { playerBody } from "./playerBody";
@@ -48,6 +49,8 @@ export function Npc({ onStopUser }: NpcProps) {
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
   /** 서 있는 자리. 워프할 때만 바뀝니다. */
   const pose = useRef<{ x: number; y: number; z: number; yaw: number }>({ ...NPC.home });
+  /** 이끄는 동안 캐릭터를 비켜 가는 옆걸음(그리기만, Phase 15a) */
+  const aside = useRef({ x: 0, z: 0 });
   const stopUser = useRef(onStopUser);
   /** 지난 프레임에 안내 중이었는지(끝나면 제자리로 돌려 놓음) */
   const guided = useRef(false);
@@ -114,14 +117,22 @@ export function Npc({ onStopUser }: NpcProps) {
       let goal: { x: number; z: number; yaw: number };
       let lift = 0;
       if (store.escape === "idle") {
+        aside.current.x = aside.current.z = 0;
         goal = guideSpot(playerBody, STAIRS);
       } else {
         // 탈출(Phase 14a): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 더미의 틈에서 솟아 나와 낮은 곳으로 돌아 땅의 자리 앞까지.
         // 자리는 E만의 함수라 그대로 씀(걸어 따라가지 않음). 나오기 전에는 숨김
         const lead = escapeLeadSpot(escapeSignals.elapsed);
         hidden = store.escape === "running" && !lead.visible;
-        goal = lead;
-        Object.assign(current, { x: lead.x, z: lead.z });
+        // 옆걸음(Phase 15a): 이끄는 길이 캐릭터 곁을 지나면 그리는 자리만 옆으로 비킴(길·시각은 E의 함수 그대로)
+        const aim = lead.walking ? sidestep(lead, playerBody, { x: Math.sin(lead.yaw), z: Math.cos(lead.yaw) }) : { dx: 0, dz: 0 };
+        const reducedStep = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const follow = reducedStep ? 1 : 1 - Math.exp(-BUMP.sidestep.rate * Math.min(delta, 0.1));
+        const offset = aside.current;
+        offset.x += (aim.dx - offset.x) * follow;
+        offset.z += (aim.dz - offset.z) * follow;
+        goal = { x: lead.x + offset.x, z: lead.z + offset.z, yaw: lead.yaw };
+        Object.assign(current, { x: goal.x, z: goal.z });
         lift = Math.max(0, lead.y);
         if (lead.walking) {
           walking = lead.speed;
@@ -156,6 +167,8 @@ export function Npc({ onStopUser }: NpcProps) {
     guided.current = guiding;
     motion.current.speed = walking;
     const { x, y, z, yaw } = pose.current;
+    // 캐릭터와 부딪히는 원기둥(Phase 15a): 미래 세계에서 보일 때만(홀 시기는 지금처럼 부딪히지 않음)
+    Object.assign(moverSignals.guide, { x, y, z, active: activeWorld.mode === "future" && !hidden });
     const body = figure.current;
     if (body) {
       body.position.set(x, y, z);

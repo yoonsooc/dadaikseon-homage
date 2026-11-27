@@ -22,6 +22,7 @@ import {
   type MeshStandardMaterial,
 } from "three";
 import { ESCAPE } from "@/config/escape";
+import { CRT_DIMENSIONS, SCREEN_CENTER } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
 import { FOLLOW_CAMERA } from "@/config/world";
@@ -39,6 +40,8 @@ import {
   plateTop,
   restingBox,
   rubbleCollider,
+  rubbleGlass,
+  rubbleInput,
   rubblePlans,
   rubblePose,
   tierSink,
@@ -46,7 +49,7 @@ import {
   type LeadPlan,
 } from "@/lib/escape";
 import { NOISE_START } from "@/lib/noise";
-import type { Quat, Vec3 } from "@/lib/quat";
+import type { Quat } from "@/lib/quat";
 import { useGridStore } from "@/lib/store";
 import { CHASSIS, TOWER_CORES, TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
 import { activeWorld } from "./activeWorld";
@@ -56,9 +59,9 @@ import { NOISE_LEVEL, noisePhysics, noiseSignals, setInstances } from "./noiseSi
 import { People } from "./People";
 import { followView, playerBody } from "./playerBody";
 import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY } from "./towerParts";
-import { applyBody, useTowerBodies } from "./panelBodies";
+import { PANEL_TINTS, applyBody, panelIndices, useTowerBodies, type TowerBodies } from "./panelBodies";
 import { AntennaMast } from "./Antenna";
-import { pickBrokenTexture } from "./TowerNoise";
+import { CRACK_COLOR, CRACK_PATTERN, pickBrokenTexture } from "./TowerNoise";
 
 // 탈출 결말("신호 끊기", 「다다익선 오마주 시나리오」 0절의 할 일): 안테나에서 X를 길게 누르면 화면이 위에서부터 깨지고(TowerNoise의 금 겹),
 // 암전 동안 캐릭터를 땅으로 옮긴 뒤 탑이 무너지고(이 파일의 더미), 갇혀 있던 사람들이 밑동에서 걸어 나오며, 봇이 캐릭터에게 가까운 것부터 하나씩
@@ -67,12 +70,37 @@ import { pickBrokenTexture } from "./TowerNoise";
 // 조작하지 않고 스크롤만 하면 이 연출은 일어나지 않고 지금의 7c로 끝납니다.
 
 const COUNT = TOWER_TVS.length;
-/** 무너지는 TV마다의 계획(한 번만 만듦). 큰 TV는 칸 수만큼 넓은 상자 */
+/**
+ * 무너지는 TV마다의 계획(한 번만 만듦). 조각은 탑에 서 있던 몸 그대로(Phase 15a): 얇은 2026 패널(평면·곡면)과 디딤돌의 밟는 상자,
+ * 배율은 탑의 TV 행렬과 같은 tv.scale(큰 TV는 이미 칸 수만큼 큼). 바뀌는 순간(towerDownAt)의 행렬이 탑과 같아 모양이 튀지 않습니다.
+ */
 export const RUBBLE = rubblePlans(
-  TOWER_TVS.map((tv) => ({ position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.tower?.size ?? 1 })),
+  rubbleInput(
+    TOWER_TVS.map((tv) => ({ id: tv.id, position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.tower?.size ?? 1, pushed: tv.tower?.pushed ?? 0 })),
+    CHASSIS,
+    { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, center: [SCREEN_CENTER[0], SCREEN_CENTER[1], SCREEN_CENTER[2] + TOWER.panels.glassZ] },
+    TOWER.panels,
+  ),
   TOWER_TIERS,
   CHASSIS,
 );
+/** 몸의 종류별 TV 번호와 슬롯(탑의 PANEL_GROUPS와 같음) */
+const BODY_GROUPS = (["flat", "curved", "block"] as const).map((body) => ({ body, indices: panelIndices(body) }));
+/** TV마다 몸의 묶음(BODY_GROUPS의 번호)과 그 안의 슬롯 */
+const BODY_SLOTS = (() => {
+  const slots = new Array<{ group: number; slot: number }>(COUNT);
+  BODY_GROUPS.forEach((group, k) => group.indices.forEach((tv, slot) => (slots[tv] = { group: k, slot })));
+  return slots;
+})();
+
+/** 더미의 몸 묶음 하나에 탑과 같은 몸·재질·몸 색을 입힘 */
+function dressBody(mesh: InstancedMesh | null, group: (typeof BODY_GROUPS)[number], bodies: TowerBodies): void {
+  if (!mesh) return;
+  applyBody(mesh, bodies[group.body], group.body === "block" ? bodies.blockMaterial : bodies.material);
+  if (!mesh.instanceColor) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(COUNT * 3).fill(1), 3);
+  group.indices.forEach((tv, slot) => mesh.setColorAt(slot, PANEL_TINTS[tv]));
+  mesh.instanceColor.needsUpdate = true;
+}
 /** 마지막 TV가 내려앉는 E */
 const RUBBLE_END = Math.max(...RUBBLE.map((plan) => plan.at + plan.duration));
 /** Rapier로 떨어뜨릴 수 있는 TV 수(캐릭터에게 가까운 것) */
@@ -187,6 +215,25 @@ const PLANE = new PlaneGeometry(1, 1);
 /** 깨진 유리의 색조(하늘을 비춤)와 남은 빛의 색 둘(청록·따뜻한 흰색). 밝기 배율은 새벽을 따라 ESCAPE.dawn.glass의 dark → base(Phase 13d-3) */
 const GLASS_TINT = new Color(0.9, 0.94, 1);
 const GLASS_LEFT = [new Color(0.55, 1, 1.05), new Color(1.1, 0.96, 0.82)];
+/** 탑의 금 간 화면 색(TowerNoise의 덮개와 같음). 바뀌는 순간 더미의 화면은 이 색에서 시작해 rubbleGlass(E)로 유리 색에 섞임(Phase 15a) */
+const CRACK = new Color(CRACK_COLOR);
+const WHITE = new Color(1, 1, 1);
+const GLASS_LEVEL = new Color();
+
+/** 더미 화면의 인스턴스 색: mix 0은 모두 흰색(재질 색 = 탑의 금 간 화면 색), 1은 깨진 유리의 색조와 남은 빛(Phase 13d-3) */
+function paintGlass(mesh: InstancedMesh | null, mix: number): void {
+  if (!mesh) return;
+  if (!mesh.instanceColor) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(COUNT * 3).fill(1), 3);
+  const { base, glow } = ESCAPE.dawn.glass;
+  const lit = new Color();
+  for (let i = 0; i < COUNT; i++) {
+    const glows = glassGlows(i);
+    lit.copy(glows ? GLASS_LEFT[i % 2] : GLASS_TINT);
+    if (glows) lit.multiplyScalar(glow / base);
+    mesh.setColorAt(i, lit.lerpColors(WHITE, lit, mix));
+  }
+  mesh.instanceColor.needsUpdate = true;
+}
 const STRUCTURE = { color: ESCAPE.dawn.structure.dark, roughness: 0.55, metalness: 0.45 } as const;
 const STRUCTURE_DARK = new Color(ESCAPE.dawn.structure.dark);
 const STRUCTURE_DAWN = new Color(ESCAPE.dawn.structure.dawn);
@@ -211,11 +258,16 @@ function haloTexture(): CanvasTexture {
 
 function Rubble() {
   const root = useRef<Group>(null);
+  // 모델이 오기 전(또는 못 받았을 때)의 옛 섀시(탑의 TowerChassis와 같은 대체)
   const chassis = useRef<InstancedMesh>(null);
-  // 무너진 탑 더미의 TV: 2026 화면 모델이 오면 밟는 상자(충돌 상자와 같은 크기) 위의 평면 패널, 흑연색으로(Phase 13d)
+  // 무너진 탑 더미의 TV(Phase 15a): 탑과 같은 몸 셋(평면·곡면·밟는 상자)과 같은 재질·몸 색(은색·흑연색). 슬롯은 BODY_GROUPS의 차례
+  const memo = useRef({ settled: false, landed: -1, plates: false, run: -1, glass: -1 });
+  const bodyMeshes = useRef<(InstancedMesh | null)[]>(BODY_GROUPS.map(() => null));
   const panelBodies = useTowerBodies();
-  useEffect(() => {
-    if (panelBodies) applyBody(chassis.current, panelBodies.block, panelBodies.graphite);
+  useLayoutEffect(() => {
+    if (!panelBodies) return;
+    BODY_GROUPS.forEach((group, k) => dressBody(bodyMeshes.current[k], group, panelBodies));
+    memo.current.settled = false;
   }, [panelBodies]);
   const screens = useRef<InstancedMesh>(null);
   const cores = useRef<InstancedMesh>(null);
@@ -223,21 +275,12 @@ function Rubble() {
   const spire = useRef<Group>(null);
   const bulb = useRef<Group>(null);
   const halo = useRef<Mesh>(null);
-  const broken = useMemo(() => pickBrokenTexture(1), []);
+  const broken = useMemo(() => pickBrokenTexture(CRACK_PATTERN), []);
   useEffect(() => () => void broken?.dispose(), [broken]);
   const haloMap = useMemo(() => haloTexture(), []);
   useEffect(() => () => haloMap.dispose(), [haloMap]);
-  const memo = useRef({ settled: false, landed: -1, plates: false, run: -1 });
 
-  useLayoutEffect(() => {
-    const mesh = screens.current;
-    if (!mesh) return;
-    if (!mesh.instanceColor) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(COUNT * 3).fill(1), 3);
-    const { base, glow } = ESCAPE.dawn.glass;
-    const lit = new Color();
-    for (let i = 0; i < COUNT; i++) mesh.setColorAt(i, glassGlows(i) ? lit.copy(GLASS_LEFT[i % 2]).multiplyScalar(glow / base) : GLASS_TINT);
-    mesh.instanceColor.needsUpdate = true;
-  }, []);
+  useLayoutEffect(() => paintGlass(screens.current, 0), []);
 
   useFrame(({ camera }) => {
     const group = root.current;
@@ -247,7 +290,7 @@ function Rubble() {
     group.visible = down || booting;
     const own = memo.current;
     if (booting) {
-      [chassis.current, screens.current, cores.current, plates.current].forEach((mesh) => setInstances(mesh, 1));
+      [chassis.current, ...bodyMeshes.current, screens.current, cores.current, plates.current].forEach((mesh) => setInstances(mesh, 1));
       return;
     }
     if (!down) {
@@ -259,7 +302,18 @@ function Rubble() {
     const e = escapeSignals.elapsed;
     // 새벽(Phase 13d-3): 깨진 유리가 하늘을 비추고 주저앉은 기둥이 콘크리트 색으로 읽힘
     const dawn = escapeDawn(e);
-    (screens.current?.material as MeshBasicMaterial | undefined)?.color.setScalar(MathUtils.lerp(ESCAPE.dawn.glass.dark, ESCAPE.dawn.glass.base, dawn));
+    // 화면: 바뀌는 순간은 탑의 금 간 화면(같은 그림·색), rubbleGlass(E)에 걸쳐 깨진 유리의 색과 남은 빛으로(인스턴스 색은 1/24 단계마다만 다시 씀)
+    const glass = rubbleGlass(e);
+    const glassStep = Math.round(glass * 24);
+    if (glassStep !== own.glass) {
+      own.glass = glassStep;
+      paintGlass(screens.current, glassStep / 24);
+    }
+    (screens.current?.material as MeshBasicMaterial | undefined)?.color.lerpColors(
+      CRACK,
+      GLASS_LEVEL.setScalar(MathUtils.lerp(ESCAPE.dawn.glass.dark, ESCAPE.dawn.glass.base, dawn)),
+      glassStep / 24,
+    );
     (cores.current?.material as MeshStandardMaterial | undefined)?.color.lerpColors(STRUCTURE_DARK, STRUCTURE_DAWN, dawn);
     (plates.current?.material as MeshStandardMaterial | undefined)?.color.lerpColors(PLATE_DARK, PLATE_DAWN, dawn);
     const phys = noisePhysics.rubble;
@@ -273,11 +327,11 @@ function Rubble() {
       const euler = new Euler(0, 0, 0, "YXZ");
       const v = new Vector3();
       const s = new Vector3();
+      const off = new Vector3();
       let landed = 0;
       RUBBLE.forEach((plan, i) => {
-        const size = TOWER_TVS[i].tower?.size ?? 1;
         const scale = TOWER_TVS[i].scale;
-        s.set(scale * size, scale * size, scale);
+        s.set(scale, scale, scale);
         if (phys.mode[i] !== 0) {
           const o = i * 7;
           v.set(phys.pose[o], phys.pose[o + 1], phys.pose[o + 2]);
@@ -289,14 +343,22 @@ function Rubble() {
           q.setFromEuler(euler.set(pose.pitch, pose.yaw, pose.roll));
           if (pose.progress >= 1) landed++;
         }
+        // 자세의 자리는 몸 상자의 가운데: TV 원점 = 가운데 − R·offset(떨어지기 전에는 탑의 TV 행렬과 같음)
+        v.sub(off.set(...plan.offset).applyQuaternion(q));
         m.compose(v, q, s);
         a.setMatrixAt(i, m);
         b.setMatrixAt(i, m);
+        if (panelBodies) bodyMeshes.current[BODY_SLOTS[i].group]?.setMatrixAt(BODY_SLOTS[i].slot, m);
       });
-      setInstances(a, COUNT);
+      setInstances(a, panelBodies ? 0 : COUNT);
       setInstances(b, COUNT);
       a.instanceMatrix.needsUpdate = true;
       b.instanceMatrix.needsUpdate = true;
+      BODY_GROUPS.forEach((group, k) => {
+        const mesh = bodyMeshes.current[k];
+        setInstances(mesh, panelBodies ? group.indices.length : 0);
+        if (mesh) mesh.instanceMatrix.needsUpdate = true;
+      });
       own.settled = e >= RUBBLE_END && !anyPhysics;
       // 내려앉은 TV는 걷기 충돌체(밟고 오를 수 있음). 내려앉은 수가 바뀔 때만 다시 만듦
       if (landed !== own.landed) {
@@ -304,10 +366,7 @@ function Rubble() {
         const list = RUBBLE.flatMap((plan, i) => {
           if (phys.mode[i] === 2) {
             const o = i * 7;
-            const size = TOWER_TVS[i].tower?.size ?? 1;
-            const scale = TOWER_TVS[i].scale;
-            const half: Vec3 = [(CHASSIS.width * size * scale) / 2, (CHASSIS.height * size * scale) / 2, (CHASSIS.depth * scale) / 2];
-            return [restingBox([phys.pose[o], phys.pose[o + 1], phys.pose[o + 2]], Array.from(phys.pose.subarray(o + 3, o + 7)) as Quat, half)];
+            return [restingBox([phys.pose[o], phys.pose[o + 1], phys.pose[o + 2]], Array.from(phys.pose.subarray(o + 3, o + 7)) as Quat, plan.box)];
           }
           return phys.mode[i] === 0 && e >= plan.at + plan.duration ? [rubbleCollider(plan)] : [];
         });
@@ -364,6 +423,20 @@ function Rubble() {
       <instancedMesh ref={chassis} args={[CHASSIS_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null}>
         <meshStandardMaterial {...CHASSIS_LOOK} />
       </instancedMesh>
+      {BODY_GROUPS.map((group, k) => (
+        <instancedMesh
+          key={group.body}
+          ref={(mesh) => {
+            bodyMeshes.current[k] = mesh;
+          }}
+          args={[CHASSIS_GEOMETRY, undefined, Math.max(1, group.indices.length)]}
+          frustumCulled={false}
+          raycast={() => null}
+          dispose={null}
+        >
+          <meshStandardMaterial {...CHASSIS_LOOK} />
+        </instancedMesh>
+      ))}
       <instancedMesh ref={screens} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null}>
         <meshBasicMaterial map={broken} toneMapped={false} />
       </instancedMesh>

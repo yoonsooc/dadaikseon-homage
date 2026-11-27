@@ -37,6 +37,8 @@ import { TowerNoise } from "./TowerNoise";
 import { AntennaMast } from "./Antenna";
 import { PANEL_TINTS, applyBody, panelIndices, useTowerBodies, type TowerBodies } from "./panelBodies";
 import { noiseSignals } from "./noiseSignals";
+import { escapeSignals } from "./escapeSignals";
+import { escapeCutAt } from "@/lib/escape";
 
 // 세계 중앙의 TV 타워(백남준 〈다다익선〉에서 가져온 단형 탑).
 //
@@ -465,7 +467,10 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
   // 7c 질문: 화면이 모두 꺼지므로 화면 빛(번짐·바닥 웅덩이)과 주사선 덮개도 끔(꺼진 화면은 TowerNoise가 덮음)
   const pool = useRef<Group>(null);
   useFrame(() => {
-    const quiet = noiseSignals.state.quiet;
+    // 탈출(Phase 15a): 암전 한가운데(escapeCutAt, 화면이 다 검을 때)부터는 깨진 화면의 빛도 끔. 무너지는 더미(Escape)에는 번짐·웅덩이가 없어
+    // 탑이 더미로 바뀌는 순간(무너짐 시작) 둘레의 색 번짐이 한꺼번에 사라지지 않게 미리 꺼 둠
+    const cut = useGridStore.getState().escape !== "idle" && escapeSignals.elapsed >= escapeCutAt();
+    const quiet = noiseSignals.state.quiet || cut;
     if (glowMesh.current) glowMesh.current.visible = !quiet;
     if (overlayMesh.current) overlayMesh.current.visible = !quiet;
     if (pool.current) pool.current.visible = !quiet;

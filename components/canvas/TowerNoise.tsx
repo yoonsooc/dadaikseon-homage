@@ -37,6 +37,10 @@ interface TowerNoiseProps {
   fallback: Texture | null;
 }
 
+/** 탑의 금 간 화면의 그림 번호와 색. 무너진 더미(Escape)의 화면이 바뀌는 순간 같은 모습에서 시작하도록 함께 씀(Phase 15a) */
+export const CRACK_PATTERN = 2;
+export const CRACK_COLOR = "#8a8f99";
+
 /** 깨진 유리 그림 하나(나머지는 바로 해제) */
 export function pickBrokenTexture(pattern: number) {
   const all = createBrokenTextures();
@@ -96,7 +100,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
   const flicker = useRef<InstancedMesh>(null);
   const sameMaterial = useRef<MeshBasicMaterial>(null);
   const cracks = useRef<InstancedMesh>(null);
-  const crackTexture = useMemo(() => pickBrokenTexture(2), []);
+  const crackTexture = useMemo(() => pickBrokenTexture(CRACK_PATTERN), []);
   useEffect(() => () => void crackTexture?.dispose(), [crackTexture]);
   const crackMemo = useRef({ at: -1, flags: new Uint8Array(COUNT), count: 0 });
   const memo = useRef({ source: -1, order: [] as number[], sorted: [] as number[], sameCount: -1, flickerCount: -1, quiet: false, steps: new Int16Array(COUNT).fill(-1) });
@@ -212,7 +216,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
   return (
     <>
       <instancedMesh ref={cracks} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null} renderOrder={1}>
-        <meshBasicMaterial map={crackTexture} color="#8a8f99" toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-16} />
+        <meshBasicMaterial map={crackTexture} color={CRACK_COLOR} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-16} />
       </instancedMesh>
       <instancedMesh ref={same} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null}>
         <meshBasicMaterial ref={sameMaterial} map={fallback} toneMapped={false} polygonOffset polygonOffsetFactor={-2} polygonOffsetUnits={-8} />

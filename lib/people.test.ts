@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { ESCAPE, PEOPLE } from "../config/escape.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { leadPlan, leadPose, peoplePlans, personPose, pileField, rubbleCollider, rubblePlans } from "./escape.ts";
+import { leadPlan, leadPose, peoplePlans, personPose, pileField, rubbleCollider, rubbleInput, rubblePlans } from "./escape.ts";
 import { curveAt, fieldHeight, findRoute, heightField, pathAt, pathPenetration, personLook, routeOnField, smoothPath } from "./people.ts";
 import { hash01 } from "./quat.ts";
 import { buildTower } from "./tower.ts";
@@ -14,7 +14,12 @@ const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSI
 const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
 const { tiers, tvs } = buildTower(TOWER, CHASSIS, SCREEN);
 const RUBBLE = rubblePlans(
-  tvs.map((tv) => ({ position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.size })),
+  rubbleInput(
+  tvs.map((tv) => ({ id: tv.id, position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.size, pushed: tv.pushed })),
+  CHASSIS,
+  { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, center: [SCREEN_CENTER[0], SCREEN_CENTER[1], SCREEN_CENTER[2] + TOWER.panels.glassZ] },
+  TOWER.panels,
+),
   tiers,
   CHASSIS,
 );

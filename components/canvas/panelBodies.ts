@@ -33,7 +33,7 @@ export interface TowerBodies {
 }
 
 /** 패널의 유리 면을 그림(SCREEN_CENTER z + 4mm)보다 2mm 뒤에 둡니다. */
-const GLASS_Z = SCREEN_CENTER[2] + 0.002;
+const GLASS_Z = SCREEN_CENTER[2] + TOWER.panels.glassZ;
 const PICTURE = { width: CRT.screenWidth, height: CRT.screenHeight, center: [SCREEN_CENTER[0], SCREEN_CENTER[1], GLASS_Z] as const };
 
 function fitPanel(source: BufferGeometry, model: { width: number; height: number; screenZ: number }): BufferGeometry {

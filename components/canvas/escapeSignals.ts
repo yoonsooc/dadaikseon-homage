@@ -84,3 +84,14 @@ export function startEscape(azimuth: number): void {
   store.setBreakable(null);
   store.setEscape("running");
 }
+
+/**
+ * 캐릭터와 부딪히는 움직이는 것(Phase 15a, lib/bump): 그리는 쪽이 매 프레임 그린 자리를 씀. Player가 둘레 BUMP.near 안의 것만 원기둥으로 모아
+ * 걸음 뒤에 풂(사람·NPC는 단단함, 봇은 무름. 봇은 noiseSignals.crowd를 바로 읽음).
+ */
+export const moverSignals = {
+  /** 갇혀 있던 사람들의 그린 자리: 사람마다 [x, 발 높이, z, 키 배율], 보이지 않으면 배율 0(People이 씀) */
+  people: new Float32Array(0),
+  /** NPC의 그린 자리(Npc가 씀). 보이지 않거나 미래 세계가 아니면 active false */
+  guide: { x: 0, y: 0, z: 0, active: false },
+};

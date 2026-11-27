@@ -4,6 +4,9 @@ import { MathUtils, type Group, type Mesh } from "three";
 import { CHARACTER, FOLLOW_CAMERA, INTERACTION } from "@/config/world";
 import { turnView } from "@/lib/camera";
 import { MAX_FRAME, advanceCharacter } from "@/lib/character";
+import { resolveMovers, type Mover } from "@/lib/bump";
+import { BUMP } from "@/config/escape";
+import { BOT } from "@/lib/crowd";
 import { HOLD_IDLE, atAntenna, escapeGroundSpot, stepHold } from "@/lib/escape";
 import { attachKeyboard, consume, readHold, readLook, readMove, resetInput } from "@/lib/input";
 import { pickInteractable, splitTarget } from "@/lib/interaction";
@@ -16,7 +19,7 @@ import { antennaPoint, antennaYaw } from "@/lib/panels";
 import { type CharacterMotion } from "./Character";
 import { PlayerFigure } from "./playerModel";
 import { activeWorld, refreshFallen } from "./activeWorld";
-import { breakScreen, breakSignals, buzz, escapeSignals, startEscape } from "./escapeSignals";
+import { breakScreen, breakSignals, buzz, escapeSignals, moverSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
 import { standPoint } from "./field";
 import { followView, playerBody } from "./playerBody";
@@ -41,6 +44,43 @@ interface PlayerProps {
 }
 
 /** 탈출 연출에서 캐릭터를 옮겨 놓을 땅의 자리 방위: 지금 서 있는 방위(안테나 위면 카메라 쪽) */
+/** 부딪히는 원기둥의 그릇(매 프레임 다시 채움, 새로 만들지 않음) */
+const MOVERS: Mover[] = [];
+const moverList: Mover[] = [];
+
+/**
+ * 캐릭터 둘레 BUMP.near 안의 움직이는 것(Phase 15a): 갇혀 있던 사람들·NPC(단단함)와 7b의 봇(무름). 모두 그린 자리에서 다시 만듭니다.
+ * 미래 세계에서만(홀 시기는 지금처럼 부딪히지 않음).
+ */
+function gatherMovers(x: number, z: number): Mover[] {
+  moverList.length = 0;
+  if (activeWorld.mode !== "future") return moverList;
+  const near = BUMP.near;
+  let used = 0;
+  const add = (mx: number, my: number, mz: number, radius: number, height: number, soft: boolean) => {
+    if (Math.abs(mx - x) > near || Math.abs(mz - z) > near) return;
+    const m = (MOVERS[used++] ??= { x: 0, z: 0, radius: 0, yMin: 0, yMax: 0, soft: false });
+    Object.assign(m, { x: mx, z: mz, radius, yMin: my, yMax: my + height, soft });
+    moverList.push(m);
+  };
+  const people = moverSignals.people;
+  for (let j = 0; j + 3 < people.length; j += 4) {
+    const scale = people[j + 3];
+    if (scale > 0) add(people[j], people[j + 1], people[j + 2], BUMP.people.radius * scale, BUMP.people.height * scale, false);
+  }
+  const guide = moverSignals.guide;
+  if (guide.active) add(guide.x, guide.y, guide.z, BUMP.people.radius, BUMP.people.height, false);
+  const crowd = noiseSignals.crowd;
+  if (crowd && noiseSignals.state.active) {
+    for (let i = 0; i < crowd.capacity; i++) {
+      if (crowd.state[i] !== BOT.walking) continue;
+      const s = crowd.scale[i];
+      add(crowd.x[i], crowd.y[i], crowd.z[i], BUMP.bots.radius * s, BUMP.bots.height * s, true);
+    }
+  }
+  return moverList;
+}
+
 function escapeGroundAzimuth(): number {
   const spot = escapeGroundSpot(playerBody.x - Math.sin(followView.yaw), playerBody.z - Math.cos(followView.yaw));
   return Math.atan2(spot.x, spot.z);
@@ -118,10 +158,14 @@ export function Player({ onInteract }: PlayerProps) {
       // 쓰러진 TV(넘친 TV, 무너진 탑의 더미)도 캐릭터 둘레의 것은 충돌체입니다(밟고 오를 수 있음).
       refreshFallen(playerBody.x, playerBody.z);
       if (pinned) consume("jump"); // 잠긴 동안 누른 점프가 풀리는 순간 한꺼번에 들어가지 않게
+      const from = { x: playerBody.x, z: playerBody.z };
       Object.assign(
         playerBody,
         advanceCharacter(playerBody, intent, pinned ? noJump : takeJump, activeWorld.colliders, CHARACTER, activeWorld.area, delta),
       );
+      // 사람·NPC·봇과 부딪힘(Phase 15a, lib/bump): 걸음 뒤 둘레의 움직이는 원기둥을 풂. 사람·NPC는 막고 겹치면 부드럽게 밀어내며, 봇은 무르게 밂
+      const movers = gatherMovers(playerBody.x, playerBody.z);
+      if (movers.length > 0) Object.assign(playerBody, resolveMovers(from, playerBody, movers, CHARACTER, Math.min(delta, MAX_FRAME)));
 
       // 앞에 선 TV가 고장 난 화면이면 C의 대상은 없습니다. 그 TV는 안내(HUD)에 고장이라고 알리는 데만 씁니다.
       const store = useGridStore.getState();

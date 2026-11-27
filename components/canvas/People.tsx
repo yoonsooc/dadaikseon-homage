@@ -3,13 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Color, InstancedBufferAttribute, type InstancedMesh } from "three";
-import { PEOPLE } from "@/config/escape";
+import { BUMP, PEOPLE } from "@/config/escape";
+import { sidestep } from "@/lib/bump";
 import { peoplePlans, personPose, type RubblePlan } from "@/lib/escape";
 import { personLook } from "@/lib/people";
 import { hash01 } from "@/lib/quat";
 import { useGridStore } from "@/lib/store";
 import { TOWER_TIERS } from "@/lib/tvs";
-import { escapeSignals } from "./escapeSignals";
+import { escapeSignals, moverSignals } from "./escapeSignals";
+import { playerBody } from "./playerBody";
 import { NOISE_LEVEL, setInstances } from "./noiseSignals";
 import { accumulatePose, buildPeopleModel, TINT_SLOT, type FigureModel } from "./peopleModel";
 
@@ -18,6 +20,9 @@ import { accumulatePose, buildPeopleModel, TINT_SLOT, type FigureModel } from ".
 // 머리 장식은 그 변형의 사람만 슬롯을 갖습니다(장식마다 인스턴스 수가 다름). 색은 처음에 한 번(슬롯마다 인스턴스 색), 행렬은 매 프레임.
 
 const COUNT = PEOPLE.count[NOISE_LEVEL];
+/** 사람마다 그리는 자리의 옆걸음(x, z). 계획과 따로 부드럽게 따라가는 그리기만의 값(Phase 15a) */
+const OFFSETS = new Float32Array(COUNT * 2);
+const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LOOKS = Array.from({ length: COUNT }, (_, j) => personLook(j, PEOPLE.look.variants, PEOPLE.look.palette, hash01));
 
 /** 사람 행렬(이동 · Y 회전 · 배율) × 부품 행렬(열 우선)을 out의 at 자리에 씀 */
@@ -61,19 +66,32 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
     };
   }, [gl]);
 
-  useFrame(() => {
+  useFrame((_, delta) => {
+    if (moverSignals.people.length !== COUNT * 4) moverSignals.people = new Float32Array(COUNT * 4);
     if (!model || !pose) return;
     const list = meshes.current;
     const store = useGridStore.getState();
     if (store.escape === "idle") {
+      OFFSETS.fill(0);
+      moverSignals.people.fill(0);
       // 불러오는 동안(첫 프레임 전)에는 셰이더를 미리 만들게 하나씩 둠(행렬이 0이라 보이지 않음)
       list.forEach((mesh) => setInstances(mesh, store.boot.marks.frame === undefined ? 1 : 0));
       return;
     }
     const e = escapeSignals.elapsed;
+    const follow = reducedMotion() ? 1 : 1 - Math.exp(-BUMP.sidestep.rate * Math.min(delta, 0.1));
+    const near = BUMP.near + BUMP.sidestep.ahead;
     // 사람마다 자세를 한 번 구해 그 사람의 부품 슬롯에 씀
     plans.forEach((plan, j) => {
       const p = personPose(plan, e);
+      // 옆걸음(Phase 15a): 걷는 길이 캐릭터 곁을 지나면 그리는 자리만 옆으로(계획·클립 시각은 그대로)
+      const close = p.walking && Math.abs(p.x - playerBody.x) < near && Math.abs(p.z - playerBody.z) < near;
+      const aim = close ? sidestep(p, playerBody, { x: Math.sin(p.heading), z: Math.cos(p.heading) }) : { dx: 0, dz: 0 };
+      OFFSETS[j * 2] += (aim.dx - OFFSETS[j * 2]) * follow;
+      OFFSETS[j * 2 + 1] += (aim.dz - OFFSETS[j * 2 + 1]) * follow;
+      p.x += OFFSETS[j * 2];
+      p.z += OFFSETS[j * 2 + 1];
+      moverSignals.people.set([p.x, p.y, p.z, p.visible ? plan.scale : 0], j * 4);
       if (p.visible) {
         accumulatePose(pose, model, p.clip, p.time, p.mix, false);
         if (p.mix < 1) accumulatePose(pose, model, p.prev, p.prevTime, 1 - p.mix, true);

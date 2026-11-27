@@ -7,6 +7,7 @@
 import { BREAK, ESCAPE, GUIDE, OCCUPY, PEOPLE } from "../config/escape.ts";
 import type { Collider } from "./character.ts";
 import { clamp01, hash01, lerp, rotate, smooth, type Quat, type Vec3 } from "./quat.ts";
+import { panelPick, type PanelConfig } from "./panels.ts";
 import { curveAt, fieldHeight, findRoute, heightField, pathAt, routeOnField, smoothPath, type HeightField, type PathPoint } from "./people.ts";
 
 export type EscapePhase = "idle" | "running" | "done";
@@ -125,6 +126,14 @@ export function skyScreensShown(dawn: number, config = ESCAPE): boolean {
   return dawn < config.dawn.skyHide;
 }
 
+/**
+ * 무너진 더미의 화면이 탑의 금 간 화면(바뀌는 순간과 같은 그림·색)에서 깨진 유리의 색과 남은 빛으로 섞이는 몫(0~1, Phase 15a).
+ * 무너지기 시작(collapse[0])부터 dawn.glass.fadeIn초에 걸쳐 단조롭게 오르므로 깜빡이지 않습니다
+ */
+export function rubbleGlass(e: number, config = ESCAPE): number {
+  return smooth((e - config.collapse[0]) / config.dawn.glass.fadeIn);
+}
+
 /** 무너진 더미의 i번째 깨진 화면에 남은 빛이 있는지(결정적, 약 glowShare만큼) */
 export function glassGlows(i: number, config = ESCAPE): boolean {
   return hash01(i * 7 + 3) < config.dawn.glass.glowShare;
@@ -155,9 +164,43 @@ export interface TowerTvLike {
   position: Vec3;
   /** 화면이 보는 방위(rad) */
   yaw: number;
+  /** TV의 배율. 큰 TV(2×2·3×3)는 이미 칸 수만큼 큰 값입니다(lib/tower의 bigTvFrame.scale) */
   scale: number;
   /** 몇 칸짜리 TV인지(보통 1, 큰 TV 2·3) */
   size: number;
+  /**
+   * 탑에 그려진 몸의 상자(배율 전 TV 로컬 좌표의 반 치수와 가운데, lib/escape의 rubbleBody). 없으면 옛 섀시 상자(가운데 원점).
+   * Phase 15a: 더미의 조각은 탑에 서 있던 몸 그대로(얇은 2026 패널)라 바뀌는 순간 모양이 같습니다.
+   */
+  body?: { half: Vec3; center: Vec3 };
+}
+
+/** 탑 TV 몸의 종류(lib/panels의 PanelBody와 같음) */
+export type RubbleBodyKind = "flat" | "curved" | "block";
+
+export interface RubblePanelConfig {
+  flat: { width: number; height: number; screenZ: number; depth: number };
+  curved: { width: number; height: number; screenZ: number; depth: number };
+  bezel: number;
+}
+
+/**
+ * 탑에 그려진 몸 하나의 상자(배율 전 TV 로컬, Phase 15a). block(디딤돌·내민 큰 TV)은 옛 섀시 크기의 상자(가운데 원점)이고,
+ * flat·curved는 그림 자리(picture, 가운데 = 유리 면)에 맞춘 얇은 패널(components/canvas/panelBodies의 fitPanel과 같은 식: 폭·높이는 베젤 안쪽이
+ * 그림 자리와 같게 늘리고 깊이는 1배)입니다.
+ */
+export function rubbleBody(
+  kind: RubbleBodyKind,
+  chassis: ChassisLike,
+  picture: { width: number; height: number; center: Vec3 },
+  panels: RubblePanelConfig,
+): { half: Vec3; center: Vec3 } {
+  if (kind === "block") return { half: [chassis.width / 2, chassis.height / 2, chassis.depth / 2], center: [0, 0, 0] };
+  const model = panels[kind];
+  const width = (picture.width * model.width) / (model.width - panels.bezel * 2);
+  const height = (picture.height * model.height) / (model.height - panels.bezel * 2);
+  // 모델의 원점은 깊이의 가운데라 panelFit으로 옮긴 뒤 상자 가운데는 유리 면에서 screenZ만큼 뒤
+  return { half: [width / 2, height / 2, model.depth / 2], center: [picture.center[0], picture.center[1], picture.center[2] - model.screenZ] };
 }
 
 export interface ChassisLike {
@@ -181,16 +224,43 @@ export interface RubblePlan {
   rest: { position: Vec3; yaw: number; pitch: number; roll: number; orient: RestOrient };
   /** 내려앉은 상자의 반 치수(요 회전 좌표계: x, 세로, z) */
   half: Vec3;
+  /** 몸 상자의 반 치수(TV 로컬, 배율을 곱한 값, 눕기 전). 물리 몸(NoisePhysics)과 쉬는 상자(restingBox)가 씀 */
+  box: Vec3;
+  /**
+   * 몸 상자의 가운데가 TV 원점에서 떨어진 자리(TV 로컬, 배율을 곱한 값). start·자세의 position은 이 상자의 가운데이고, 그리는 쪽은
+   * 행렬 = T(position) · R · T(−offset) · S로 TV 원점을 되찾아 탑과 같은 몸·화면을 그립니다(떨어지기 전 행렬이 탑의 TV 행렬과 같음)
+   */
+  offset: Vec3;
 }
 
-/** 내려앉은 모습에 따른 요 좌표계의 반 치수 */
-export function restHalf(chassis: ChassisLike, scale: number, size: number, orient: RestOrient): Vec3 {
-  const w = (chassis.width * size * scale) / 2;
-  const h = (chassis.height * size * scale) / 2;
-  const d = (chassis.depth * scale) / 2;
+/** 내려앉은 모습에 따른 요 좌표계의 반 치수(box: TV 로컬의 반 치수, 배율을 곱한 값) */
+export function restHalf(box: Vec3, orient: RestOrient): Vec3 {
+  const [w, h, d] = box;
   if (orient === 1) return [w, d, h];
   if (orient === 2) return [h, w, d];
   return [w, h, d];
+}
+
+/** 얇은 몸(깊이가 높이의 이 몫 아래)은 판처럼 눕힘(세우면 더미 위의 칼날 같은 벽이 됨) */
+const THIN_BODY = 0.25;
+
+/**
+ * 탑 TV 목록을 더미의 입력으로(앱의 Escape와 테스트가 같은 길을 씀): 몸의 종류는 탑을 그리는 쪽과 같은 panelPick, 상자는 rubbleBody.
+ * picture는 그림 자리(가운데는 패널 유리 면, components/canvas/panelBodies의 PICTURE)입니다.
+ */
+export function rubbleInput(
+  tvs: readonly { id: string; position: Vec3; yaw: number; scale: number; size: number; pushed: number }[],
+  chassis: ChassisLike,
+  picture: { width: number; height: number; center: Vec3 },
+  panels: RubblePanelConfig & PanelConfig,
+): TowerTvLike[] {
+  return tvs.map((tv) => ({
+    position: tv.position,
+    yaw: tv.yaw,
+    scale: tv.scale,
+    size: tv.size,
+    body: rubbleBody(panelPick(tv, panels).body, chassis, picture, panels),
+  }));
 }
 
 /** 무너진 단의 턱 판 높이: 단 i(0이 밑)가 주저앉은 뒤의 윗면 */
@@ -213,7 +283,14 @@ export function rubblePlans(tvs: readonly TowerTvLike[], tiers: readonly TierLik
   const [c0, c1] = config.collapse;
   const [k0, k1] = config.kick;
   const draft = tvs.map((tv, index) => {
-    const [x, y, z] = tv.position;
+    const body = tv.body ?? { half: [chassis.width / 2, chassis.height / 2, chassis.depth / 2] as Vec3, center: [0, 0, 0] as Vec3 };
+    const box: Vec3 = [body.half[0] * tv.scale, body.half[1] * tv.scale, body.half[2] * tv.scale];
+    const offset: Vec3 = [body.center[0] * tv.scale, body.center[1] * tv.scale, body.center[2] * tv.scale];
+    // 상자 가운데의 월드 자리(요만 돈 TV: 로컬 +Z가 화면 방향)
+    const [ox, , oz] = rotate([0, Math.sin(tv.yaw / 2), 0, Math.cos(tv.yaw / 2)], offset);
+    const x = tv.position[0] + ox;
+    const y = tv.position[1] + offset[1];
+    const z = tv.position[2] + oz;
     const r = Math.hypot(x, z) || 1;
     const out: Vec3 = [x / r, 0, z / r];
     const tangent: Vec3 = [out[2], 0, -out[0]];
@@ -222,11 +299,14 @@ export function rubblePlans(tvs: readonly TowerTvLike[], tiers: readonly TierLik
     const velocity: Vec3 = [out[0] * kick + tangent[0] * side, 0.6 + hash01(index * 13 + 1) * 0.6, out[2] * kick + tangent[2] * side];
     const at = c0 + (c1 - c0) * (0.82 * clamp01(1 - y / top) + 0.18 * hash01(index * 17 + 9));
     const pick = hash01(index * 19 + 2);
-    // 큰 TV(2×2·3×3)는 눕혀서(서 있으면 더미 위로 2m 넘게 솟음)
-    const orient: RestOrient = tv.size > 1 ? 1 : pick < 0.34 ? 0 : pick < 0.72 ? 1 : 2;
-    const half = restHalf(chassis, tv.scale, tv.size, orient);
+    // 큰 TV(2×2·3×3)와 얇은 패널은 눕혀서(서 있으면 더미 위로 2m 넘게 솟거나 칼날 같은 벽). 얇은 패널은 몇은 엎어짐(화면이 땅을 봄)
+    const thin = box[2] < box[1] * THIN_BODY;
+    const orient: RestOrient = tv.size > 1 || thin ? 1 : pick < 0.34 ? 0 : pick < 0.72 ? 1 : 2;
+    const faceDown = thin && hash01(index * 29 + 4) < 0.25;
+    const half = restHalf(box, orient);
     const t0 = fallTime(y, velocity[1], half[1]);
-    return { index, tv, velocity, at, orient, half, land: [x + velocity[0] * t0, z + velocity[2] * t0] as const, t0 };
+    const start: Vec3 = [x, y, z];
+    return { index, tv, start, box, offset, velocity, at, orient, faceDown, half, land: [x + velocity[0] * t0, z + velocity[2] * t0] as const, t0 };
   });
   // 내려앉는 차례대로 칸마다 쌓음. 한 칸이 pileMax보다 높아지면 바깥쪽 칸으로 밀려 굴러감(같은 열의 TV가 한 칸에 탑처럼 쌓이지 않게)
   const columns = new Map<string, number>();
@@ -254,13 +334,13 @@ export function rubblePlans(tvs: readonly TowerTvLike[], tiers: readonly TierLik
   }
   return draft.map((d, i) => {
     const rest = rests[i];
-    const duration = fallTime(d.tv.position[1] - rest.y + d.half[1], d.velocity[1], d.half[1]);
+    const duration = fallTime(d.start[1] - rest.y + d.half[1], d.velocity[1], d.half[1]);
     // 수평 빠르기는 내려앉을 자리에 닿도록 맞춤(밀려 굴러간 만큼)
-    const velocity: Vec3 = [(rest.x - d.tv.position[0]) / duration, d.velocity[1], (rest.z - d.tv.position[2]) / duration];
+    const velocity: Vec3 = [(rest.x - d.start[0]) / duration, d.velocity[1], (rest.z - d.start[2]) / duration];
     const yaw = d.tv.yaw + (hash01(i * 23 + 7) - 0.5) * 2.4;
     return {
       index: d.index,
-      start: d.tv.position,
+      start: d.start,
       yaw0: d.tv.yaw,
       at: d.at,
       velocity,
@@ -268,11 +348,13 @@ export function rubblePlans(tvs: readonly TowerTvLike[], tiers: readonly TierLik
       rest: {
         position: [rest.x, rest.y, rest.z],
         yaw,
-        pitch: d.orient === 1 ? -Math.PI / 2 : 0,
+        pitch: d.orient === 1 ? (d.faceDown ? Math.PI / 2 : -Math.PI / 2) : 0,
         roll: d.orient === 2 ? Math.PI / 2 : 0,
         orient: d.orient,
       },
       half: d.half,
+      box: d.box,
+      offset: d.offset,
     };
   });
 }

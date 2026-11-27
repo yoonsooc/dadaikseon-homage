@@ -27,16 +27,19 @@ import {
   plateColliders,
   restingBox,
   rubbleCollider,
+  rubbleGlass,
+  rubbleInput,
   rubblePlans,
   rubblePose,
   shatterAt,
   stepHold,
   stepOccupation,
   tierSink,
+  towerDownAt,
   vanishScale,
   type HoldState,
 } from "./escape.ts";
-import { quatAxisAngle } from "./quat.ts";
+import { quatAxisAngle, rotate } from "./quat.ts";
 import { antennaPoint, antennaYaw } from "./panels.ts";
 import { buildTower } from "./tower.ts";
 
@@ -44,7 +47,12 @@ const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSI
 const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
 const built = buildTower(TOWER, CHASSIS, SCREEN);
 const { tiers, tvs } = built;
-const TVS = tvs.map((tv) => ({ position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.size }));
+const TVS = rubbleInput(
+  tvs.map((tv) => ({ id: tv.id, position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.size, pushed: tv.pushed })),
+  CHASSIS,
+  { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, center: [SCREEN_CENTER[0], SCREEN_CENTER[1], SCREEN_CENTER[2] + TOWER.panels.glassZ] },
+  TOWER.panels,
+);
 const PLANS = rubblePlans(TVS, tiers, CHASSIS);
 const TOP = tiers.at(-1)!;
 
@@ -365,4 +373,41 @@ test("결말의 새벽에 7b의 하늘 판·문이 걷힘: 새벽만의 함수, 
   }
   assert.equal(gateFade(escapeDawn(0)), 1, "연출 전·되감은 뒤");
   assert.equal(gateFade(escapeDawn(ESCAPE.seconds)), 0, "연출 끝");
+});
+
+test("탑이 더미로 바뀌는 순간(Phase 15a): 조각은 탑에 그려진 몸·자리 그대로이고 큰 TV도 한 번만 키움", () => {
+  const down = towerDownAt();
+  assert.ok(ESCAPE.shatter[1] < down, "바뀌기 전에 모든 화면이 금 간 그림");
+  PLANS.forEach((plan, i) => {
+    const tv = tvs[i];
+    assert.ok(plan.at > down, "바뀌는 순간에는 아직 아무것도 떨어지지 않음");
+    const pose = rubblePose(plan, down);
+    assert.equal(pose.yaw, tv.rotation[1]);
+    assert.equal(pose.pitch, 0);
+    assert.equal(pose.roll, 0);
+    // 그리는 행렬의 원점 = 자세의 자리 − R·offset 이 탑 TV의 원점과 같음
+    const r = rotate([0, Math.sin(pose.yaw / 2), 0, Math.cos(pose.yaw / 2)], plan.offset);
+    const origin = [pose.position[0] - r[0], pose.position[1] - r[1], pose.position[2] - r[2]];
+    assert.ok(Math.hypot(origin[0] - tv.position[0], origin[1] - tv.position[1], origin[2] - tv.position[2]) < 1e-9, `TV ${i}의 원점`);
+    // 상자의 폭은 칸 수 × 섀시 폭 안팎(예전에는 배율에 칸 수를 한 번 더 곱해 2×2가 4배, 3×3이 9배였음)
+    const width = plan.box[0] * 2;
+    assert.ok(width < tv.size * CHASSIS.width * 1.1 && width > tv.size * CHASSIS.width * 0.8, `TV ${i}(×${tv.size}) 폭 ${width.toFixed(2)}`);
+    // 몸의 깊이: 디딤돌의 밟는 상자만 섀시 깊이, 나머지는 얇은 패널(배율 전 10cm 아래)
+    const depth = (plan.box[2] * 2) / tv.scale;
+    if (tv.pushed > 0) assert.ok(Math.abs(depth - CHASSIS.depth) < 1e-9);
+    else assert.ok(depth < 0.1, `TV ${i} 깊이 ${depth.toFixed(3)}`);
+  });
+});
+
+test("더미의 화면: 바뀌는 순간은 탑의 금 간 화면 그대로(0)이고, 단조롭게 깨진 유리 색으로 섞임(Phase 15a)", () => {
+  const down = towerDownAt();
+  assert.equal(rubbleGlass(down), 0);
+  assert.equal(rubbleGlass(down - 1), 0);
+  assert.equal(rubbleGlass(down + ESCAPE.dawn.glass.fadeIn), 1);
+  let last = 0;
+  for (let e = down; e <= down + ESCAPE.dawn.glass.fadeIn + 0.5; e += 0.05) {
+    const v = rubbleGlass(e);
+    assert.ok(v >= last - 1e-12, "되돌아가지 않음(깜빡임 없음)");
+    last = v;
+  }
 });

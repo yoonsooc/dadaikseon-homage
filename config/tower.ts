@@ -54,9 +54,12 @@ export const TOWER = {
    * 은색은 silverShare만큼(나머지는 은색 트림을 graphite 색으로 곱한 흑연색). 모델 치수(m)는 assets-src/build/screen2026.json의 값입니다.
    */
   panels: {
-    flat: { width: 0.7074, height: 0.4023, screenZ: 0.0165 },
-    curved: { width: 0.8038, height: 0.3436, screenZ: -0.0045 },
+    /** depth: 몸의 깊이(m, 받침 Mount 뺀 값, assets-src/build/screen2026.json). 무너진 더미의 조각 상자(lib/escape의 rubbleBody, Phase 15a)가 씀 */
+    flat: { width: 0.7074, height: 0.4023, screenZ: 0.0165, depth: 0.033 },
+    curved: { width: 0.8038, height: 0.3436, screenZ: -0.0045, depth: 0.081 },
     bezel: 0.005,
+    /** 패널의 유리 면을 그림(SCREEN_CENTER z)보다 이만큼 앞에 둠(m, components/canvas/panelBodies의 PICTURE) */
+    glassZ: 0.002,
     curvedShare: 0.22,
     silverShare: 0.28,
     seed: 2026,
