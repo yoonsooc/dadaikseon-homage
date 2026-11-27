@@ -21,7 +21,7 @@ import {
   type MeshBasicMaterial,
   type MeshStandardMaterial,
 } from "three";
-import { ESCAPE, PEOPLE } from "@/config/escape";
+import { ESCAPE } from "@/config/escape";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
 import { FOLLOW_CAMERA } from "@/config/world";
@@ -32,6 +32,8 @@ import {
   escapeDawn,
   escapeGroundSpot,
   glassGlows,
+  leadPlan,
+  leadPose,
   escapeShade,
   plateColliders,
   plateTop,
@@ -41,6 +43,7 @@ import {
   rubblePose,
   tierSink,
   towerDownAt,
+  type LeadPlan,
 } from "@/lib/escape";
 import { NOISE_START } from "@/lib/noise";
 import type { Quat, Vec3 } from "@/lib/quat";
@@ -384,12 +387,17 @@ function Rubble() {
   );
 }
 
-/** NPC가 사람들을 이끄는 자리(탈출 중): 땅의 자리 쪽 방위로 밑동에서 걸어 나옴. 다른 쪽(Npc)이 읽음 */
-export function escapeLeadSpot(e: number): { x: number; z: number; yaw: number; walking: boolean } {
-  const a = escapeSignals.azimuth;
-  const [p0] = ESCAPE.people;
-  const r = Math.min(ESCAPE.groundDistance - 3, PEOPLE.emerge + PEOPLE.walkSpeed * 1.4 * Math.max(0, e - p0 + 0.6));
-  return { x: Math.sin(a) * r, z: Math.cos(a) * r, yaw: a, walking: r < ESCAPE.groundDistance - 3 && e >= p0 - 0.6 };
+/** NPC가 이끄는 길(탈출의 방위마다 한 번 만듦, A* 몇 ms) */
+let lead: { azimuth: number; plan: LeadPlan } | null = null;
+
+/**
+ * NPC가 사람들을 이끄는 자리(탈출 중, Phase 14a): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 땅의 자리 쪽 방위의 더미 틈에서 나와
+ * 낮은 곳으로 돌아 나감(옛 곧은 선은 땅 높이로 더미를 지나갔음). 다른 쪽(Npc)이 읽음
+ */
+export function escapeLeadSpot(e: number): { x: number; y: number; z: number; yaw: number; walking: boolean; visible: boolean; speed: number } {
+  const azimuth = escapeSignals.azimuth;
+  if (!lead || lead.azimuth !== azimuth) lead = { azimuth, plan: leadPlan(azimuth, RUBBLE, TOWER_TIERS) };
+  return { ...leadPose(lead.plan, e), speed: lead.plan.speed };
 }
 
 export function Escape() {

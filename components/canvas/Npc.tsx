@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MathUtils, type Group } from "three";
-import { ESCAPE, GUIDE } from "@/config/escape";
+import { GUIDE } from "@/config/escape";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
 import { guideSpot } from "@/lib/escape";
@@ -32,7 +32,7 @@ const INK_COLOR = "#18181b";
 const STAIRS = TOWER_FLIGHTS[0] ? flightEntrance(TOWER_FLIGHTS[0], TOWER_TIERS, CHARACTER) : { x: 0, z: 9.5 };
 
 /**
- * 숨어 있는 NPC("숨은 나"). 모습은 npcModel의 NpcFigure(지금은 사용자의 캐릭터와 같은 모형을 다른 색으로)가 맡습니다.
+ * 숨어 있는 NPC(안내자). 모습은 npcModel의 NpcFigure(Phase 14a: 군중 모형의 후드 차림, 캐릭터는 「숨은 나」)가 맡습니다.
  *
  * Phase 13c의 안내 역할: 7b 노이즈가 시작되면 캐릭터 가까이(안테나로 오르는 길 쪽)로 걸어와 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
  * "안테나로" 같은 짧은 말을 HUD에 띄웁니다(lib/escape의 guideLine). 탈출 중에는 갇혀 있던 사람들 앞에서 밑동에서 걸어 나옵니다.
@@ -47,7 +47,7 @@ export function Npc({ onStopUser }: NpcProps) {
   const marks = useRef<Group>(null);
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
   /** 서 있는 자리. 워프할 때만 바뀝니다. */
-  const pose = useRef({ ...NPC.home });
+  const pose = useRef<{ x: number; y: number; z: number; yaw: number }>({ ...NPC.home });
   const stopUser = useRef(onStopUser);
   /** 지난 프레임에 안내 중이었는지(끝나면 제자리로 돌려 놓음) */
   const guided = useRef(false);
@@ -112,15 +112,21 @@ export function Npc({ onStopUser }: NpcProps) {
     if (guiding) {
       const current = pose.current;
       let goal: { x: number; z: number; yaw: number };
+      let lift = 0;
       if (store.escape === "idle") {
         goal = guideSpot(playerBody, STAIRS);
       } else {
-        const e = escapeSignals.elapsed;
-        // 탈출: 사람들이 나오기 전에는 더미 속(숨김), 나올 때 맨 앞에서 땅의 자리 쪽으로
-        hidden = store.escape === "running" && e < ESCAPE.people[0] - 0.6;
-        const lead = escapeLeadSpot(e);
+        // 탈출(Phase 14a): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 더미의 틈에서 솟아 나와 낮은 곳으로 돌아 땅의 자리 앞까지.
+        // 자리는 E만의 함수라 그대로 씀(걸어 따라가지 않음). 나오기 전에는 숨김
+        const lead = escapeLeadSpot(escapeSignals.elapsed);
+        hidden = store.escape === "running" && !lead.visible;
         goal = lead;
-        if (hidden || e < ESCAPE.people[0] + 0.2) Object.assign(current, { x: lead.x, z: lead.z });
+        Object.assign(current, { x: lead.x, z: lead.z });
+        lift = Math.max(0, lead.y);
+        if (lead.walking) {
+          walking = lead.speed;
+          face = lead.yaw;
+        }
       }
       const dx = goal.x - current.x;
       const dz = goal.z - current.z;
@@ -135,11 +141,11 @@ export function Npc({ onStopUser }: NpcProps) {
         walking = stepLength / Math.max(delta, 1e-3);
         face = Math.atan2(dx, dz);
       }
-      current.y = 0;
+      current.y = lift;
       if (walking < 0.2) face = goal.yaw;
       npcSpot.x = current.x;
       npcSpot.z = current.z;
-      npcSpot.y = INTERACTION.eyeHeight;
+      npcSpot.y = current.y + INTERACTION.eyeHeight;
     } else if (guided.current) {
       // 안내가 끝나면(7b 앞으로, 또는 워프) 제자리나 그 TV 옆으로
       const tv = findTv(at);

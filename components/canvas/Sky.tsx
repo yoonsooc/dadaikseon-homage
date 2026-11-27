@@ -23,9 +23,11 @@ import { STATIC_TILE } from "@/lib/look";
 import { crtScale, skyPatternLayout, skyScreenLayout, type SkyScreen } from "@/lib/sky";
 import { youtubePosterUrl } from "@/lib/youtube";
 import { NOISE } from "@/config/noise";
+import { skyScreensShown } from "@/lib/escape";
 import { hash01 } from "@/lib/noise";
 import { useGridStore } from "@/lib/store";
 import { CHASSIS, DARK_GLASS, createScreenGeometry, createTowerChassisGeometry } from "./crtGeometry";
+import { eraLight } from "./eraSignals";
 import { NOISE_LEVEL, noiseSignals, setInstances } from "./noiseSignals";
 import { MOTIF_COUNT, createCyberArt, motifUv } from "./cyberPattern";
 import type { GradientAtlas } from "./gradientAtlas";
@@ -243,15 +245,18 @@ export function SkyScreens({ atlas, trends, overlay }: { atlas: GradientAtlas; t
     }),
     [],
   );
+  // 탈출 결말의 새벽(Phase 14a): 꺼진 스크린·복제는 새벽이 밝아지기 전에 숨김(lib/escape의 skyScreensShown, 되감으면 다시 보임)
+  const root = useRef<Group>(null);
   useFrame(() => {
     const quiet = noiseSignals.state.quiet;
     const booting = useGridStore.getState().boot.marks.frame === undefined;
     if (faces.current) faces.current.visible = !quiet || booting;
     if (dark.current) dark.current.visible = quiet || booting;
+    if (root.current) root.current.visible = booting || skyScreensShown(eraLight.dawn);
   });
 
   return (
-    <group>
+    <group ref={root}>
       <SkyReplicas tiles={tiles} atlas={atlas} />
       <group ref={dark} visible={false}>
         <StaticInstances geometry={PLANE} matrices={darkFaces.flat}>

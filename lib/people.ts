@@ -79,6 +79,8 @@ export interface RouteCost {
   height: number;
   /** 1m 오르내리는 값 */
   climb: number;
+  /** 길이 오를 수 있는 가장 높은 발 높이(m, Phase 14a). 이보다 높은 칸은 지나지 않음(없으면 제한 없음) */
+  maxHeight?: number;
 }
 
 const NEIGHBORS = [
@@ -93,7 +95,7 @@ const NEIGHBORS = [
 ] as const;
 
 /**
- * start에서 goal까지의 칸 길(A*, 여덟 이웃). allowed(x, z)가 false인 칸은 지나지 않습니다(사람마다 자기 방위의 부채꼴).
+ * start에서 goal까지의 칸 길(A*, 여덟 이웃). allowed(x, z)가 false인 칸과 cost.maxHeight보다 높은 칸은 지나지 않습니다(사람마다 자기 방위의 부채꼴).
  * 돌려주는 점은 [x, z]이고 처음과 끝은 start·goal 그대로입니다. 길이 없으면 곧은 선(두 점)입니다.
  */
 export function routeOnField(
@@ -103,6 +105,18 @@ export function routeOnField(
   allowed: (x: number, z: number) => boolean,
   cost: RouteCost,
 ): Array<[number, number]> {
+  return findRoute(field, start, goal, allowed, cost) ?? [[start[0], start[1]], [goal[0], goal[1]]];
+}
+
+/** routeOnField와 같되 길이 없으면 null(다른 나오는 자리를 고르게) */
+export function findRoute(
+  field: HeightField,
+  start: readonly [number, number],
+  goal: readonly [number, number],
+  allowed: (x: number, z: number) => boolean,
+  cost: RouteCost,
+): Array<[number, number]> | null {
+  const cap = cost.maxHeight ?? Infinity;
   const { n, cell, origin, h } = field;
   const center = (i: number) => origin + (i + 0.5) * cell;
   const s = cellOf(field, start[1]) * n + cellOf(field, start[0]);
@@ -165,7 +179,7 @@ export function routeOnField(
       const jz = iz + oz;
       if (jx < 0 || jz < 0 || jx >= n || jz >= n) continue;
       const j = jz * n + jx;
-      if (closed[j] || (j !== g && !allowed(center(jx), center(jz)))) continue;
+      if (closed[j] || (j !== g && (h[j] > cap || !allowed(center(jx), center(jz))))) continue;
       // 대각선은 옆의 두 칸이 양 끝보다 높지 않을 때만(모서리를 질러 상자 귀퉁이에 올라서지 않게)
       if (ox !== 0 && oz !== 0 && Math.max(h[iz * n + jx], h[jz * n + ix]) > Math.max(h[k], h[j])) continue;
       const step = (ox !== 0 && oz !== 0 ? Math.SQRT2 : 1) * cell;
@@ -177,7 +191,7 @@ export function routeOnField(
       }
     }
   }
-  if (from[g] < 0 && g !== s) return [[start[0], start[1]], [goal[0], goal[1]]];
+  if (from[g] < 0 && g !== s) return null;
   const cells: number[] = [];
   for (let k = g; k !== s; k = from[k]) cells.push(k);
   cells.reverse();
@@ -335,6 +349,19 @@ export function personLook(j: number, variants: readonly LookVariant[], palette:
   };
   // 윗옷과 바지가 같은 색이면 바지를 다음 색으로
   if (colors.top === colors.bottom) colors.bottom = palette.bottom[(palette.bottom.indexOf(colors.bottom) + 1) % palette.bottom.length];
+  const resolve = (value: string) => colors[value] ?? value;
+  colors.sleeve = resolve(v.sleeve);
+  colors.forearm = resolve(v.forearm);
+  colors.shin = resolve(v.shin);
+  colors.gear = resolve(v.gearTint);
+  return { variant, gear: v.gear, colors };
+}
+
+/** 정해 둔 차림(Phase 14a, NPC): 변형 id와 기본 슬롯 색으로 sleeve·forearm·shin·gear까지 채웁니다(personLook과 같은 짝). 없는 변형이면 첫 변형 */
+export function fixedLook(id: string, variants: readonly LookVariant[], base: { skin: string; hair: string; top: string; bottom: string; shoe: string; accent: string }): PersonLook {
+  const variant = Math.max(0, variants.findIndex((v) => v.id === id));
+  const v = variants[variant];
+  const colors: Record<string, string> = { ...base };
   const resolve = (value: string) => colors[value] ?? value;
   colors.sleeve = resolve(v.sleeve);
   colors.forearm = resolve(v.forearm);

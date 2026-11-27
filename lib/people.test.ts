@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { ESCAPE, PEOPLE } from "../config/escape.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { peoplePlans, personPose, pileField, rubbleCollider, rubblePlans } from "./escape.ts";
-import { curveAt, fieldHeight, heightField, pathAt, pathPenetration, personLook, routeOnField, smoothPath } from "./people.ts";
+import { leadPlan, leadPose, peoplePlans, personPose, pileField, rubbleCollider, rubblePlans } from "./escape.ts";
+import { curveAt, fieldHeight, findRoute, heightField, pathAt, pathPenetration, personLook, routeOnField, smoothPath } from "./people.ts";
 import { hash01 } from "./quat.ts";
 import { buildTower } from "./tower.ts";
 
@@ -53,11 +53,54 @@ test("사람들의 길: 더미의 어느 상자도 뚫지 않음(발 ≥ 지나�
       const end = plan.path[plan.path.length - 1];
       assert.ok(Math.abs(Math.hypot(end.x, end.z) - plan.to) < 1e-9 && end.y === 0, "고리 위의 빈 땅에 섬");
       const start = plan.path[0];
-      assert.ok(Math.hypot(start.x, start.z) >= PEOPLE.emerge - 0.8 - 1e-9 && Math.hypot(start.x, start.z) <= PEOPLE.emerge + 2 + 1e-9, "더미 속(emerge 둘레)에서 나옴");
+      // emerge + 2m 안에 높이 제한 아래의 틈이 없는 방위만 더미 가장자리 쪽(emergeOuter)까지(Phase 14a)
+      assert.ok(Math.hypot(start.x, start.z) >= PEOPLE.emerge - 0.8 - 1e-9 && Math.hypot(start.x, start.z) <= PEOPLE.emerge + PEOPLE.emergeOuter + 1e-9, "더미 속(emerge 둘레)에서 나옴");
     }
   }
   // 더미 한가운데는 빈틈이 없어(그래서 넘어 나옴) 이 검사가 헛돌지 않음
   assert.ok(fieldHeight(FIELD, 0, PEOPLE.emerge) > 0.3);
+});
+
+test("사람들의 길: 큰 판 위로 오르지 않음(가장 높은 발 ≤ route.maxHeight, 0.6m 사이의 오르내림 ≤ route.maxHeight)", () => {
+  const cap = PEOPLE.route.maxHeight;
+  let nearStarts = 0;
+  for (const plans of [DESKTOP, PHONE]) {
+    for (const plan of plans) {
+      const top = Math.max(...plan.path.map((p) => p.y));
+      assert.ok(top <= cap + 1e-6, `방위 ${plan.azimuth.toFixed(2)}의 가장 높은 발 ${top.toFixed(2)}m`);
+      let drop = 0;
+      for (let s = 0; s + 0.6 <= plan.length; s += 0.05) drop = Math.max(drop, Math.abs(pathAt(plan.path, s).y - pathAt(plan.path, s + 0.6).y));
+      assert.ok(drop <= cap + 1e-6, `방위 ${plan.azimuth.toFixed(2)}에서 0.6m 사이 ${drop.toFixed(2)}m 오르내림`);
+      if (Math.hypot(plan.path[0].x, plan.path[0].z) <= PEOPLE.emerge + 2 + 1e-9) nearStarts++;
+    }
+  }
+  // 바깥(emergeOuter)으로 밀리는 사람은 일부(남서쪽의 큰 판)뿐이고, 절반 넘게는 emerge 둘레에서 나옴
+  assert.ok(nearStarts / (DESKTOP.length + PHONE.length) > 0.5, `emerge + 2m 안에서 나오는 몫 ${(nearStarts / (DESKTOP.length + PHONE.length)).toFixed(2)}`);
+  // 제한이 헛돌지 않음: 더미에는 이보다 높은 칸이 있음
+  assert.ok(Math.max(...FIELD.h) > cap + 1);
+});
+
+test("NPC의 이끄는 길: 사람들과 같은 길 찾기로 더미를 뚫지 않고 높이 제한 아래, 사람들보다 먼저 나와 땅의 자리 앞에 섬(Phase 14a)", () => {
+  for (let k = 0; k < 8; k++) {
+    const azimuth = (k / 8) * Math.PI * 2 + 0.2;
+    const plan = leadPlan(azimuth, RUBBLE, tiers);
+    assert.equal(pathPenetration(FIELD, plan.path), 0, `방위 ${azimuth.toFixed(2)}`);
+    assert.ok(Math.max(...plan.path.map((p) => p.y)) <= PEOPLE.route.maxHeight + 1e-6, `방위 ${azimuth.toFixed(2)}: 큰 판 위로 오르지 않음`);
+    const end = leadPose(plan, ESCAPE.seconds);
+    assert.ok(Math.abs(Math.hypot(end.x, end.z) - (ESCAPE.groundDistance - 3)) < 1e-6 && end.y === 0 && !end.walking, "땅의 자리 앞에 섬");
+    assert.equal(leadPose(plan, plan.at - 0.01).visible, false);
+    assert.ok(plan.at >= ESCAPE.people[0] - 0.6 - 1e-9 && plan.at + plan.length / plan.speed <= ESCAPE.people[1] + 1e-6, "사람들과 같은 구간에 나와 people 끝까지 닿음");
+  }
+});
+
+test("길 찾기: 높이 제한(maxHeight)보다 높은 칸은 지나지 않고, 돌아갈 곳이 없으면 findRoute가 null", () => {
+  const wall = { kind: "box" as const, x: 0, z: 0, halfX: 0.5, halfZ: 6, yMin: 0, yMax: 1.5, yaw: 0 };
+  const field = heightField([wall], () => 0, { cell: 0.25, extent: 8, pad: 0 });
+  const open = routeOnField(field, [-3, 0], [3, 0], () => true, { height: 0, climb: 0 });
+  assert.ok(Math.max(...smoothPath(field, open, 2).map((p) => p.y)) > 1.2, "제한이 없으면 낮은 벽을 넘음");
+  const capped = routeOnField(field, [-3, 0], [3, 0], () => true, { height: 0, climb: 0, maxHeight: 1.2 });
+  assert.equal(Math.max(...smoothPath(field, capped, 2).map((p) => p.y)), 0, "제한이 있으면 벽 끝으로 돌아감");
+  assert.equal(findRoute(field, [-3, 0], [3, 0], (x, z) => Math.abs(z) < 5, { height: 0, climb: 0, maxHeight: 1.2 }), null);
 });
 
 test("사람들의 길: 빈 땅이 있으면 상자 위를 넘지 않고 틈으로 감(더미 바깥쪽 반지름 11m 넘어서는 대부분 땅)", () => {

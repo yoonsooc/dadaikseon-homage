@@ -145,7 +145,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
   // C 키(터치에서는 상호작용 버튼)의 대상이 TV가 아니라 NPC일 때
   const nearNpc = !focused && nearbyId === NPC_ID;
   const interactHint = nearNpc
-    ? "Talk — 숨은 나"
+    ? "Talk — GUIDE"
     : locked
       ? "Locked — TV 조작 잠금"
       : nearby
@@ -338,10 +338,10 @@ export function HudOverlay({ trends }: HudOverlayProps) {
             {npcTalking && (
               <p className="hud-plate hud-alert" data-npc="talking">
                 {npcWords ? (
-                  <>숨은 나 — “{npcWords}”</>
+                  <>GUIDE — “{npcWords}”</>
                 ) : (
                   <>
-                    숨은 나 — “…”<span className="sr-only"> 말없이 쳐다보기만 합니다</span>
+                    GUIDE — “…”<span className="sr-only"> 말없이 쳐다보기만 합니다</span>
                   </>
                 )}
               </p>
@@ -439,7 +439,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
           ) : nearNpc ? (
             <>
               <span className="text-white">NPC // HIDDEN ME</span>
-              <span className="ml-3 text-studio-300">숨은 나{npcAlert ? " · 경고 중" : ""}</span>
+              <span className="ml-3 text-studio-300">GUIDE{npcAlert ? " · 경고 중" : ""}</span>
             </>
           ) : null}
         </p>

@@ -19,7 +19,7 @@ interface CharacterProps {
 const SKIN = { roughness: 0.5, metalness: 0.15 } as const;
 
 /**
- * 기본 도형으로 만든 간단한 사람 모형(키 약 1m, 발이 원점). 나중에 실제 모델로 바꿀 자리입니다.
+ * 기본 도형으로 만든 간단한 사람 모형(키 약 1m, 발이 원점). 캐릭터(playerModel)와 NPC(npcModel)의 모형이 오기 전(또는 못 읽으면) 쓰는 대신 모형입니다.
  * 원점 기준 +Z가 정면입니다.
  */
 export function Character({ color, accent, motion }: CharacterProps) {

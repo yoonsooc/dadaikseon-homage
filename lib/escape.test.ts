@@ -15,6 +15,7 @@ import {
   escapeCutAt,
   escapeDawn,
   gateFade,
+  skyScreensShown,
   escapeGroundSpot,
   escapeShade,
   escapeShot,
@@ -280,6 +281,18 @@ test("끊은 직후: 카메라가 차단기를 잠깐 비춘 뒤 높은 자리�
     assert.ok(step < 1.2, `E ${e.toFixed(2)}: 한 프레임 ${step.toFixed(2)}m`);
     last = now;
   }
+  // 멈춘 뒤 물러나기(Phase 14a): 가장 빠를 때 초속 12m 아래(옛 1.3초에 약 27m, 초속 30m 넘음)이고 실제로 30m 가까이 물러남
+  const at = (e: number) => escapeShot(e, follow, 0.7, [0.8, TOP.yMax, 0.5], TOP.yMax, breaker).shot.position;
+  let peak = 0;
+  for (let e = hold.seconds; e < ESCAPE.blackout[0] + 0.2; e += 1 / 120) {
+    const a = at(e);
+    const b = at(e + 1 / 120);
+    peak = Math.max(peak, Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) * 120);
+  }
+  assert.ok(peak <= 12, `물러나는 가장 빠른 빠르기 초속 ${peak.toFixed(1)}m`);
+  const from = at(hold.seconds);
+  const to = at(ESCAPE.blackout[0]);
+  assert.ok(Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) > 25, "차단기 곁에서 높은 자리까지 물러남");
   // 컷 직전에는 높은 자리
   const high = escapeShot(ESCAPE.blackout[0], follow, 0.7, [0, 0, 0], TOP.yMax, breaker).shot;
   assert.ok(Math.abs(Math.hypot(high.position[0], high.position[2]) - ESCAPE.high.distance) < 1e-6);
@@ -338,6 +351,11 @@ test("둘레의 충돌체만 고름", () => {
 
 test("결말의 새벽에 7b의 하늘 판·문이 걷힘: 새벽만의 함수, 되감으면 다시 보임(Phase 13d-2)", () => {
   assert.equal(gateFade(0), 1);
+  // 하늘 스크린(Phase 14a): 새벽 전·되감은 뒤(0)에는 보이고, 새벽 하늘이 밝아지기 전(skyHide, 0.1 아래)에 숨음
+  assert.equal(skyScreensShown(0), true);
+  assert.equal(skyScreensShown(ESCAPE.dawn.skyHide), false);
+  assert.equal(skyScreensShown(1), false);
+  assert.ok(ESCAPE.dawn.skyHide > 0 && ESCAPE.dawn.skyHide <= 0.1, "어두울 때 숨김");
   assert.equal(gateFade(ESCAPE.dawn.gateFade), 0);
   assert.equal(gateFade(1), 0);
   let last = 1;

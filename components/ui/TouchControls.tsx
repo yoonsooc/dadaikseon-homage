@@ -216,7 +216,7 @@ function LookButtons() {
 
 /** 상호작용 버튼의 글자와 화면 낭독기용 설명. HUD의 [C] 안내와 같은 갈래입니다. */
 const INTERACT = {
-  talk: { label: "말 걸기", detail: "숨은 나", note: "숨은 나" },
+  talk: { label: "말 걸기", detail: "GUIDE", note: "GUIDE" },
   locked: { label: "잠금", detail: "TV 조작이 잠겨 있습니다", note: "TV 잠금" },
   zoom: { label: "줌인", detail: "", note: "" },
   idle: { label: "줌인", detail: "화면 앞에 서면 쓸 수 있습니다", note: "화면 앞" },

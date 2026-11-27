@@ -31,6 +31,22 @@ export const CHARACTER = {
   stepHeight: 0.05,
 } as const;
 
+/**
+ * 캐릭터의 모습(Phase 14a): 「숨은 나」(public/models/human_hidden.glb, components/canvas/playerModel.tsx). 검정 바가지 머리, 흰 마스크, 갈색 누빔 재킷,
+ * 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화. 모형의 서 있는 키는 0.999m(폭 0.32m, 깊이 0.21m, 발이 원점)라 scale 1이면 CHARACTER.height(1m)와
+ * 맞고 충돌 원기둥(반지름 0.24m) 안에 듭니다. 걸음은 실제 수평 빠르기로 Idle → Walk(1.0m/s 클립, walkFrom부터) → Run(3.2m/s 클립, runFrom ~ runFull)을
+ * 섞고(걷기 빠르기 3.2m/s에서는 Run이 제 빠르기), 공중에서는 airBlend초에 걸쳐 Run의 한 장(airTime초)에 멈춰 섭니다. 모형이 오기 전에는 기본 도형 모형(Character)입니다.
+ */
+export const PLAYER_FIGURE = {
+  url: "/models/human_hidden.glb",
+  scale: 1,
+  walkFrom: 0.15,
+  runFrom: 1.4,
+  runFull: 2.2,
+  airBlend: 0.12,
+  airTime: 0.13,
+} as const;
+
 export const FOLLOW_CAMERA = {
   /** 세로 시야각(도) */
   fov: 42,

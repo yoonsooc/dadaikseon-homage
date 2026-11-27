@@ -1,105 +1,79 @@
 "use client";
 
-import { useEffect, useRef, useState, type RefObject } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
-import { AnimationMixer, Color, type AnimationAction, type Mesh, type MeshStandardMaterial, type Object3D } from "three";
+import { useCallback, useEffect, useRef, type RefObject } from "react";
+import { Color, type Mesh, type MeshStandardMaterial, type Object3D } from "three";
+import { PEOPLE } from "@/config/escape";
 import { NPC } from "@/config/npc";
+import { fixedLook } from "@/lib/people";
 import { Character, type CharacterMotion } from "./Character";
-import { loadRigidGlb } from "./models";
+import { PEOPLE_GEAR, PEOPLE_NODES, TINT_SLOT } from "./peopleModel";
+import { RigidFigure } from "./rigidFigure";
 
-// NPC "숨은 나"의 모습(Phase 13d-2): Fable의 human_hidden.glb. 키 1.0m의 단단한 노드 모형(관절 노드 16개, 스키닝 없음)이고 클립 Idle·Walk·Run을
-// AnimationMixer로 섞어 움직입니다(NPC는 한 명이라 인스턴싱하지 않음). 모습: 검정에 가까운 바가지 머리, 흰 마스크, 짙은 칼라·어깨의 갈색 누빔 재킷,
-// 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화, 이목구비 없는 얼굴. 모형이 오기 전(또는 못 읽으면)에는 기본 도형 모형(Character)을 어두운 색으로 씁니다.
+// NPC의 모습(Phase 14a): 「숨은 나」는 캐릭터가 입고(playerModel), NPC는 군중 모형 human_crowd.glb의 한 변형을 고정 색으로 입습니다.
+// 변형 hood_up(후드), 짙은 청색 후드티·숯색 바지·밝은 운동화(config/npc.ts의 NPC.figure.look). 군중 텍스처는 색 없는 흰 천이라
+// 부품(틴트 슬롯)마다 재질을 복제해 색을 곱합니다. 이 변형에 없는 머리 장식과 LOD1 계층(Root_lod1)은 숨깁니다.
+// 같은 GLB를 People도 읽으므로(캐시) 복제본에 손댑니다. 모형이 오기 전(또는 못 읽으면)에는 기본 도형 모형(Character)을 어두운 색으로 씁니다.
 // Npc.tsx는 자리·몸 돌리기·머리 위 표식만 하고 모습은 이 컴포넌트에 맡깁니다(받는 값: alert 경고 상태, motion 걸음 빠르기·공중).
 
 const FIGURE = NPC.figure;
 const ALERT = new Color(NPC.color.alert);
 const BLACK = new Color(0, 0, 0);
+const LOOK = fixedLook(FIGURE.look.variant, PEOPLE.look.variants, FIGURE.look);
+const MESH_NODES = new Set<string>([...PEOPLE_NODES, ...PEOPLE_GEAR]);
 
-interface Loaded {
-  scene: Object3D;
-  mixer: AnimationMixer;
-  idle: AnimationAction | null;
-  walk: AnimationAction | null;
-  run: AnimationAction | null;
-  materials: MeshStandardMaterial[];
+/** 복제한 군중 모형에 차림을 입힘: 슬롯마다 재질 하나(색 = 텍스처 × 슬롯 색), 안 쓰는 머리 장식·LOD1은 숨김 */
+function dress(scene: Object3D): MeshStandardMaterial[] {
+  const bySlot = new Map<string, MeshStandardMaterial>();
+  scene.traverse((object) => {
+    if (object.name.endsWith("_lod1") && !(object.parent?.name ?? "").endsWith("_lod1")) object.visible = false;
+    const mesh = object as Mesh;
+    if (!mesh.isMesh) return;
+    let owner: Object3D | null = mesh;
+    while (owner && !MESH_NODES.has(owner.name)) owner = owner.parent;
+    if (!owner) return;
+    if ((PEOPLE_GEAR as readonly string[]).includes(owner.name) && !LOOK.gear.includes(owner.name)) {
+      mesh.visible = false;
+      return;
+    }
+    const slot = TINT_SLOT[owner.name] ?? "top";
+    let material = bySlot.get(slot);
+    if (!material) {
+      material = (mesh.material as MeshStandardMaterial).clone();
+      material.color.set(LOOK.colors[slot] ?? "#ffffff");
+      material.emissive.copy(BLACK);
+      material.emissiveIntensity = 0;
+      bySlot.set(slot, material);
+    }
+    mesh.material = material;
+  });
+  return [...bySlot.values()];
 }
 
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-
 export function NpcFigure({ alert, motion }: { alert: boolean; motion: RefObject<CharacterMotion> }) {
-  const gl = useThree((state) => state.gl);
-  /** 섞기·재질처럼 프레임마다 바꾸는 것은 ref에, 그리기에 쓰는 장면만 state에 */
-  const handle = useRef<Loaded | null>(null);
-  const [scene, setScene] = useState<Object3D | null>(null);
-
-  useEffect(() => {
-    let alive = true;
-    loadRigidGlb(gl, FIGURE.url)
-      .then(({ scene, animations }) => {
-        if (!alive) return;
-        const mixer = new AnimationMixer(scene);
-        const action = (name: string) => {
-          const clip = animations.find((animation) => animation.name === name);
-          if (!clip) return null;
-          const a = mixer.clipAction(clip);
-          a.play();
-          a.setEffectiveWeight(name === "Idle" ? 1 : 0);
-          return a;
-        };
-        const materials: MeshStandardMaterial[] = [];
-        scene.traverse((object) => {
-          const mesh = object as Mesh;
-          if (!mesh.isMesh) return;
-          mesh.castShadow = true;
-          mesh.raycast = () => undefined;
-          const material = mesh.material as MeshStandardMaterial;
-          if (!materials.includes(material)) {
-            material.emissive.copy(BLACK);
-            material.emissiveIntensity = 0;
-            materials.push(material);
-          }
-        });
-        handle.current = { scene, mixer, idle: action("Idle"), walk: action("Walk"), run: action("Run"), materials };
-        setScene(scene);
-      })
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [gl]);
-
   /** 경고 상태(재질의 붉은 빛은 프레임에서 바뀔 때만 씀) */
   const alertNow = useRef(alert);
   useEffect(() => {
     alertNow.current = alert;
   }, [alert]);
-
-
-  useFrame((_, delta) => {
-    const loaded = handle.current;
-    if (!loaded) return;
-    const glow = alertNow.current ? FIGURE.alertGlow : 0;
-    for (const material of loaded.materials) {
-      if (material.emissiveIntensity === glow) continue;
-      material.setValues({ emissive: alertNow.current ? ALERT : BLACK, emissiveIntensity: glow });
+  const glow = useCallback((materials: MeshStandardMaterial[]) => {
+    const value = alertNow.current ? FIGURE.alertGlow : 0;
+    for (const material of materials) {
+      if (material.emissiveIntensity === value) continue;
+      material.setValues({ emissive: alertNow.current ? ALERT : BLACK, emissiveIntensity: value });
     }
-    const { speed, airborne } = motion.current;
-    const moving = airborne ? 0 : speed;
-    // 빠르기로 클립의 몫을 정함: Idle → Walk → Run
-    const walkOn = clamp01((moving - FIGURE.walkFrom) / FIGURE.walkFrom);
-    const runShare = clamp01((moving - FIGURE.runFrom) / (FIGURE.runFull - FIGURE.runFrom));
-    loaded.idle?.setEffectiveWeight(1 - walkOn);
-    loaded.walk?.setEffectiveWeight(walkOn * (1 - runShare));
-    loaded.run?.setEffectiveWeight(walkOn * runShare);
-    // 발이 미끄러지지 않게 timeScale = 빠르기 / 클립의 제 빠르기(Walk 1.0m/s, Run 3.2m/s)
-    loaded.walk?.setEffectiveTimeScale(Math.max(0.5, moving / 1));
-    loaded.run?.setEffectiveTimeScale(Math.max(0.5, moving / 3.2));
-    // 동작 줄이기: 클립의 시간이 흐르지 않음(첫 자세로 섬)
-    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    loaded.mixer.update(reduced ? 0 : Math.min(delta, 0.1));
-  });
+  }, []);
 
-  if (!scene) return <Character color={alert ? NPC.color.alert : NPC.color.calm} accent={alert ? NPC.color.alertAccent : NPC.color.accent} motion={motion} />;
-  return <primitive object={scene} scale={FIGURE.scale} dispose={null} />;
+  return (
+    <RigidFigure
+      url={FIGURE.url}
+      scale={FIGURE.scale}
+      gait={FIGURE}
+      motion={motion}
+      prepare={dress}
+      onMaterials={glow}
+      fallback={
+        <Character color={alert ? NPC.color.alert : NPC.color.calm} accent={alert ? NPC.color.alertAccent : NPC.color.accent} motion={motion} />
+      }
+    />
+  );
 }

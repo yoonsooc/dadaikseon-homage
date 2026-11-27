@@ -44,7 +44,7 @@ export function contextHint(c: HintContext): Hint | null {
   if (c.occupied) return { id: "occupied", text: say("봇에게 둘러싸였습니다 · 위로 밀어 이전 시기로", "봇에게 둘러싸였습니다 · 이전 시기로"), keys: key("Wheel ↑") };
   if (c.mode !== "walk") return { id: "zoom", text: say("화면을 보는 중 · 나가기를 누르면 다시 걷기", "화면을 보는 중 · 나가서 다시 걷기"), keys: key("Esc") };
   if (c.breakable === "antenna") return { id: "antenna", text: say("끊기 버튼을 꾹 눌러 차단기 내리기", "차단기를 내려 신호 끊기"), keys: key("X 길게") };
-  if (c.nearNpc) return { id: "npc", text: "숨은 나에게 말 걸기", keys: key("C") };
+  if (c.nearNpc) return { id: "npc", text: "GUIDE에게 말 걸기", keys: key("C") };
   if (c.breakable === "screen" && c.zoomable) return { id: "break", text: say("줌인해서 보기 · 깨기 버튼은 꾹", "들여다보기 · 화면 깨기"), keys: key("C · X 길게") };
   if (c.breakable === "screen") return { id: "break-only", text: say("깨기 버튼을 꾹 누르면 화면이 깨집니다", "화면 깨기"), keys: key("X 길게") };
   if (c.zoomable && c.tvLocked) return { id: "tv-locked", text: "TV 조작이 잠겨 있습니다", keys: null };

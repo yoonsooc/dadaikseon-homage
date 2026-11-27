@@ -13,7 +13,8 @@ import { canControl, useGridStore } from "@/lib/store";
 import { TOWER_FLIGHTS, TOWER_TIERS, TOWER_TVS, findTv, type TvUnit } from "@/lib/tvs";
 import { TOWER } from "@/config/tower";
 import { antennaPoint, antennaYaw } from "@/lib/panels";
-import { Character, type CharacterMotion } from "./Character";
+import { type CharacterMotion } from "./Character";
+import { PlayerFigure } from "./playerModel";
 import { activeWorld, refreshFallen } from "./activeWorld";
 import { breakScreen, breakSignals, buzz, escapeSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
@@ -181,7 +182,7 @@ export function Player({ onInteract }: PlayerProps) {
   return (
     <>
       <group ref={figure}>
-        <Character color="#eceef2" accent="#ef4444" motion={motion} />
+        <PlayerFigure motion={motion} />
       </group>
       {/* 발밑 그림자. 그림자 맵 없이도 점프 높이와 착지 지점이 읽힙니다. */}
       <mesh ref={shadow} rotation-x={-Math.PI / 2}>

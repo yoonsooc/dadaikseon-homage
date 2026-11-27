@@ -1,4 +1,4 @@
-// 숨어 있는 NPC("숨은 나")의 자리와 시간 값.
+// 숨어 있는 NPC(이름 GUIDE, 안내자, Phase 14a부터 군중 모형의 후드 차림. 「숨은 나」는 캐릭터의 모습)의 자리와 시간 값.
 // 이 파일은 node --test에서도 그대로 불러오므로 다른 모듈을 import하지 않습니다.
 
 export const NPC = {
@@ -26,16 +26,26 @@ export const NPC = {
   /** 행동을 다시 판단하는 주기(ms). 렌더 루프가 멈추는 Full 모드에서도 돌아야 해서 타이머로 돌립니다. */
   tickMs: 100,
 
-  /** 몸 색. 사용자의 캐릭터(밝은 회색)와 구분되는 어두운 색이고, 경고 상태에서는 붉게 바뀝니다. */
+  /** 모형이 오기 전(기본 도형 모형)의 몸 색. 경고 상태에서는 붉게 바뀝니다. */
   color: { calm: "#3f4654", alert: "#dc2626", accent: "#a3e635", alertAccent: "#fde047" },
 
   /**
-   * 모습(Phase 13d-2): Fable의 「숨은 나」(public/models/human_hidden.glb, components/canvas/npcModel.tsx). 모형은 키 1.0m라 scale 1이면
-   * 캐릭터(키 1.0m, 머리 꼭대기 1.025m)와 같은 키입니다. 같은 키로 둔 까닭은 이 NPC가 "숨은 나", 곧 캐릭터의 다른 모습이라서이고,
-   * 군중(PEOPLE.scale 0.9~1.06)도 이 키 둘레라 셋이 한 장면에서 같은 사람 크기로 읽힙니다.
+   * 모습(Phase 14a): 「숨은 나」는 캐릭터의 모습이 되었고(config/world.ts의 PLAYER_FIGURE), NPC는 군중 모형(public/models/human_crowd.glb)의
+   * 한 변형을 고정 색으로 입습니다(components/canvas/npcModel.tsx). 변형 hood_up(후드를 쓴 차림, 머리카락이 보이지 않음)에 짙은 청색 후드티와
+   * 숯색 바지, 밝은 운동화라 캐릭터(검정 바가지 머리, 갈색 재킷, 밝은 꽃무늬 바지)와 실루엣·색이 모두 다릅니다. look의 색은 슬롯(skin·hair·top·
+   * bottom·shoe·accent)의 sRGB이고 sleeve·forearm·shin·gear는 변형의 짝대로 이 색에서 정합니다(lib/people의 fixedLook).
+   * 모형 키 0.99m라 scale 1이면 캐릭터와 같은 키입니다(군중 PEOPLE.scale 0.9~1.06도 이 둘레).
    * 걸음은 움직이는 빠르기로 클립을 고릅니다: walkFrom(m/s) 아래는 Idle, 그 위는 Walk(timeScale = 빠르기 / 1.0m/s),
    * runFrom ~ runFull 사이에서 Run(3.2m/s)으로 넘어갑니다(안내 걸음 GUIDE.speed 2.6m/s에서 Walk만 쓰면 발이 지나치게 빨라짐).
    * 경고 상태는 재질의 은은한 붉은 빛(alertGlow, 머리 위 느낌표와 함께)입니다.
    */
-  figure: { url: "/models/human_hidden.glb", scale: 1, walkFrom: 0.15, runFrom: 1.7, runFull: 2.3, alertGlow: 0.35 },
+  figure: {
+    url: "/models/human_crowd.glb",
+    scale: 1,
+    walkFrom: 0.15,
+    runFrom: 1.7,
+    runFull: 2.3,
+    alertGlow: 0.35,
+    look: { variant: "hood_up", skin: "#dba987", hair: "#211d1c", top: "#2d4a6b", bottom: "#2f2f35", shoe: "#e4e0d8", accent: "#d0a83b" },
+  },
 } as const;

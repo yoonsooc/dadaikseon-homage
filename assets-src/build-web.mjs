@@ -226,7 +226,7 @@ if (wants("screen2026")) total += await finish(await screen2026Document(), "scre
 if (wants("antenna2026")) total += await finish(await io.read(join(SOURCE, "antenna2026.glb")), "antenna2026", { quantizePositions: false });
 // 사람 가족(Phase 13d-2, Fable의 human.py): 관절 노드 16개(Root > Pelvis > Torso > Head·팔 셋·다리 셋)의 단단한 노드 모형, 클립 Idle·Walk·Run·Stumble.
 // 군중(human_crowd)은 봇처럼 LOD1(_lod1)을 합치고 노멀 맵을 256으로 줄입니다(키 1m의 사람을 결말의 넓은 자리에서 봄).
-// NPC 「숨은 나」(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
+// 캐릭터 「숨은 나」(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
 if (wants("human_crowd")) total += await finish(await botDocument("human_crowd"), "human_crowd", { quantizePositions: false, normalSize: 256 });
 if (wants("human_hidden")) total += await finish(await io.read(join(SOURCE, "human_hidden.glb")), "human_hidden", { quantizePositions: false, normalSize: 512 });
 console.log(`[models] 합계 ${total} bytes (${WEBP ? "WebP" : "KTX2"} + meshopt)`);

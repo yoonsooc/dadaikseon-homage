@@ -1,4 +1,4 @@
-// NPC("숨은 나")의 행동을 정하는 상태 기계. 세계의 지금 모습을 받아 다음 상태와 할 일(effects)을 돌려주는
+// NPC("GUIDE", 안내자)의 행동을 정하는 상태 기계. 세계의 지금 모습을 받아 다음 상태와 할 일(effects)을 돌려주는
 // 순수 함수라 node --test로 검증합니다. 시간은 인자(now)로만 받고, 실제로 화면을 끄거나 사용자를 멈추는 일은
 // 부른 쪽(components/canvas/Npc.tsx)이 합니다.
 import { LOAD } from "../config/load.ts";

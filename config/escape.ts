@@ -36,32 +36,34 @@ export const ESCAPE = {
    */
   antenna: { reach: 0.8, minDrop: 0.15 },
   /** 전체 길이(s) */
-  seconds: 13,
+  seconds: 15.5,
   /**
    * 끊은 직후의 짧은 멈춤(Phase 13d-3): seconds초 동안 카메라가 차단기를 비춰 다 내려간 레버와 꺼진 신호등을 보여 준 뒤 높은 자리로 물러납니다.
    * ease초에 추적 자세에서 차단기 쪽으로 다가가고, 차단기 앞(안테나 축 → 차단기 방향)에서 side(rad)만큼 비낀 쪽 distance(m), 위로 lift(m)에 섭니다.
+   * 물러나기는 seconds ~ blackout[0](3.8초)에 약 30m를 갑니다(가장 빠를 때 초속 12m 아래, lib/escape.test.ts). Phase 14a에서 1.3초(초속 30m 넘음)를
+   * 늘리며 그 뒤의 시간표(shatter 끝 ~ seconds)를 모두 2.5초 뒤로 옮겼습니다.
    */
   cutHold: { seconds: 0.8, ease: 0.35, distance: 2.6, lift: 1.1, side: 0.8, fov: 40 },
   /** 화면이 위에서부터 깨지는 구간(E, 꼭대기 → 밑동) */
-  shatter: [0.2, 3.4] as const,
+  shatter: [0.2, 5.9] as const,
   /** 암전(E): 이 사이에 캐릭터를 땅의 자리로 옮기고 카메라를 넓은 자리로 컷합니다 */
-  blackout: [2.1, 3.1] as const,
+  blackout: [4.6, 5.6] as const,
   /** 탑이 무너지는 구간(E): TV는 위에서부터 이 구간 안에 떨어지기 시작합니다 */
-  collapse: [3.3, 7.6] as const,
+  collapse: [5.8, 10.1] as const,
   /** 떨어지는 TV가 바깥으로 튀는 빠르기(m/s)의 범위 */
   kick: [0.25, 1.5] as const,
   /** 쌓기 격자(m)와 한 칸에 쌓이는 높이의 상한(m, 무너진 판 위에서부터). 이미 그만큼 쌓인 칸에 떨어진 TV는 바깥 칸으로 굴러감 */
   cell: 0.75,
   pileMax: 1.2,
   /** 단의 속 기둥·턱 판이 주저앉는 구간(E)과 끝 높이(단마다 판 두께만큼 겹쳐 쌓임) */
-  sink: [3.8, 7.8] as const,
+  sink: [6.3, 10.3] as const,
   plateStack: 0.32,
   /** 갇혀 있던 사람들이 더미에서 나와 걷는 구간(E): 앞쪽(PEOPLE.startShare)에 나오기 시작해 끝까지는 모두 고리에 섬 */
-  people: [6.6, 12.4] as const,
+  people: [9.1, 14.9] as const,
   /** 봇이 하나씩 사라지는 구간(E). 캐릭터에게 가까운 봇부터(둘러싼 고리가 열림) */
-  bots: [7.2, 11.2] as const,
+  bots: [9.7, 13.7] as const,
   /** 카메라가 넓은 자리에서 추적 자세로 돌아오는 구간(E) */
-  cameraBack: [11.0, 13.0] as const,
+  cameraBack: [13.5, 15.5] as const,
   /** 옮겨 놓는 땅의 자리: 탑 축에서 거리(m). 방위는 캐릭터가 오른 계단 쪽(정면 +Z 기준으로 같은 방위) */
   groundDistance: 22,
   /** 컷 전 카메라: 축에서 거리, 꼭대기 위로 높이, 겨누는 곳이 꼭대기에서 내려간 거리(m) */
@@ -77,7 +79,7 @@ export const ESCAPE = {
    * 남은 빛(glow, 깜빡이지 않음)으로 은은하게 켜져 있어 판·몸이 읽힙니다. structure·plate는 주저앉은 속 기둥·턱 판의 색입니다.
    */
   dawn: {
-    at: [7.2, 12.2] as const,
+    at: [9.7, 14.7] as const,
     hemiSky: "#ffe4cf",
     hemiGround: "#6f6676",
     hemiIntensity: 1.05,
@@ -91,6 +93,11 @@ export const ESCAPE = {
     plate: "#4a4b53",
     /** 7b의 하늘 판·문이 걷히는 새벽의 몫(Phase 13d-2): 새벽이 이만큼 밝아질 때까지 흐려져 사라짐(밝은 하늘에 검은 네모로 남지 않게) */
     gateFade: 0.35,
+    /**
+     * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리와 7b의 복제)을 숨기는 새벽의 몫(Phase 14a): 아직 어두운 하늘에 묻혀 있을 때 숨겨
+     * 밝은 새벽 하늘에 두꺼운 검은 상자로 남지 않게(lib/escape의 skyScreensShown). 섀시가 불투명 재질이라 흐리지 않고 이 순간에 숨김
+     */
+    skyHide: 0.06,
   },
   /** 끝나면 스크롤을 옮겨 놓는 진행률(7c 질문의 판이 보이는 자리). 연출 중 7c의 정적(화면 꺼짐·빨간 전구)은 cameraBack 시작부터 */
   settle: 0.935,
@@ -109,6 +116,8 @@ export const PEOPLE = {
   walkSpeed: 1.6,
   /** 더미에서 나오는 반지름(m, 축에서). 더미는 축에서 약 10.5m까지 빈틈이 없어, 그 안에서는 낮은 곳을 골라 더미 위를 넘어 나옵니다 */
   emerge: 9,
+  /** 높이 제한(route.maxHeight) 아래로 나갈 틈이 emerge + 2m 안에 없을 때 나오는 자리를 찾는 바깥 끝(m, emerge에서 더함, Phase 14a) */
+  emergeOuter: 3.5,
   /** 무너진 더미(축에서 약 11.5m까지) 바깥, 땅의 자리(22m) 안 */
   ring: [13, 16.5] as const,
   /** 키 배율 범위(모형은 1.0m, 캐릭터와 같은 키) */
@@ -135,9 +144,10 @@ export const PEOPLE = {
   turn: 0.8,
   /**
    * 더미를 피해 가는 길(lib/people): 격자 칸(m), 덮는 반 변(m), 상자를 부풀리는 사람의 반 폭(m), 높이 1m 위를 걷는 값과 1m 오르내리는 값,
-   * 사람마다 자기 방위에서 벗어나도 되는 각(rad), 칸 길을 펴는 이웃 점 수
+   * 사람마다 자기 방위에서 벗어나도 되는 각(rad), 칸 길을 펴는 이웃 점 수, 길이 오를 수 있는 가장 높은 발 높이(m, Phase 14a: 큰 판 위 3~5m로
+   * 올라가 0.6m 남짓에 1~5m를 내려오던 것을 막음. 이보다 높은 칸은 돌아가고, 나오는 자리도 이 높이 아래에서 고름)
    */
-  route: { cell: 0.3, extent: 19, pad: 0.22, height: 3, climb: 4, sector: 0.9, smooth: 2 },
+  route: { cell: 0.3, extent: 19, pad: 0.22, height: 3, climb: 4, sector: 0.9, smooth: 2, maxHeight: 1.2 },
   /**
    * 차림: 변형 여섯(human.json의 crowd.variants, 머리 장식 노드와 슬롯 짝. 값이 슬롯 이름이면 그 슬롯의 색)과 슬롯마다의 팔레트(sRGB).
    * 군중 텍스처는 색 없는 흰 천이라 최종 색 = 텍스처 × 인스턴스 색입니다.
@@ -162,7 +172,7 @@ export const PEOPLE = {
   },
 } as const;
 
-/** NPC "숨은 나"의 안내(7b·탈출) */
+/** NPC의 안내(7b·탈출) */
 export const GUIDE = {
   /** 캐릭터 옆에 서는 거리(m)와 안테나 쪽(계단 어귀)으로 비키는 몫 */
   distance: 2.2,

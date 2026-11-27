@@ -7,7 +7,7 @@
 import { BREAK, ESCAPE, GUIDE, OCCUPY, PEOPLE } from "../config/escape.ts";
 import type { Collider } from "./character.ts";
 import { clamp01, hash01, lerp, rotate, smooth, type Quat, type Vec3 } from "./quat.ts";
-import { curveAt, fieldHeight, heightField, pathAt, routeOnField, smoothPath, type HeightField, type PathPoint } from "./people.ts";
+import { curveAt, fieldHeight, findRoute, heightField, pathAt, routeOnField, smoothPath, type HeightField, type PathPoint } from "./people.ts";
 
 export type EscapePhase = "idle" | "running" | "done";
 
@@ -115,6 +115,14 @@ export function escapeDawn(e: number, config = ESCAPE): number {
 /** 결말의 새벽에 7b의 하늘 판과 탑 밑동의 문이 걷히는 몫(1 다 보임 → 0 숨김). 새벽 dawn(0~1)만의 함수라 되감으면(dawn 0) 다시 보임 */
 export function gateFade(dawn: number, config = ESCAPE): number {
   return 1 - smooth(dawn / config.dawn.gateFade);
+}
+
+/**
+ * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리, 7b의 복제 포함)이 보이는지(Phase 14a). 새벽이 skyHide만큼 밝아지면 숨김:
+ * 아직 어두운 하늘에 검은 상자가 묻혀 있을 때 사라져, 밝아진 새벽 하늘에 두꺼운 검은 네모로 남지 않음. 새벽만의 함수라 되감으면(새벽 0) 다시 보임
+ */
+export function skyScreensShown(dawn: number, config = ESCAPE): boolean {
+  return dawn < config.dawn.skyHide;
 }
 
 /** 무너진 더미의 i번째 깨진 화면에 남은 빛이 있는지(결정적, 약 glowShare만큼) */
@@ -369,12 +377,10 @@ function stumbleTime(d: number, people = PEOPLE): number {
 const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /**
- * 사람 n명의 계획: 방위를 고르게 나누고 조금씩 흔들어, people 구간 앞쪽에 차례로 더미에서 나와 고리까지 갑니다.
- * 나오는 자리는 자기 방위 둘레에서 가장 낮은 틈, 서는 자리는 둘레에 상자가 없는 고리 위의 점이고, 길은 그 사이의 높이 마당 위 최단 경로입니다.
- * 빠르기는 걸음 범위에서 고르되, 늦으면 더 빨리(뛰기로) 걸어 people 구간 끝까지는 모두 고리에 닿습니다. 결정적이라 되감기·새로 고침에도 같습니다.
+ * 더미에서 고리까지 나가는 길(사람들과 NPC가 함께 씀, Phase 14a에서 peoplePlans에서 뺌). walkOut(방위, 서는 반지름, 고리)는 나오는 자리·서는 자리를
+ * 고르고 높이 마당 위의 최단 경로(route.maxHeight 아래)를 폅니다. 서는 자리는 앞서 부른 사람의 자리와 떨어지게 고릅니다(부르는 차례가 결과를 바꿈).
  */
-export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE): PersonPlan[] {
-  const [p0, p1] = config.people;
+export function pileRouter(rubble: readonly RubblePlan[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE) {
   const boxes = rubble.map(rubbleCollider).filter((c): c is RubbleBox => c.kind === "box");
   const field = pileField(boxes, tiers, config, people);
   // 칸마다 마지막 TV가 내려앉는 E(같은 부풀림). 사람은 그 뒤에 그 칸을 지남(떨어지는 TV 아래나 아직 없는 더미 위를 걷지 않게)
@@ -383,8 +389,7 @@ export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: rea
     () => 0,
     people.route,
   );
-  const { route, stumble, walk, run } = people;
-  const reach = stumble.curve[stumble.curve.length - 1][1];
+  const { route } = people;
   const goals: Array<[number, number]> = [];
   const clearAt = (x: number, z: number) => {
     // 앞사람이 서는 자리와도 떨어지게
@@ -395,31 +400,30 @@ export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: rea
     }
     return true;
   };
-  return Array.from({ length: n }, (_, j) => {
-    const azimuth = (j / Math.max(1, n)) * Math.PI * 2 + (hash01(j * 31 + 4) - 0.5) * (Math.PI / Math.max(1, n));
-    const to = lerp(people.ring[0], people.ring[1], hash01(j * 41 + 6));
-    // 나오는 자리: 방위 둘레(±0.6rad, 반지름 −0.8 ~ +3m)에서 가장 낮은 틈. 바깥으로 갈수록 조금 손해라 대개 emerge 둘레이고,
-    // 큰 판(여러 칸짜리 TV가 누운 것)이 덮은 곳에서는 그 가장자리 밖의 틈으로 밀려남(판 위로 솟아 나오지 않게)
-    let start: [number, number] = [Math.sin(azimuth) * people.emerge, Math.cos(azimuth) * people.emerge];
-    let low = Infinity;
-    for (let dr = -0.8; dr <= 2 + 1e-9; dr += route.cell) {
-      for (let da = -0.6; da <= 0.6 + 1e-9; da += 0.025) {
-        const r = people.emerge + dr;
-        const x = Math.sin(azimuth + da) * r;
-        const z = Math.cos(azimuth + da) * r;
-        const h = fieldHeight(field, x, z) + Math.abs(da) * 1.2 + Math.abs(dr) * 0.6 + (fieldHeight(field, x, z) > 0 ? 0 : 2);
-        if (h < low) {
-          low = h;
-          start = [x, z];
+  const walkOut = (azimuth: number, to: number, ring: readonly [number, number]) => {
+    // 나오는 자리의 후보: 방위 둘레(±0.6rad, 반지름 −0.8 ~ +2m)에서 낮은 틈 차례. 바깥으로 갈수록 조금 손해라 대개 emerge 둘레이고,
+    // 큰 판(여러 칸짜리 TV가 누운 것)이 덮은 곳에서는 그 가장자리 밖의 틈으로 밀려남(판 위로 솟아 나오지 않게).
+    // Phase 14a: 길이 오를 수 있는 높이(route.maxHeight)보다 높은 자리에서는 나오지 않고, 그 높이 아래로 고리까지 갈 수 있는 첫 후보를 씀.
+    // 그런 후보가 없으면(남서쪽은 반지름 11m 안이 모두 큰 판) 더미 가장자리 쪽(+2 ~ +emergeOuter m)에서 다시 고름
+    const candidates = (from: number, until: number) => {
+      const list: Array<{ at: [number, number]; score: number; h: number }> = [];
+      for (let dr = from; dr <= until + 1e-9; dr += route.cell) {
+        for (let da = -0.6; da <= 0.6 + 1e-9; da += 0.025) {
+          const r = people.emerge + dr;
+          const x = Math.sin(azimuth + da) * r;
+          const z = Math.cos(azimuth + da) * r;
+          const h = fieldHeight(field, x, z);
+          list.push({ at: [x, z], h, score: h + Math.abs(da) * 1.2 + Math.abs(dr) * 0.6 + (h > 0 ? 0 : 2) });
         }
       }
-    }
+      return list.sort((p, q) => p.score - q.score);
+    };
     // 서는 자리: 반지름 to 그대로, 둘레에 상자가 없을 때까지 방위를 조금씩 돌림
     // (그 둘레가 막혔으면 고리 안에서 반지름도 바꿈)
     let goalAngle = azimuth;
     let goalRadius = to;
     search: for (const dr of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2]) {
-      const r = Math.min(people.ring[1], Math.max(people.ring[0], to + dr));
+      const r = Math.min(ring[1], Math.max(ring[0], to + dr));
       for (let k = 0; k < 40; k++) {
         const a = azimuth + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.02;
         if (clearAt(Math.sin(a) * r, Math.cos(a) * r)) {
@@ -430,23 +434,60 @@ export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: rea
       }
     }
     const goal: [number, number] = [Math.sin(goalAngle) * goalRadius, Math.cos(goalAngle) * goalRadius];
-    goals.push(goal);
     const inner = people.emerge - 1.5;
-    const outer = people.ring[1] + 1.5;
-    const cells = routeOnField(
-      field,
-      start,
-      goal,
-      (x, z) => {
-        const r = Math.hypot(x, z);
-        return r >= inner && r <= outer && angleGap(Math.atan2(x, z), azimuth) <= route.sector;
-      },
-      route,
-    );
-    const path = smoothPath(field, cells, route.smooth);
+    const outer = ring[1] + 1.5;
+    const allowed = (x: number, z: number) => {
+      const r = Math.hypot(x, z);
+      return r >= inner && r <= outer && angleGap(Math.atan2(x, z), azimuth) <= route.sector;
+    };
+    // 높이 제한 아래로 나갈 수 있는 가장 좋은 후보(같은 칸은 한 번만 해 봄). 끝내 없으면 옛 방식(제한 없이 가장 낮은 틈)
+    const near = candidates(-0.8, 2);
+    let start: [number, number] = near[0].at;
+    let cells: Array<[number, number]> | null = null;
+    let outerStart = false;
+    for (const list of [near, candidates(2 + route.cell, people.emergeOuter)]) {
+      outerStart = list !== near;
+      const tried = new Set<number>();
+      for (const candidate of list) {
+        if (candidate.h > route.maxHeight) continue;
+        const key = Math.floor((candidate.at[1] - field.origin) / field.cell) * field.n + Math.floor((candidate.at[0] - field.origin) / field.cell);
+        if (tried.has(key)) continue;
+        tried.add(key);
+        if (tried.size > 24) break;
+        cells = findRoute(field, candidate.at, goal, allowed, route);
+        if (cells) {
+          start = candidate.at;
+          break;
+        }
+      }
+      if (cells) break;
+    }
+    if (!cells) cells = routeOnField(field, start, goal, allowed, { height: route.height, climb: route.climb });
+    goals.push(goal);
+    return { path: smoothPath(field, cells, route.smooth), outerStart, goalRadius };
+  };
+  return { field, landed, walkOut };
+}
+
+/**
+ * 사람 n명의 계획: 방위를 고르게 나누고 조금씩 흔들어, people 구간 앞쪽에 차례로 더미에서 나와 고리까지 갑니다.
+ * 나오는 자리는 자기 방위 둘레에서 가장 낮은 틈, 서는 자리는 둘레에 상자가 없는 고리 위의 점이고, 길은 그 사이의 높이 마당 위 최단 경로입니다.
+ * 빠르기는 걸음 범위에서 고르되, 늦으면 더 빨리(뛰기로) 걸어 people 구간 끝까지는 모두 고리에 닿습니다. 결정적이라 되감기·새로 고침에도 같습니다.
+ */
+export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE): PersonPlan[] {
+  const [p0, p1] = config.people;
+  const { landed, walkOut } = pileRouter(rubble, tiers, config, people);
+  const { stumble, walk, run } = people;
+  const reach = stumble.curve[stumble.curve.length - 1][1];
+  return Array.from({ length: n }, (_, j) => {
+    const azimuth = (j / Math.max(1, n)) * Math.PI * 2 + (hash01(j * 31 + 4) - 0.5) * (Math.PI / Math.max(1, n));
+    const to = lerp(people.ring[0], people.ring[1], hash01(j * 41 + 6));
+    const { path, outerStart, goalRadius } = walkOut(azimuth, to, people.ring);
     const length = path[path.length - 1].s;
     // 걸음과 빠르기: 늦으면 빠르게(걷기 → 뛰기), 그래도 늦으면 일찍 나옴
     let at = p0 + (p1 - p0) * people.startShare * hash01(j * 37 + 8);
+    // 더미 가장자리 쪽에서 나오는 사람은 탑이 다 무너진 뒤에(무너지는 동안 더미 밖에 먼저 서 있지 않게)
+    if (outerStart) at = Math.max(at, config.collapse[1] + 0.1);
     let gait: "Walk" | "Run" = hash01(j * 47 + 2) < run.share ? "Run" : "Walk";
     let speed = gait === "Run" ? lerp(run.speed[0], run.speed[1], hash01(j * 53 + 3)) : lerp(walk.speed[0], walk.speed[1], hash01(j * 53 + 3));
     const rest = Math.max(0, length - reach);
@@ -487,6 +528,39 @@ export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: rea
       idleOffset: hash01(j * 59 + 7) * people.idle.duration,
     };
   });
+}
+
+/** NPC가 사람들 맨 앞에서 나가는 길(Phase 14a): 사람들과 같은 길 찾기(pileRouter, 높이 제한 포함)와 나오는 시각(at), 빠르기(m/s) */
+export interface LeadPlan {
+  path: PathPoint[];
+  length: number;
+  at: number;
+  speed: number;
+}
+
+/**
+ * NPC의 이끄는 길: 방위 azimuth(캐릭터를 옮긴 땅의 자리 쪽)에서 사람들처럼 더미 속 틈에서 나와 땅의 자리 앞(groundDistance − 3m)까지.
+ * 사람들보다 조금 먼저(people 시작 − 0.6초) 나오되, 지나는 칸의 TV가 다 내려앉은 뒤에 그 칸을 지납니다. 빠르기는 walkSpeed의 1.4배(늦으면 people 끝에 닿게 더 빨리).
+ */
+export function leadPlan(azimuth: number, rubble: readonly RubblePlan[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE): LeadPlan {
+  const { landed, walkOut } = pileRouter(rubble, tiers, config, people);
+  const stop = config.groundDistance - 3;
+  const { path, outerStart } = walkOut(azimuth, stop, [stop, stop]);
+  const length = path[path.length - 1].s;
+  const speed = people.walkSpeed * 1.4;
+  // 더미 가장자리 쪽에서 나오면 사람들처럼 탑이 다 무너진 뒤에
+  let at = outerStart ? Math.max(config.people[0] - 0.6, config.collapse[1] + 0.1) : config.people[0] - 0.6;
+  for (let k = 0; k < path.length; k += 4) at = Math.max(at, fieldHeight(landed, path[k].x, path[k].z) - path[k].s / speed);
+  // 사람들이 다 나올 때(people 끝)까지는 땅의 자리 앞에 닿게(먼 길이면 조금 빨리)
+  return { path, length, at, speed: Math.max(speed, length / Math.max(0.5, config.people[1] - at)) };
+}
+
+/** E에서 NPC의 자리(발 높이 포함): 나오기 전에는 숨김, 나올 때 사람들처럼 틈 아래에서 솟아 나옴(rise) */
+export function leadPose(plan: LeadPlan, e: number, people = PEOPLE): { x: number; y: number; z: number; yaw: number; walking: boolean; visible: boolean } {
+  const s = Math.min(plan.length, Math.max(0, plan.speed * (e - plan.at)));
+  const p = pathAt(plan.path, s);
+  const rise = smooth((e - plan.at) / people.rise.seconds);
+  return { x: p.x, y: p.y - people.rise.depth * (1 - rise), z: p.z, yaw: p.heading, walking: e >= plan.at && s < plan.length, visible: e >= plan.at };
 }
 
 export interface PersonPose {
