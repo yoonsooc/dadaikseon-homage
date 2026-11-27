@@ -11,7 +11,10 @@ import { NOISE } from "../config/noise.ts";
 export const BOT = {
   /** 아직 나오지 않음(그리지 않음) */
   dormant: 0,
-  /** 하늘의 갈라진 판에서 떨어지는 중(구르기 자세) */
+  /**
+   * 화면에서 나와 땅으로 내려오는 중(Phase 16c). stepCrowd에 emerge(lib/screenBots의 길)를 주면 나온 뒤의 시각 age만의 함수로
+   * 자리가 정해지고(age < 0이면 아직 화면 속에서 기다림, 그리지 않음), 주지 않으면 예전처럼 중력으로 떨어집니다.
+   */
   falling: 1,
   /** 땅 위에서 걷거나 서 있음 */
   walking: 2,
@@ -33,6 +36,8 @@ export interface Crowd {
   phase: Float32Array;
   /** 키 배율 */
   scale: Float32Array;
+  /** falling 봇이 화면에서 나온 뒤의 시각(s). 0보다 작으면 아직 기다림(Phase 16c) */
+  age: Float32Array;
   state: Uint8Array;
   /** 1이면 물리(Rapier)가 자리를 씀 */
   physical: Uint8Array;
@@ -58,6 +63,7 @@ export function createCrowd(capacity: number): Crowd {
     heading: new Float32Array(capacity),
     phase: new Float32Array(capacity),
     scale,
+    age: new Float32Array(capacity),
     state: new Uint8Array(capacity),
     physical: new Uint8Array(capacity),
     size: 0,
@@ -77,13 +83,15 @@ export interface Spawn {
   vz: number;
   heading: number;
   state: typeof BOT.falling | typeof BOT.walking;
+  /** falling 봇의 처음 시각(s). 음수면 그만큼 기다렸다가 나옴. 없으면 0 */
+  age?: number;
 }
 
 /**
  * 나와 있어야 하는 수를 n으로 맞춥니다. 새로 나오는 봇은 spawn(id, burst)으로 자리를 받고(burst: 이번에 한꺼번에 나오는 수가 많음),
  * n 밖으로 밀려난 봇은 dormant로 돌아갑니다(되감기). removed인 봇은 건드리지 않습니다. 반환: 이번에 새로 나온 봇의 번호들
  */
-export function setCrowdSize(crowd: Crowd, n: number, spawn: (id: number, burst: boolean) => Spawn, burstLimit = NOISE.bots.burst): number[] {
+export function setCrowdSize(crowd: Crowd, n: number, spawn: (id: number, burst: boolean) => Spawn, burstLimit: number = NOISE.bots.burst): number[] {
   const target = Math.max(0, Math.min(crowd.capacity, Math.floor(n)));
   const born: number[] = [];
   let fresh = 0;
@@ -103,6 +111,7 @@ export function setCrowdSize(crowd: Crowd, n: number, spawn: (id: number, burst:
       crowd.vz[i] = s.vz;
       crowd.heading[i] = s.heading;
       crowd.phase[i] = fract(i * 0.618034);
+      crowd.age[i] = s.age ?? 0;
       crowd.state[i] = s.state;
       born.push(i);
     } else if (state !== BOT.dormant) {
@@ -154,11 +163,21 @@ export function liveIds(crowd: Crowd, fromX?: number, fromZ?: number): number[] 
  * 점령 정도: (x, z)에서 반지름 radius 안에 땅 위에 선 봇 수와, 그 원을 꽉 채우는 수(봇 하나가 차지하는 넓이 area) 대비 비율.
  * 나중 Phase에서 비율이 문턱을 넘으면 캐릭터 이동을 잠급니다(occupationLocked). 지금은 재기만 합니다.
  */
-export function occupancy(crowd: Crowd, x: number, z: number, radius: number, area: number = NOISE.bots.prewarm.area): { count: number; ratio: number } {
+export function occupancy(
+  crowd: Crowd,
+  x: number,
+  z: number,
+  radius: number,
+  area: number = NOISE.bots.prewarm.area,
+  /** 캐릭터 발의 높이(m). 주면 높이 차가 yRange보다 큰 봇은 세지 않습니다(탑 위의 캐릭터를 땅의 봇이 점령하지 않게, Phase 16c 뒤) */
+  y?: number,
+  yRange = OCCUPY_Y_RANGE,
+): { count: number; ratio: number } {
   const r2 = radius * radius;
   let count = 0;
   for (let i = 0; i < crowd.capacity; i++) {
     if (crowd.state[i] !== BOT.walking) continue;
+    if (y !== undefined && Math.abs(crowd.y[i] - y) > yRange) continue;
     const dx = crowd.x[i] - x;
     const dz = crowd.z[i] - z;
     if (dx * dx + dz * dz <= r2) count++;
@@ -166,6 +185,9 @@ export function occupancy(crowd: Crowd, x: number, z: number, radius: number, ar
   const capacity = Math.max(1, (Math.PI * r2) / area);
   return { count, ratio: count / capacity };
 }
+
+/** 점령을 셀 때 캐릭터 발과 봇 발의 높이 차 상한(m): 받침대(0.75m) 위는 세고, 탑의 단·계단 위(2m 넘음)는 세지 않습니다 */
+export const OCCUPY_Y_RANGE = 1.6;
 
 /**
  * 점령 잠금의 판정(나중 Phase용, 히스테리시스): 잠기지 않았으면 ratio ≥ lockAt에서 잠기고, 잠겼으면 ratio < releaseAt에서 풀립니다.
@@ -194,6 +216,56 @@ export interface CrowdTarget {
    * 카메라와 캐릭터 사이가 비고, 무리가 화면 아래를 자갈 더미처럼 메우지 않습니다. 없으면 비키지 않습니다.
    */
   view?: { x: number; z: number };
+  /** 화면에서 나오는 봇의 길(Phase 16c). 주면 falling 봇은 이 길을 따라 내려오고, 없으면 중력으로 떨어집니다 */
+  emerge?: EmergeFn;
+}
+
+/** 화면에서 나오는 봇의 자리(emerge가 채움). done이면 땅에 닿아 무리에 들어감(vx·vz로 걷기 시작) */
+export interface EmergePose {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  vx: number;
+  vz: number;
+  done: boolean;
+}
+
+/** 봇 번호와 나온 뒤의 시각(s) → 자리. 순수 함수여야 합니다(lib/screenBots의 emergePose) */
+export type EmergeFn = (id: number, age: number, out: EmergePose) => void;
+
+const POSE: EmergePose = { x: 0, y: 0, z: 0, heading: 0, vx: 0, vz: 0, done: false };
+
+/** falling 봇 하나를 길(emerge)대로 dt만큼 옮김. 땅에 닿으면 walking으로 바꿈 */
+function stepOne(crowd: Crowd, i: number, step: number, emerge: EmergeFn): void {
+  const age = crowd.age[i] + step;
+  crowd.age[i] = age;
+  if (age < 0) return;
+  emerge(i, age, POSE);
+  crowd.x[i] = POSE.x;
+  crowd.y[i] = POSE.y;
+  crowd.z[i] = POSE.z;
+  crowd.heading[i] = POSE.heading;
+  crowd.phase[i] = fract(crowd.phase[i] + step);
+  if (POSE.done) {
+    crowd.y[i] = 0;
+    crowd.vx[i] = POSE.vx;
+    crowd.vy[i] = 0;
+    crowd.vz[i] = POSE.vz;
+    crowd.state[i] = BOT.walking;
+  }
+}
+
+/** 화면에서 나오는 봇만 옮김(탈출 결말처럼 무리의 걷기는 멈췄을 때). 걷는 봇은 건드리지 않습니다 */
+export function stepEmerging(crowd: Crowd, dt: number, emerge: EmergeFn): void {
+  if (!(dt > 0)) return;
+  const step = Math.min(dt, 0.05);
+  for (let i = 0; i < crowd.capacity; i++) if (crowd.state[i] === BOT.falling && !crowd.physical[i]) stepOne(crowd, i, step, emerge);
+}
+
+/** 아직 화면 속에서 기다리는 봇인지(그리지 않음) */
+export function waiting(crowd: Crowd, i: number): boolean {
+  return crowd.state[i] === BOT.falling && crowd.age[i] < 0;
 }
 
 const GRAVITY = 9.81;
@@ -228,6 +300,10 @@ export function stepCrowd(crowd: Crowd, target: CrowdTarget, dt: number, config 
     const state = crowd.state[i];
     if (state === BOT.falling) {
       if (crowd.physical[i]) continue;
+      if (target.emerge) {
+        stepOne(crowd, i, step, target.emerge);
+        continue;
+      }
       crowd.vy[i] -= GRAVITY * step;
       crowd.x[i] += crowd.vx[i] * step;
       crowd.y[i] += crowd.vy[i] * step;

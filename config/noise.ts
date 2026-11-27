@@ -33,15 +33,15 @@ export const NOISE = {
     arrive: 1.0,
     /** 공간 해시 칸(m) */
     cell: 0.5,
-    /** 탑 밑동의 문: 방위(rad, 0이 +Z), 문 너비·높이(m). 봇은 문 앞에서 바깥으로 나옵니다 */
-    doors: [0.55, 2.65, -1.9] as const,
-    doorSize: [1.3, 1.7] as const,
-    /** 하늘의 갈라지는 판: 자리(m), 판 크기(m), 갈라지는 l 구간 */
-    gate: { position: [-13, 17, 9] as const, size: [7, 4.2] as const, open: [0.0, 0.06] as const },
-    /** 봇이 나오는 곳의 차례: 문 셋 + 하늘(3). 다섯째마다 하늘에서 떨어집니다 */
+    /** 봇이 나오는 곳(Phase 16c): 다섯째마다 하늘의 오류 화면, 나머지는 탑의 오류 화면(lib/screenBots의 botSource) */
     skyEvery: 5,
-    /** 한 프레임에 이보다 많이 태어나면(큰 점프·?era=) 문에서 나오지 않고 캐릭터 둘레에 바로 섭니다 */
+    /** setCrowdSize의 기본 한도: 한 번에 이보다 많이 태어나면 burst(테스트·다른 호출용). 장면(Noise.tsx)은 아래 jump로 고릅니다 */
     burst: 12,
+    /**
+     * 한 프레임에 진행률이 이보다 많이 앞으로 가거나(큰 점프·?era=) 뒤로 갔다 오면, 새 봇은 화면에서 나오지 않고 캐릭터 둘레에 바로 섭니다.
+     * 그보다 작은 스크롤이면 두 배로 늘 때 한꺼번에 태어난 봇도 화면에서 하나씩(emerge.stagger) 나옵니다. [추정]
+     */
+    jump: 0.02,
     /** 바로 설 때의 원판: 안쪽 반지름과 한 마리당 넓이(m²) */
     prewarm: { inner: 1.0, area: 0.28 },
     /** 몸이 이보다 느리면 서 있는 자세(m/s) */
@@ -51,6 +51,41 @@ export const NOISE = {
      * 0.82 무렵 640마리가 화면 아래를 자갈 더미처럼 메우던 것을 풀어 캐릭터와 둘레의 봇이 한 마리씩 읽히게 합니다. [추정]
      */
     viewCone: { reach: 7.5, cos: 0.8, strength: 8 },
+  },
+  /**
+   * ① 오류 화면과 화면에서 나오는 봇(Phase 16c, 7b 문과 하늘 판을 대신함). 계산은 lib/screenBots.ts, 그림은 components/canvas/errorScreens.ts.
+   * 7b가 시작하면(l 0, 썸네일은 이미 꺼져 gradient) 화면이 하나씩 우리 오류 그림으로 바뀝니다. 화면 i가 바뀌는 l은 고정 난수의 차례(rank)로
+   * start + span × (rank / (n − 1))^(1 / curve)이고(앞쪽은 드문드문, 뒤로 갈수록 촘촘), 봇이 나올 수 있는 화면(낮은 단)은 key에 bias를 곱해 먼저 바뀝니다.
+   */
+  errors: {
+    tower: { start: 0, span: 0.62, curve: 1.6, bias: 0.45 },
+    sky: { start: 0, span: 0.5, curve: 1.2, bias: 0.4 },
+    /** 오류 그림의 가짓수(errorScreens.ts의 ERROR_DESIGNS와 같아야 함) */
+    variants: 4,
+  },
+  emerge: {
+    /** 한꺼번에 태어난 봇이 화면에서 나오기까지 기다리는 시각의 상한(s). 봇마다 고정 난수 × 이 값 */
+    stagger: 3.2,
+    /** 봇이 나오는 탑 화면: 이 단까지(0부터), 계단으로 밀려 나오지 않은 보통 TV만 */
+    towerTiers: 2,
+    /** 화면 면에서 밀고 나오는 시각(s)과 화면 안쪽·바깥쪽 거리(m) */
+    push: { seconds: 0.7, from: -0.3, to: 0.42 },
+    /** 탑에서 뛰어내려 닿는 곳: 밑단 바깥 반지름 + inner ~ + inner + spread(m), 방위 흔들림(rad) */
+    land: { inner: 0.7, spread: 1.8, turn: 0.12 },
+    /** 뛰어내리는 시각: 자유 낙하 시각 × stretch + extra(s)를 [min, max]로 자름. 위로 조금 뛰어올랐다 떨어집니다 */
+    drop: { stretch: 1.1, extra: 0.25, min: 0.45, max: 1.8 },
+    /** 땅에 닿은 뒤 바깥으로 걸어 나오는 빠르기(m/s) */
+    walkOut: 1.2,
+    gravity: 9.81,
+    /** 하늘 화면: 고르는 조건(탑 축에서 수평 거리 상한 m, 화면이 탑 쪽을 보는 정도 cos의 하한), 면 위 흩어짐(폭·높이의 몫) */
+    sky: { maxRadius: 80, facing: 0.2, spread: 0.3, push: { seconds: 0.9, from: -0.4, to: 1.4 } },
+    /**
+     * 하늘에서 나오는 봇의 키 배율: 화면 높이에서 scale배(폭 12~26m 화면에서 0.6m 봇은 60m 밖에서 몇 px라 보이지 않음, Phase 16c 브라우저 확인)이고
+     * 내려오며 1배로 줄어 땅에 닿을 때는 다른 봇과 같습니다. [추정]
+     */
+    skyScale: 4,
+    /** 하늘에서 내려앉는 곳의 반지름 범위(m)와 시각(base + perRootMeter × √높이, s). 천천히 떠 내려옵니다(살랑임 sway m) */
+    float: { land: [12, 26] as const, base: 1.2, perRootMeter: 0.45, sway: 0.8 },
   },
   /** ① 스팸 댓글 블록 */
   spam: {

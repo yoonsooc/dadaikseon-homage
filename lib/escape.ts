@@ -115,11 +115,6 @@ export function escapeDawn(e: number, config = ESCAPE): number {
   return smooth(window01(e, config.dawn.at));
 }
 
-/** 결말의 새벽에 7b의 하늘 판과 탑 밑동의 문이 걷히는 몫(1 다 보임 → 0 숨김). 새벽 dawn(0~1)만의 함수라 되감으면(dawn 0) 다시 보임 */
-export function gateFade(dawn: number, config = ESCAPE): number {
-  return 1 - smooth(dawn / config.dawn.gateFade);
-}
-
 /**
  * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리, 7b의 복제 포함)이 보이는지(Phase 14a). 새벽이 skyHide만큼 밝아지면 숨김:
  * 아직 어두운 하늘에 검은 상자가 묻혀 있을 때 사라져, 밝아진 새벽 하늘에 두꺼운 검은 네모로 남지 않음. 새벽만의 함수라 되감으면(새벽 0) 다시 보임

@@ -32,6 +32,9 @@ import { eraLight } from "./eraSignals";
 import { NOISE_LEVEL, noiseSignals, setInstances } from "./noiseSignals";
 import { MOTIF_COUNT, createCyberArt, motifUv } from "./cyberPattern";
 import type { GradientAtlas } from "./gradientAtlas";
+import { countUpTo, errorLocal } from "@/lib/screenBots";
+import { SKY_ERRORS, SKY_VARIANT } from "./errorPlan";
+import { errorTextures } from "./errorScreens";
 
 // 하늘: 탑 위의 거대 스크린과 그 뒤의 사이버 무늬. 둘 다 장식이라 포인터를 받지 않고(raycast 없음),
 // 멀리 있어도 또렷하도록 안개를 받지 않습니다(fog = false). 재질은 내장 재질만 씁니다.
@@ -102,6 +105,77 @@ function StaticInstances({ geometry, matrices, children }: { geometry: BufferGeo
 }
 
 const NO_VIDEOS: TrendVideo[] = [];
+
+/** 하늘 오류 겹을 그림 판 앞으로 띄우는 거리(m). 스크린 폭 12~26m에 비해 작아 옆에서 봐도 떠 보이지 않습니다 [추정] */
+const SKY_ERROR_LIFT = 0.3;
+
+/** 하늘 오류 겹의 묶음: (모양, 그림)마다 바뀌는 차례의 화면 행렬과 그 l */
+const SKY_ERROR_GROUPS = (() => {
+  const groups = new Map<string, { geometry: BufferGeometry; variant: number; matrices: Matrix4[]; at: number[] }>();
+  for (const index of SKY_ERRORS.order) {
+    const screen = SKY_SCREENS[index];
+    if (!screen) continue;
+    const { geometry, matrix: face } = faceOf(screen);
+    // 그림 판보다 법선 쪽으로 띄움(먼 거리에서 polygonOffset만으로는 깊이가 겹쳐 가려질 수 있음)
+    const matrix = new Matrix4().makeTranslation(new Vector3(...screen.normal).multiplyScalar(SKY_ERROR_LIFT)).multiply(face);
+    const variant = SKY_VARIANT[index];
+    const key = `${screen.model}:${variant}`;
+    const group = groups.get(key) ?? { geometry, variant, matrices: [], at: [] };
+    group.matrices.push(matrix);
+    group.at.push(SKY_ERRORS.at[index]);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+})();
+
+/**
+ * 하늘 스크린의 오류 겹(Phase 16c): 7b가 시작하면 거대 스크린도 하나씩 우리 오류 그림으로 바뀝니다(lib/screenBots, 차례 errorPlan).
+ * 그림 판(gradient) 위에 polygonOffset으로 얹고, (모양, 그림)마다 InstancedMesh 하나(드로 콜 여덟 이하)에 앞에서부터 count만 그립니다.
+ * 7c에 그림 묶음(faces)이 숨으면 함께 숨습니다.
+ */
+function SkyErrors() {
+  const textures = useMemo(() => errorTextures(), []);
+  const meshes = useRef<Array<InstancedMesh | null>>([]);
+  const shown = useRef<number[]>([]);
+  useLayoutEffect(() => {
+    SKY_ERROR_GROUPS.forEach((group, g) => {
+      const mesh = meshes.current[g];
+      if (!mesh) return;
+      group.matrices.forEach((matrix, slot) => mesh.setMatrixAt(slot, matrix));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.computeBoundingSphere();
+      setInstances(mesh, 0);
+    });
+  }, []);
+  useFrame(() => {
+    const store = useGridStore.getState();
+    const booting = store.boot.marks.frame === undefined;
+    const l = errorLocal(store.era.progress);
+    SKY_ERROR_GROUPS.forEach((group, g) => {
+      const count = booting ? 1 : l < 0 ? 0 : countUpTo(group.at, l);
+      if (shown.current[g] === count) return;
+      shown.current[g] = count;
+      setInstances(meshes.current[g], count);
+    });
+  });
+  return (
+    <>
+      {SKY_ERROR_GROUPS.map((group, g) => (
+        <instancedMesh
+          key={g}
+          ref={(mesh) => {
+            meshes.current[g] = mesh;
+          }}
+          args={[group.geometry, undefined, group.matrices.length]}
+          raycast={NO_RAYCAST}
+          dispose={null}
+        >
+          <meshBasicMaterial map={textures[group.variant] ?? null} toneMapped={false} fog={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-6} />
+        </instancedMesh>
+      ))}
+    </>
+  );
+}
 
 /** Trend 썸네일을 띄운 거대 스크린 하나(원본 그대로: 톤 매핑·안개·덮개 없음). 불러오기 전과 실패하면 어두운 유리입니다. */
 function TrendFace({ screen, videoId }: { screen: SkyScreen; videoId: string }) {
@@ -294,6 +368,7 @@ export function SkyScreens({ atlas, trends: allTrends, overlay }: { atlas: Gradi
       {groups.posters.map(({ screen, videoId }, index) => (
         <TrendFace key={index} screen={screen} videoId={videoId} />
       ))}
+      <SkyErrors />
       </group>
       {/* 브라운관 TV 화면 위의 주사선·비네트 덮개(타워 TV와 같은 그림). crtOverlay.tsx의 재질(유리 반사 없는 쪽)과 같고 안개만 끕니다.
           덮개 그림의 RGB에 구운 타워용 유리 반사는 검은 재질 색으로 지웁니다. */}

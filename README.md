@@ -113,7 +113,7 @@ npm run lint
 | `?time=night` `dawn` `day` `dusk` | 네 시점의 이름으로 고정(0시, 6시, 13시, 19시) |
 | `?sky=off` | 거대 스크린과 사이버 무늬를 끔(비용 비교용). 낮·밤 색은 그대로 바뀜 |
 | `?intro=off` | 시작 연출 없이 바로 시작 자세에서 조작 가능. **검증 스크립트는 이 인자로 엶**(연출 자체를 볼 때만 뺌) |
-| `?era=0.9`, `?era=7b` | 조작 단계가 되면 그 진행률(0~1)의 스크롤 위치로 옮김. 글자가 든 구간 id(`5c`, `7b`, `7c` …)를 주면 그 구간의 시작. 시기별 확인용(0.62부터 미래 세계. 바로 옮기므로 미래로 넘어가는 장면은 돌지 않고, 7b의 봇·블록은 문에서 나오지 않고 캐릭터 둘레에 바로 섬) |
+| `?era=0.9`, `?era=7b` | 조작 단계가 되면 그 진행률(0~1)의 스크롤 위치로 옮김. 글자가 든 구간 id(`5c`, `7b`, `7c` …)를 주면 그 구간의 시작. 시기별 확인용(0.62부터 미래 세계. 바로 옮기므로 미래로 넘어가는 장면은 돌지 않고, 7b의 봇·블록은 오류 화면에서 나오지 않고 캐릭터 둘레에 바로 섬) |
 | `?surface=full` `?surface=lite` `?surface=off` | 표면 질감 텍스처의 등급(기본: 데스크톱 full, 터치 기기 lite = 작은 알베도·노멀 맵 없음). off는 받지 않고 이전 그림으로(비용 비교용) |
 | `?lod=0` `?lod=1` | 원작 탑의 CRT 지오메트리 단계를 고정(기본: 데스크톱 0, 터치 기기 1). 비용 비교용 |
 | `?renderer=none` | 렌더러를 만들지 않음. WebGL·WebGPU를 못 쓰는 브라우저처럼 불러오기 화면이 3D 없는 안내로 바뀌는지 확인하는 용도 |
@@ -234,7 +234,8 @@ npm run lint
 
 미래 세계의 진행률 0.70 ~ 0.92(7b)에서 메시지의 균열 세 가지가 장면 셋으로 차례로 쌓이고(앞 장면은 사라지지 않음), 0.92(7c)에서 한순간에 멈춥니다. 사양은 PRD 2.9절, 과정과 측정은 `docs/report/1126/phase-13b.md`. 값은 `config/noise.ts`.
 
-- **① 증식**: 탑 밑동의 문 셋과 하늘의 갈라지는 판에서 봇 「방울」이 쏟아져 나와 캐릭터에게 몰려듭니다. 수는 일정 간격마다 두 배(5 → 640, 휴대폰 160). 스팸 댓글 블록("좋아요", 반복 문구)이 비처럼 내려 캐릭터 둘레에 쌓입니다. 봇과 블록은 캐릭터를 막지 않고 캐릭터가 밀어냅니다(봇은 걷기보다 느림). 캐릭터 가까이의 봇 24마리(휴대폰 8)와 떨어지는 블록 24개(휴대폰 8)만 Rapier 몸입니다.
+- **오류 화면**(Phase 16c): 7b가 시작하면 탑과 하늘의 화면이 하나씩 우리가 그린 오류 그림(갈라진 재생 세모, NO SIGNAL, 멈춘 불러오기 고리, ERR 띠)으로 바뀝니다. 값은 `config/noise.ts`의 `errors`(차례)·`emerge`(봇의 길), 계산은 `lib/screenBots.ts`, 그림은 `components/canvas/errorScreens.ts`입니다.
+- **① 증식**: 봇 「방울」이 탑의 낮은 단 오류 화면에서 밀고 나와 뛰어내리고, 다섯째마다 하늘의 오류 화면에서 떠 내려와 캐릭터에게 몰려듭니다. 수는 일정 간격마다 두 배(5 → 640, 휴대폰 160). 스팸 댓글 블록("좋아요", 반복 문구)이 비처럼 내려 캐릭터 둘레에 쌓입니다. 봇과 블록은 캐릭터를 막지 않고 캐릭터가 밀어냅니다(봇은 걷기보다 느림). 캐릭터 가까이의 봇 24마리(휴대폰 8)와 떨어지는 블록 24개(휴대폰 8)만 Rapier 몸입니다.
 - **② 필터 버블**: 캐릭터가 마지막으로 다가간(또는 줌인한) 탑 화면의 그림이 둘레 화면으로 번지고, 먼 화면은 자극적인 원색으로 깜빡입니다(화면마다 1초에 2.2번 이하). 캐릭터 둘레에 반투명한 벌집 무늬 구가 생겨 바깥을 흐립니다.
 - **③ 과잉**: 탑 TV와 하늘 스크린이 스스로 복제되어 바깥으로 자라고(탑 600·하늘 48, 휴대폰 200·16), 넘친 TV가 떨어집니다. HUD의 `Load`가 넘쳐(`▲ Overload — Noise 133%`) 배경이 붉어집니다.
 - **7c 질문**: 모든 화면이 꺼지고 봇·블록·떨어지던 TV가 그 자리에 멈추며, 탑 꼭대기의 빨간 전구(1988의 보주)만 빛납니다. 질문과 원문, 출처·크레딧은 가운데 판에 있습니다. 위로 스크롤하면 노이즈가 돌아오고, 더 올리면 그대로 줄어듭니다.
@@ -294,7 +295,7 @@ components/canvas/      3D 장면
   gradientAtlas           gradient와 지지직 화면을 그리는 단일 숨은 WebGL 렌더러 → 텍스처
   Sky, cyberPattern       하늘의 거대 스크린과 사이버 무늬(7b ③의 하늘 복제, 7c의 꺼짐 포함)
   Escape, escapeSignals    탈출 결말(시간표·무너진 탑 더미·갇혀 있던 사람들), 깨기·점령·쓰러진 것의 충돌체 값. peopleModel·People(사람 모형과 그리기), npcModel(NPC 모습), envLight(환경맵 반사)
-  Noise, TowerNoise, NoisePhysics  7b 노이즈(봇 무리·문과 하늘의 판·스팸 블록·버블의 구·복제와 넘친 TV)와 7c의 빨간 전구, 탑 화면의 버블·깜빡임·꺼짐 겹, Rapier(지연 로드). botModel이 봇 부품·자세, noisePlan이 복제 계획, noiseSignals가 프레임 값
+  Noise, TowerNoise, NoisePhysics  7b 노이즈(봇 무리(오류 화면에서 나옴, errorPlan·errorScreens)·스팸 블록·버블의 구·복제와 넘친 TV)와 7c의 빨간 전구, 탑 화면의 버블·깜빡임·꺼짐 겹, Rapier(지연 로드). botModel이 봇 부품·자세, noisePlan이 복제 계획, noiseSignals가 프레임 값
   Player, Character, Npc, CameraRig, SceneLoader, field.ts, focus.ts …
 components/ui/          HudOverlay, HudHelp(한 줄 안내·게이지·점령 알림·손짓 안내), EraScroll(스크롤 → 시기, 진행 표시, 스크롤 잠금, 미래 장면 시작), ShiftSkip(장면의 레터박스·건너뛰기), TouchControls, LoadMonitor, SkyClock, UrlInputModal
 lib/                    순수 계산과 그 테스트(*.test.ts): era, eraTower, originalTower, hall, restoration, transition, morph, collapse, cinematic, noise, crowd, escape, hint, camera, tower, character, input, interaction, load, npc, sky, look, gradients, trends, youtube …

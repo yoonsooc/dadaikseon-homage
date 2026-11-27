@@ -14,7 +14,6 @@ import {
   crackRadius,
   escapeCutAt,
   escapeDawn,
-  gateFade,
   skyScreensShown,
   escapeGroundSpot,
   escapeShade,
@@ -362,22 +361,15 @@ test("둘레의 충돌체만 고름", () => {
   for (const c of near) assert.ok(Math.hypot(c.x, c.z) <= 3 + (c.kind === "box" ? Math.hypot(c.halfX, c.halfZ) : c.radius) + 1e-9);
 });
 
-test("결말의 새벽에 7b의 하늘 판·문이 걷힘: 새벽만의 함수, 되감으면 다시 보임(Phase 13d-2)", () => {
-  assert.equal(gateFade(0), 1);
+// Phase 16c: 7b의 하늘 판·문을 없애며 그 걷힘(gateFade)의 검사도 뺐습니다. 하늘 스크린의 숨김은 그대로 지킵니다.
+test("결말의 새벽에 하늘 스크린이 숨음: 새벽만의 함수, 되감으면 다시 보임(Phase 14a)", () => {
   // 하늘 스크린(Phase 14a): 새벽 전·되감은 뒤(0)에는 보이고, 새벽 하늘이 밝아지기 전(skyHide, 0.1 아래)에 숨음
   assert.equal(skyScreensShown(0), true);
   assert.equal(skyScreensShown(ESCAPE.dawn.skyHide), false);
   assert.equal(skyScreensShown(1), false);
   assert.ok(ESCAPE.dawn.skyHide > 0 && ESCAPE.dawn.skyHide <= 0.1, "어두울 때 숨김");
-  assert.equal(gateFade(ESCAPE.dawn.gateFade), 0);
-  assert.equal(gateFade(1), 0);
-  let last = 1;
-  for (let d = 0; d <= 1; d += 0.01) {
-    assert.ok(gateFade(d) <= last + 1e-12);
-    last = gateFade(d);
-  }
-  assert.equal(gateFade(escapeDawn(0)), 1, "연출 전·되감은 뒤");
-  assert.equal(gateFade(escapeDawn(ESCAPE.seconds)), 0, "연출 끝");
+  assert.equal(skyScreensShown(escapeDawn(0)), true, "연출 전·되감은 뒤");
+  assert.equal(skyScreensShown(escapeDawn(ESCAPE.seconds)), false, "연출 끝");
 });
 
 test("탑이 더미로 바뀌는 순간(Phase 15a): 조각은 탑에 그려진 몸·자리 그대로이고 큰 TV도 한 번만 키움", () => {

@@ -8,7 +8,6 @@ import {
   BoxGeometry,
   CanvasTexture,
   Color,
-  DoubleSide,
   Euler,
   InstancedBufferAttribute,
   Matrix4,
@@ -27,8 +26,10 @@ import { ESCAPE, OCCUPY } from "@/config/escape";
 import { CHASSIS_SIZE } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
-import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, type Spawn } from "@/lib/crowd";
-import { botVanishAt, escapeDawn, gateFade, restingBox, shatterAt, stepOccupation, vanishScale } from "@/lib/escape";
+import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, stepEmerging, waiting, type EmergeFn, type Spawn } from "@/lib/crowd";
+import { emergeDelay, emergePose, emergeScale } from "@/lib/screenBots";
+import { pathOf } from "./errorPlan";
+import { botVanishAt, escapeDawn, restingBox, shatterAt, stepOccupation, vanishScale } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
 import {
@@ -58,7 +59,7 @@ import { applyBody, useTowerBodies } from "./panelBodies";
 
 // 7b 노이즈의 세 장면과 7c 질문(「다다익선 오마주 시나리오」 2절 7b·7c, 「7b 노이즈의 세 장면」). 값은 config/noise.ts, 계산은 lib/noise.ts·lib/crowd.ts.
 // 모든 상태는 진행률의 함수(noiseAt)라 되감으면 그대로 줄어들고, 물리(NoisePhysics, Rapier, 지연 로드)는 앞으로 작게 넘을 때 태어난 것에만 얹습니다.
-// - ① 증식: 봇 「방울」 무리(부품마다 InstancedMesh, 스키닝·봇별 Object3D 없음), 탑 밑동의 문 셋과 하늘의 갈라지는 판, 스팸 댓글 블록(문구마다 InstancedMesh)
+// - ① 증식: 봇 「방울」 무리(부품마다 InstancedMesh, 스키닝·봇별 Object3D 없음), 탑·하늘의 오류 화면에서 나옴(Phase 16c, errorPlan·lib/screenBots), 스팸 댓글 블록(문구마다 InstancedMesh)
 // - ② 필터 버블: 캐릭터 둘레의 반투명 구(탑 화면의 같은 그림·깜빡임은 TowerNoise)
 // - ③ 과잉: 탑 TV가 바깥으로 복제되어 자람(섀시·화면 InstancedMesh 둘), 넘친 TV가 떨어짐. HUD Load는 LoadMonitor가 같은 진행률로 넘침
 // - 7c 질문: 노이즈의 시계가 멈추고(봇·블록·낙하가 그 자리에 멈춤) 화면이 모두 꺼지며 꼭대기 빨간 전구만 빛남. 조명·안개·배경도 어두워짐
@@ -74,8 +75,6 @@ const BOT_PRELOAD = 0.56;
 /** 물리 묶음을 붙이는 진행률(미래 세계에 들어선 뒤) */
 const PHYSICS_AT = 0.64;
 const GRAVITY = 9.81;
-const BASE = TOWER_TIERS[0];
-const GLOW = "#4cdbff";
 
 
 // ---------- 노이즈 상태(우선순위 -1: 탑·하늘·필드 TV의 겹보다 먼저) ----------
@@ -121,7 +120,7 @@ function useNoiseDirector() {
       const crowd = noiseSignals.crowd;
       // 필터 버블(② 반투명 구)이 선 뒤부터: 버블 안에서 서 있거나 들여다보는(줌인) 동안 둘러싸이면 잠김
       const active = live && state.active && state.sphere > 0 && escape === "idle" && store.shift === "idle" && store.stage === "ready";
-      const ratio = active && crowd ? occupancy(crowd, playerBody.x, playerBody.z, OCCUPY.radius, OCCUPY.area).ratio : 0;
+      const ratio = active && crowd ? occupancy(crowd, playerBody.x, playerBody.z, OCCUPY.radius, OCCUPY.area, playerBody.y).ratio : 0;
       escapeSignals.occupy = stepOccupation(escapeSignals.occupy, { active, ratio, speed: Math.hypot(playerBody.vx, playerBody.vz), dt });
       noiseSignals.occupancy = ratio;
       const locked = escapeSignals.occupy.locked;
@@ -146,45 +145,31 @@ function useNoiseDirector() {
 
 // ---------- ① 봇 ----------
 
-const DOORS = NOISE.bots.doors.map((azimuth) => {
-  const r = BASE.outerRadius + 0.35;
-  return { azimuth, x: Math.sin(azimuth) * r, z: Math.cos(azimuth) * r };
-});
-const GATE = NOISE.bots.gate;
-
-/** 봇 id가 나오는 곳: 다섯째마다 하늘의 판, 나머지는 문 셋 */
+/**
+ * 봇 id가 나오는 곳(Phase 16c): 다섯째마다 하늘의 오류 화면, 나머지는 탑의 낮은 단 오류 화면(errorPlan의 pathOf, lib/screenBots).
+ * 화면 면 안쪽에서 기다렸다가(emergeDelay) 밀고 나와 땅으로 내려옵니다. 큰 점프·?era=·동작 줄이기에서는 캐릭터 둘레에 바로 섭니다.
+ */
 function spawnBot(id: number, burst: boolean, crowdSize: number): Spawn {
-  if (burst || noiseSignals.reduced) {
+  const path = burst || noiseSignals.reduced ? null : pathOf(id);
+  if (!path) {
     const spot = prewarmSpot(id, crowdSize, playerBody.x, playerBody.z);
     return { ...spot, y: 0, vx: 0, vy: 0, vz: 0, state: BOT.walking };
   }
-  const jitter = (k: number) => hash01(id * 13 + k) - 0.5;
-  if (id % NOISE.bots.skyEvery === NOISE.bots.skyEvery - 1) {
-    return {
-      x: GATE.position[0] + jitter(1) * GATE.size[0] * 0.5,
-      y: GATE.position[1] - 0.6,
-      z: GATE.position[2] + jitter(2) * 0.6,
-      vx: jitter(3) * 2,
-      vy: 0.5,
-      vz: jitter(4) * 2 + 1,
-      heading: jitter(5) * 6,
-      state: BOT.falling,
-    };
-  }
-  const door = DOORS[id % DOORS.length];
-  const out = [Math.sin(door.azimuth), Math.cos(door.azimuth)];
-  const side = jitter(6) * NOISE.bots.doorSize[0];
-  return {
-    x: door.x + out[1] * side,
-    y: 0,
-    z: door.z - out[0] * side,
-    vx: out[0] * 1.4,
-    vy: 0,
-    vz: out[1] * 1.4,
-    heading: door.azimuth,
-    state: BOT.walking,
-  };
+  const [x, y, z] = path.from;
+  return { x, y, z, vx: 0, vy: 0, vz: 0, heading: path.heading, state: BOT.falling, age: -emergeDelay(id) };
 }
+
+/** 봇 id의 나온 뒤 시각 → 자리(lib/screenBots의 emergePose) */
+const emerge: EmergeFn = (id, age, out) => {
+  const path = pathOf(id);
+  if (!path) {
+    out.done = true;
+    out.vx = 0;
+    out.vz = 0;
+    return;
+  }
+  emergePose(path, age, out);
+};
 
 /** 봇 행렬(이동 · Y 회전 · 배율) × 부품 행렬 p(열 우선)를 out의 at 자리에 씀 */
 function writeBotPart(out: Float32Array, at: number, x: number, y: number, z: number, heading: number, s: number, p: Float32Array, po: number) {
@@ -212,7 +197,7 @@ function Bots() {
   const [model, setModel] = useState<BotModel | null>(null);
   const group = useRef<Group>(null);
   const meshes = useRef<Array<InstancedMesh | null>>([]);
-  const memo = useRef({ key: -1, compiled: false });
+  const memo = useRef({ key: -1, compiled: false, progress: -1 });
   /** 그리는 프레임에서 고쳐 쓰는 모델(빛 띠 세기). 화면에 붙이는 것은 model 상태 */
   const live = useRef<BotModel | null>(null);
 
@@ -277,14 +262,24 @@ function Bots() {
     if (!state.active) {
       setCrowdSize(crowd, 0, () => spawnBot(0, true, 1));
       list.forEach((mesh) => setInstances(mesh, 0));
+      memo.current.progress = -1;
       return;
     }
-    setCrowdSize(crowd, state.bots, (id, burst) => spawnBot(id, burst, state.bots));
-    if (!state.quiet && !noiseSignals.reduced && useGridStore.getState().escape === "idle") {
+    // 큰 점프(?era=·빠른 스크롤·처음 들어섬)면 새 봇은 캐릭터 둘레에 바로, 작은 스크롤이면 모두 화면에서 나옴(Phase 16c)
+    const progress = useGridStore.getState().era.progress;
+    const before = memo.current.progress;
+    memo.current.progress = progress;
+    const jump = before < 0 || progress < before || progress - before > NOISE.bots.jump;
+    setCrowdSize(crowd, state.bots, (id, burst) => spawnBot(id, burst, state.bots), jump ? 0 : Number.POSITIVE_INFINITY);
+    const escaping = useGridStore.getState().escape !== "idle";
+    if (!state.quiet && !noiseSignals.reduced && !escaping) {
       // 카메라 쪽 부채꼴은 비켜 둠(캐릭터와 둘레의 봇이 읽히게)
       const vx = -Math.sin(followView.yaw);
       const vz = -Math.cos(followView.yaw);
-      stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3, view: { x: vx, z: vz } }, delta);
+      stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3, view: { x: vx, z: vz }, emerge }, delta);
+    } else if (escaping && !noiseSignals.reduced) {
+      // 탈출 중에도 화면에서 나오던 봇은 땅까지 내려옴(공중에 멈춰 있지 않게)
+      stepEmerging(crowd, delta, emerge);
     }
     model.glow.emissiveIntensity = state.quiet ? 0.04 : 1.6;
     model.body.color.setScalar(state.quiet ? 0.45 : 1);
@@ -297,13 +292,16 @@ function Bots() {
     const rank = useGridStore.getState().escape !== "idle" ? escapeSignals.botRank : null;
     for (let i = 0; i < crowd.capacity; i++) {
       const s = crowd.state[i];
-      if (s !== BOT.walking && s !== BOT.falling) continue;
+      if ((s !== BOT.walking && s !== BOT.falling) || waiting(crowd, i)) continue;
       const speed = Math.hypot(crowd.vx[i], crowd.vz[i]);
-      const frames = s === BOT.falling ? model.tumble : noiseSignals.reduced || speed < NOISE.bots.idleSpeed ? null : model.run;
+      // 화면에서 밀고 나오는 동안은 달리기, 뛰어내리거나 떠 내려오는 동안은 구르기
+      const pushing = s === BOT.falling && crowd.age[i] < (pathOf(i)?.push ?? 0);
+      const frames = pushing ? model.run : s === BOT.falling ? model.tumble : noiseSignals.reduced || speed < NOISE.bots.idleSpeed ? null : model.run;
       const pose = frames ? frames[Math.floor(crowd.phase[i] * frames.length) % frames.length] : model.rest;
       const vanish = rank && rank[i] >= 0 ? vanishScale(escapeSignals.elapsed, botVanishAt(rank[i], escapeSignals.botTotal)) : 1;
       if (vanish <= 0.001) continue;
-      const scale = crowd.scale[i] * vanish;
+      const path = s === BOT.falling ? pathOf(i) : null;
+      const scale = crowd.scale[i] * vanish * (path ? emergeScale(path, crowd.y[i]) : 1);
       for (let p = 0; p < parts.length; p++) {
         const mesh = list[p];
         if (mesh) writeBotPart(mesh.instanceMatrix.array as Float32Array, slot * 16, crowd.x[i], crowd.y[i], crowd.z[i], crowd.heading[i], scale, pose, p * 16);
@@ -321,7 +319,7 @@ function Bots() {
         let k = 0;
         for (let i = 0; i < crowd.capacity; i++) {
           const s = crowd.state[i];
-          if (s === BOT.walking || s === BOT.falling) mesh.setColorAt(k++, tints[i]);
+          if ((s === BOT.walking || s === BOT.falling) && !waiting(crowd, i)) mesh.setColorAt(k++, tints[i]);
         }
         mesh.instanceColor.needsUpdate = true;
       }
@@ -348,118 +346,7 @@ function Bots() {
   );
 }
 
-// ---------- ① 문과 하늘의 갈라지는 판 ----------
-
-const BOX = new BoxGeometry(1, 1, 1);
 const PLANE = new PlaneGeometry(1, 1);
-
-function gateTexture(): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 160;
-  const g = canvas.getContext("2d")!;
-  g.fillStyle = "#0a1020";
-  g.fillRect(0, 0, 256, 160);
-  g.strokeStyle = "rgba(76, 219, 255, 0.55)";
-  g.lineWidth = 2;
-  for (let x = 8; x < 256; x += 24) {
-    g.beginPath();
-    g.moveTo(x, 0);
-    g.lineTo(x, 160);
-    g.stroke();
-  }
-  for (let y = 8; y < 160; y += 24) {
-    g.beginPath();
-    g.moveTo(0, y);
-    g.lineTo(256, y);
-    g.stroke();
-  }
-  g.strokeStyle = "rgba(255, 43, 214, 0.8)";
-  g.lineWidth = 6;
-  g.strokeRect(3, 3, 250, 154);
-  const texture = new CanvasTexture(canvas);
-  texture.colorSpace = SRGBColorSpace;
-  return texture;
-}
-
-function Gates() {
-  const frames = useRef<InstancedMesh>(null);
-  const openings = useRef<InstancedMesh>(null);
-  const halves = useRef<InstancedMesh>(null);
-  const slit = useRef<Mesh>(null);
-  const root = useRef<Group>(null);
-  const texture = useMemo(() => gateTexture(), []);
-  useEffect(() => () => texture.dispose(), [texture]);
-
-  // 문 셋: 기둥 둘 + 상인방(빛나는 틀), 검은 구멍. 탑 밑동 둘레에 붙습니다(자리는 바뀌지 않음).
-  useLayoutEffect(() => {
-    const m = new Matrix4();
-    const q = new Quaternion();
-    const [w, h] = NOISE.bots.doorSize;
-    DOORS.forEach((door, d) => {
-      q.setFromAxisAngle(new Vector3(0, 1, 0), door.azimuth);
-      const at = (side: number, y: number) => new Vector3(door.x + Math.cos(door.azimuth) * side, y, door.z - Math.sin(door.azimuth) * side);
-      frames.current?.setMatrixAt(d * 3, m.compose(at(-w / 2, h / 2), q, new Vector3(0.08, h, 0.08)));
-      frames.current?.setMatrixAt(d * 3 + 1, m.compose(at(w / 2, h / 2), q, new Vector3(0.08, h, 0.08)));
-      frames.current?.setMatrixAt(d * 3 + 2, m.compose(at(0, h), q, new Vector3(w + 0.08, 0.08, 0.08)));
-      openings.current?.setMatrixAt(d, m.compose(at(0, h / 2), q, new Vector3(w, h, 1)));
-    });
-    if (frames.current) frames.current.instanceMatrix.needsUpdate = true;
-    if (openings.current) openings.current.instanceMatrix.needsUpdate = true;
-  }, []);
-
-  useFrame(() => {
-    const state = noiseSignals.state;
-    const group = root.current;
-    if (!group) return;
-    // 결말의 새벽(Phase 13d-2): 밝아지는 하늘에 검은 네모로 남지 않게 문·하늘 판이 흐려져 사라짐(새벽만의 함수, 되감으면 다시 보임)
-    const fade = gateFade(eraLight.dawn);
-    group.visible = (state.active && fade > 0.005) || useGridStore.getState().boot.marks.frame === undefined;
-    if (!state.active) return;
-    for (const mesh of [frames.current, openings.current, halves.current]) (mesh?.material as MeshBasicMaterial | undefined)?.setValues({ opacity: fade });
-    // 7c: 문틀의 빛과 판의 무늬도 꺼짐
-    (frames.current?.material as MeshBasicMaterial | undefined)?.color.set(state.quiet ? "#0b1114" : GLOW);
-    (halves.current?.material as MeshBasicMaterial | undefined)?.color.setScalar(state.quiet ? 0.08 : 1);
-    // 하늘의 판: l 0~0.06에 가운데가 갈라져 벌어짐(7c·되감기에서도 l의 함수)
-    const [o0, o1] = GATE.open;
-    const open = Math.min(1, Math.max(0, (state.local - o0) / (o1 - o0)));
-    const gap = open * GATE.size[0] * 0.18;
-    const [gw, gh] = GATE.size;
-    const m = new Matrix4();
-    const q = new Quaternion().setFromEuler(new Euler(0.25, Math.atan2(-GATE.position[0], -GATE.position[2]) + Math.PI, 0, "YXZ"));
-    const right = new Vector3(1, 0, 0).applyQuaternion(q);
-    const center = new Vector3(...GATE.position);
-    for (let k = 0; k < 2; k++) {
-      const sign = k === 0 ? -1 : 1;
-      const at = center.clone().addScaledVector(right, sign * (gw / 4 + gap / 2));
-      halves.current?.setMatrixAt(k, m.compose(at, q, new Vector3(gw / 2, gh, 0.12)));
-    }
-    if (halves.current) halves.current.instanceMatrix.needsUpdate = true;
-    if (slit.current) {
-      slit.current.visible = gap > 0.01 && !state.quiet;
-      slit.current.position.copy(center);
-      slit.current.quaternion.copy(q);
-      slit.current.scale.set(Math.max(0.01, gap), gh * 0.96, 1);
-    }
-  });
-
-  return (
-    <group ref={root} visible={false}>
-      <instancedMesh ref={frames} args={[BOX, undefined, DOORS.length * 3]} raycast={() => null} dispose={null}>
-        <meshBasicMaterial color={GLOW} toneMapped={false} transparent />
-      </instancedMesh>
-      <instancedMesh ref={openings} args={[PLANE, undefined, DOORS.length]} raycast={() => null} dispose={null}>
-        <meshBasicMaterial color="#020306" side={DoubleSide} transparent />
-      </instancedMesh>
-      <instancedMesh ref={halves} args={[BOX, undefined, 2]} frustumCulled={false} raycast={() => null} dispose={null}>
-        <meshBasicMaterial map={texture} toneMapped={false} fog={false} transparent />
-      </instancedMesh>
-      <mesh ref={slit} geometry={PLANE} raycast={() => null}>
-        <meshBasicMaterial color="#e6fbff" toneMapped={false} fog={false} side={DoubleSide} />
-      </mesh>
-    </group>
-  );
-}
 
 // ---------- ① 스팸 댓글 블록 ----------
 
@@ -879,7 +766,6 @@ export function Noise({ atlas }: { atlas: GradientAtlas }) {
   return (
     <group>
       <Bots />
-      <Gates />
       <SpamRain />
       <BubbleSphere />
       <Replicas atlas={atlas} />

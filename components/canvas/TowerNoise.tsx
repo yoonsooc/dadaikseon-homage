@@ -12,6 +12,9 @@ import { breakSignals, escapeSignals } from "./escapeSignals";
 import { noiseSignals, setInstances } from "./noiseSignals";
 import { playerBody } from "./playerBody";
 import { SCREEN_GEOMETRY, SCREEN_POINTS, TV_MATRICES } from "./towerParts";
+import { countUpTo, errorLocal } from "@/lib/screenBots";
+import { TOWER_ERRORS, TOWER_VARIANT, variantGroups } from "./errorPlan";
+import { errorTextures } from "./errorScreens";
 
 // 미래 탑 화면 위에 얹는 노이즈의 겹 그림(드로 콜 둘, 내장 재질). 탑의 화면 묶음(TvTower)은 그대로 두고 그 앞에 같은 모양의 화면 면을 더 그려
 // 되감기는 이 겹을 지우기만 하면 됩니다.
@@ -20,7 +23,10 @@ import { SCREEN_GEOMETRY, SCREEN_POINTS, TV_MATRICES } from "./towerParts";
 // - ② 먼 화면의 깜빡임 / 7c 꺼짐: 먼 차례부터 자극적인 원색 판을 얹고 화면마다 박자를 어긋나게 1초에 2.2번 이하로 바꿉니다(lib/noise의 flickerColor).
 //   7c(질문)에는 같은 묶음이 901장을 모두 덮어 검은 화면(꺼짐)이 됩니다. 동작 줄이기에서는 색이 바뀌지 않습니다.
 // - 깨기(Phase 13c, 드로 콜 하나 더): X로 깬 화면에서 금이 이웃 화면으로 번지고(lib/escape의 crackRadius, 버블의 근원이면 더 멀리), 탈출의
-//   "신호 끊기"에서는 위에서부터 모든 화면이 깨집니다(shatterAt). 금 간 화면은 깨진 유리 그림 한 장으로 덮고 C의 대상에서 빠집니다.
+//   "신호 끊기"에서는 위에서부터 모든 화면이 깨집니다(shatterAt).
+// - 오류 화면(Phase 16c, 드로 콜 넷 이하): 7b가 시작하면 화면이 하나씩 우리 오류 그림으로 바뀝니다(lib/screenBots, 차례는 errorPlan). 그림마다
+//   InstancedMesh 하나에 바뀌는 차례로 행렬을 넣어 두고 앞에서부터 count만 그립니다. 바탕 그림(gradient) 위, 버블·깜빡임·금 아래에 놓여
+//   그 효과들이 오류 화면 위에도 걸립니다. 썸네일은 0.70에 이미 gradient로 바뀌어 있어(14e) YouTube 그림 위에는 얹히지 않습니다. 금 간 화면은 깨진 유리 그림 한 장으로 덮고 C의 대상에서 빠집니다.
 
 const COUNT = TOWER_TVS.length;
 const POINTS: Vec3[] = SCREEN_POINTS.map((point) => [point.center.x, point.center.y, point.center.z]);
@@ -93,6 +99,60 @@ function paintCracks(mesh: InstancedMesh | null, memo: { at: number; flags: Uint
   }
   memo.count = count;
   setInstances(mesh, count);
+}
+
+const ERROR_GROUPS = variantGroups(TOWER_ERRORS, TOWER_VARIANT);
+
+/** 탑 TV index가 지금(진행률) 오류 화면인지 */
+export function towerErrorShown(index: number, progress: number): boolean {
+  const l = errorLocal(progress);
+  return l >= 0 && TOWER_ERRORS.at[index] <= l;
+}
+
+/** 탑의 오류 화면 겹(그림마다 InstancedMesh 하나) */
+function ErrorLayer() {
+  const textures = useMemo(() => errorTextures(), []);
+  const meshes = useRef<Array<InstancedMesh | null>>([]);
+  const shown = useRef<number[]>([]);
+  useLayoutEffect(() => {
+    ERROR_GROUPS.forEach((group, v) => {
+      const mesh = meshes.current[v];
+      if (!mesh) return;
+      group.screens.forEach((tv, slot) => mesh.setMatrixAt(slot, TV_MATRICES[tv]));
+      mesh.instanceMatrix.needsUpdate = true;
+      setInstances(mesh, 0);
+    });
+  }, []);
+  useFrame(() => {
+    const store = useGridStore.getState();
+    const booting = store.boot.marks.frame === undefined;
+    // 7c에는 깜빡임 묶음이 모두 검게 덮으므로 그리지 않음
+    const l = noiseSignals.state.quiet ? -1 : errorLocal(store.era.progress);
+    ERROR_GROUPS.forEach((group, v) => {
+      const count = booting ? 1 : l < 0 ? 0 : countUpTo(group.at, l);
+      if (shown.current[v] === count) return;
+      shown.current[v] = count;
+      setInstances(meshes.current[v], count);
+    });
+  });
+  return (
+    <>
+      {ERROR_GROUPS.map((group, v) => (
+        <instancedMesh
+          key={v}
+          ref={(mesh) => {
+            meshes.current[v] = mesh;
+          }}
+          args={[SCREEN_GEOMETRY, undefined, Math.max(1, group.screens.length)]}
+          frustumCulled={false}
+          raycast={() => null}
+          dispose={null}
+        >
+          <meshBasicMaterial map={textures[v] ?? null} toneMapped={false} polygonOffset polygonOffsetFactor={-1} polygonOffsetUnits={-6} />
+        </instancedMesh>
+      ))}
+    </>
+  );
 }
 
 export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
@@ -176,7 +236,8 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
       noiseSignals.sourceIndex = source;
     }
     if (own.source >= 0) {
-      const picture = pictureOf(own.source) ?? fallback;
+      // 근원이 오류 화면이면 버블도 그 오류 그림으로 번짐(우리 그림)
+      const picture = towerErrorShown(own.source, store.era.progress) ? (errorTextures()[TOWER_VARIANT[own.source]] ?? fallback) : (pictureOf(own.source) ?? fallback);
       noiseSignals.picture = picture;
       const material = sameMaterial.current;
       if (material && picture && material.map !== picture) {
@@ -215,6 +276,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
 
   return (
     <>
+      <ErrorLayer />
       <instancedMesh ref={cracks} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null} renderOrder={1}>
         <meshBasicMaterial map={crackTexture} color={CRACK_COLOR} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-16} />
       </instancedMesh>

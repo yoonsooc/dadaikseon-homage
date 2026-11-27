@@ -82,6 +82,9 @@ test("점령 정도와 잠금 판정(나중 Phase용)", () => {
   const near = occupancy(crowd, 0, 0, 2);
   assert.ok(near.count > 20 && near.ratio > 0.3, `반지름 2m 안 ${near.count}마리, 비율 ${near.ratio.toFixed(2)}`);
   assert.equal(occupancy(crowd, 100, 100, 2).count, 0);
+  // 높이를 주면 높이 차가 큰 봇은 세지 않음: 받침대 위(0.75m)는 세고, 탑 꼭대기(33m)에서는 땅의 봇이 점령하지 않음
+  assert.equal(occupancy(crowd, 0, 0, 2, undefined, 0.75).count, near.count);
+  assert.equal(occupancy(crowd, 0, 0, 2, undefined, 33).count, 0);
   assert.equal(occupationLocked(false, 0.85), true);
   assert.equal(occupationLocked(true, 0.6), true, "히스테리시스");
   assert.equal(occupationLocked(true, 0.4), false);
