@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFrame, useThree } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useFrame } from "@react-three/fiber";
 import {
   AdditiveBlending,
   CanvasTexture,
@@ -9,6 +9,7 @@ import {
   CylinderGeometry,
   Euler,
   InstancedBufferAttribute,
+  MathUtils,
   Matrix4,
   PlaneGeometry,
   Quaternion,
@@ -17,6 +18,8 @@ import {
   type Group,
   type InstancedMesh,
   type Mesh,
+  type MeshBasicMaterial,
+  type MeshStandardMaterial,
 } from "three";
 import { ESCAPE, PEOPLE } from "@/config/escape";
 import { NOISE } from "@/config/noise";
@@ -26,10 +29,10 @@ import { BOT, liveIds, removeBot, restoreBots } from "@/lib/crowd";
 import {
   botVanishAt,
   escapeCutAt,
+  escapeDawn,
   escapeGroundSpot,
+  glassGlows,
   escapeShade,
-  personPose,
-  peoplePlans,
   plateColliders,
   plateTop,
   restingBox,
@@ -47,9 +50,11 @@ import { activeWorld } from "./activeWorld";
 import { CHASSIS as CHASSIS_LOOK } from "./crtGeometry";
 import { breakSignals, escapeSignals, fallenColliders } from "./escapeSignals";
 import { NOISE_LEVEL, noisePhysics, noiseSignals, setInstances } from "./noiseSignals";
-import { buildPeopleModel, type FigureModel } from "./peopleModel";
+import { People } from "./People";
 import { followView, playerBody } from "./playerBody";
 import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY } from "./towerParts";
+import { applyBody, useTowerBodies } from "./panelBodies";
+import { AntennaMast } from "./Antenna";
 import { pickBrokenTexture } from "./TowerNoise";
 
 // 탈출 결말("신호 끊기", 「다다익선 오마주 시나리오」 0절의 할 일): 안테나에서 X를 길게 누르면 화면이 위에서부터 깨지고(TowerNoise의 금 겹),
@@ -70,8 +75,6 @@ const RUBBLE_END = Math.max(...RUBBLE.map((plan) => plan.at + plan.duration));
 /** Rapier로 떨어뜨릴 수 있는 TV 수(캐릭터에게 가까운 것) */
 const POOL = ESCAPE.pool[NOISE_LEVEL];
 const PLATE = TOWER.plate;
-const PEOPLE_COUNT = PEOPLE.count[NOISE_LEVEL];
-const PLANS = peoplePlans(PEOPLE_COUNT);
 
 const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -175,10 +178,17 @@ function useEscapeDirector() {
 
 const UNIT_CYLINDER = new CylinderGeometry(1, 1, 1, 48, 1, true);
 const UNIT_PLATE = new CylinderGeometry(1, 1, 1, 64);
-const SPIRE = new CylinderGeometry(TOWER.spire.radius * 0.3, TOWER.spire.radius, TOWER.spire.height, 16).translate(0, TOWER.spire.height / 2, 0);
+/** 쓰러지는 안테나의 비컨 가운데(밑판에서, Phase 13d) */
+const BEACON_TIP = TOWER.antenna.beaconY * TOWER.antenna.scale;
 const PLANE = new PlaneGeometry(1, 1);
-const SCREEN_TINT = new Color(0.32, 0.33, 0.36);
-const STRUCTURE = { color: "#0c0c0e", roughness: 0.55, metalness: 0.45 } as const;
+/** 깨진 유리의 색조(하늘을 비춤)와 남은 빛의 색 둘(청록·따뜻한 흰색). 밝기 배율은 새벽을 따라 ESCAPE.dawn.glass의 dark → base(Phase 13d-3) */
+const GLASS_TINT = new Color(0.9, 0.94, 1);
+const GLASS_LEFT = [new Color(0.55, 1, 1.05), new Color(1.1, 0.96, 0.82)];
+const STRUCTURE = { color: ESCAPE.dawn.structure.dark, roughness: 0.55, metalness: 0.45 } as const;
+const STRUCTURE_DARK = new Color(ESCAPE.dawn.structure.dark);
+const STRUCTURE_DAWN = new Color(ESCAPE.dawn.structure.dawn);
+const PLATE_DARK = new Color(CHASSIS_LOOK.color);
+const PLATE_DAWN = new Color(ESCAPE.dawn.plate);
 
 function haloTexture(): CanvasTexture {
   const canvas = document.createElement("canvas");
@@ -199,10 +209,15 @@ function haloTexture(): CanvasTexture {
 function Rubble() {
   const root = useRef<Group>(null);
   const chassis = useRef<InstancedMesh>(null);
+  // 무너진 탑 더미의 TV: 2026 화면 모델이 오면 밟는 상자(충돌 상자와 같은 크기) 위의 평면 패널, 흑연색으로(Phase 13d)
+  const panelBodies = useTowerBodies();
+  useEffect(() => {
+    if (panelBodies) applyBody(chassis.current, panelBodies.block, panelBodies.graphite);
+  }, [panelBodies]);
   const screens = useRef<InstancedMesh>(null);
   const cores = useRef<InstancedMesh>(null);
   const plates = useRef<InstancedMesh>(null);
-  const spire = useRef<Mesh>(null);
+  const spire = useRef<Group>(null);
   const bulb = useRef<Group>(null);
   const halo = useRef<Mesh>(null);
   const broken = useMemo(() => pickBrokenTexture(1), []);
@@ -215,7 +230,9 @@ function Rubble() {
     const mesh = screens.current;
     if (!mesh) return;
     if (!mesh.instanceColor) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(COUNT * 3).fill(1), 3);
-    for (let i = 0; i < COUNT; i++) mesh.setColorAt(i, SCREEN_TINT);
+    const { base, glow } = ESCAPE.dawn.glass;
+    const lit = new Color();
+    for (let i = 0; i < COUNT; i++) mesh.setColorAt(i, glassGlows(i) ? lit.copy(GLASS_LEFT[i % 2]).multiplyScalar(glow / base) : GLASS_TINT);
     mesh.instanceColor.needsUpdate = true;
   }, []);
 
@@ -237,6 +254,11 @@ function Rubble() {
       return;
     }
     const e = escapeSignals.elapsed;
+    // 새벽(Phase 13d-3): 깨진 유리가 하늘을 비추고 주저앉은 기둥이 콘크리트 색으로 읽힘
+    const dawn = escapeDawn(e);
+    (screens.current?.material as MeshBasicMaterial | undefined)?.color.setScalar(MathUtils.lerp(ESCAPE.dawn.glass.dark, ESCAPE.dawn.glass.base, dawn));
+    (cores.current?.material as MeshStandardMaterial | undefined)?.color.lerpColors(STRUCTURE_DARK, STRUCTURE_DAWN, dawn);
+    (plates.current?.material as MeshStandardMaterial | undefined)?.color.lerpColors(PLATE_DARK, PLATE_DAWN, dawn);
     const phys = noisePhysics.rubble;
     // TV: 떨어지는 동안(또는 물리 몸이 있는 동안)만 매 프레임 행렬을 씀
     const a = chassis.current;
@@ -318,7 +340,7 @@ function Rubble() {
         own.settled = false;
       }
     }
-    // 첨탑: 맨 위 단이 주저앉으며 옆으로 쓰러짐. 끝의 빨간 전구는 정적(quiet)에 켜짐
+    // 안테나(Phase 13d, 옛 첨탑): 맨 위 단이 주저앉으며 옆으로 쓰러짐. 비컨 자리의 빨간 전구는 정적(quiet)에 켜짐
     const tilt = (Math.PI / 2 - 0.12) * tierSink(TOWER_TIERS.length - 1, TOWER_TIERS.length, e);
     const fallAzimuth = escapeSignals.azimuth + 0.9;
     const axis = new Vector3(Math.cos(fallAzimuth), 0, -Math.sin(fallAzimuth));
@@ -327,7 +349,7 @@ function Rubble() {
       spire.current.quaternion.setFromAxisAngle(axis, tilt);
     }
     if (bulb.current) {
-      const tip = new Vector3(0, TOWER.spire.height + 0.04, 0).applyAxisAngle(axis, tilt);
+      const tip = new Vector3(0, BEACON_TIP, 0).applyAxisAngle(axis, tilt);
       bulb.current.position.set(tip.x, topY + tip.y, tip.z);
       bulb.current.visible = noiseSignals.state.quiet;
       halo.current?.quaternion.copy(camera.quaternion);
@@ -348,9 +370,7 @@ function Rubble() {
       <instancedMesh ref={plates} args={[UNIT_PLATE, undefined, TOWER_TIERS.length]} frustumCulled={false} raycast={() => null} dispose={null}>
         <meshStandardMaterial {...CHASSIS_LOOK} />
       </instancedMesh>
-      <mesh ref={spire} geometry={SPIRE} raycast={() => null}>
-        <meshStandardMaterial {...CHASSIS_LOOK} />
-      </mesh>
+      <AntennaMast forceCut groupRef={spire} />
       <group ref={bulb} visible={false}>
         <mesh raycast={() => null}>
           <sphereGeometry args={[NOISE.quiet.bulbRadius, 20, 14]} />
@@ -360,94 +380,6 @@ function Rubble() {
           <meshBasicMaterial map={haloMap} transparent depthWrite={false} blending={AdditiveBlending} toneMapped={false} fog={false} />
         </mesh>
       </group>
-    </group>
-  );
-}
-
-// ---------- 갇혀 있던 사람들 ----------
-
-/** 옷 색(흐린 색 여섯) */
-const CLOTHES = ["#d8d2c4", "#8fa3b8", "#b88f7a", "#9fb08a", "#c9b26b", "#7f8796"].map((hex) => new Color(hex));
-
-/** 사람 행렬(이동 · Y 회전 · 배율) × 부품 행렬(열 우선)을 out의 at 자리에 씀 */
-function writePart(out: Float32Array, at: number, x: number, z: number, heading: number, s: number, p: Float32Array, po: number) {
-  const c = Math.cos(heading) * s;
-  const n = Math.sin(heading) * s;
-  for (let j = 0; j < 4; j++) {
-    const a = p[po + j * 4];
-    const b = p[po + j * 4 + 1];
-    const e = p[po + j * 4 + 2];
-    const d = p[po + j * 4 + 3];
-    out[at + j * 4] = c * a + n * e + x * d;
-    out[at + j * 4 + 1] = s * b;
-    out[at + j * 4 + 2] = -n * a + c * e + z * d;
-    out[at + j * 4 + 3] = d;
-  }
-}
-
-function People() {
-  const gl = useThree((state) => state.gl);
-  const [model, setModel] = useState<FigureModel | null>(null);
-  const meshes = useRef<Array<InstancedMesh | null>>([]);
-  useEffect(() => {
-    let alive = true;
-    buildPeopleModel(gl, NOISE_LEVEL === "phone" ? 1 : 0)
-      .then((built) => alive && setModel(built))
-      .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
-  }, [gl]);
-
-  useFrame(() => {
-    if (!model) return;
-    const list = meshes.current;
-    const store = useGridStore.getState();
-    if (store.escape === "idle") {
-      list.forEach((mesh) => setInstances(mesh, store.boot.marks.frame === undefined ? 1 : 0));
-      return;
-    }
-    const e = escapeSignals.elapsed;
-    let slot = 0;
-    for (const plan of PLANS) {
-      const pose = personPose(plan, e);
-      if (!pose.visible) continue;
-      const walked = Math.max(0, (e - plan.at) * PEOPLE.walkSpeed);
-      const frames = model.walk;
-      const frame = pose.walking ? frames[Math.floor((walked / 1.05) * frames.length) % frames.length] : model.rest;
-      model.parts.forEach((_, p) => {
-        const mesh = list[p];
-        if (mesh) writePart(mesh.instanceMatrix.array as Float32Array, slot * 16, pose.x, pose.z, pose.heading, plan.scale, frame, p * 16);
-      });
-      slot++;
-    }
-    list.forEach((mesh) => {
-      if (!mesh) return;
-      setInstances(mesh, slot);
-      mesh.instanceMatrix.needsUpdate = true;
-    });
-  });
-
-  if (!model) return null;
-  return (
-    <group>
-      {model.parts.map((part, p) => (
-        <instancedMesh
-          key={p}
-          ref={(mesh) => {
-            meshes.current[p] = mesh;
-            if (mesh && !part.glow && !mesh.instanceColor) {
-              mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(PEOPLE_COUNT * 3).fill(1), 3);
-              PLANS.forEach((_, j) => mesh.setColorAt(j, CLOTHES[j % CLOTHES.length]));
-              mesh.instanceColor.needsUpdate = true;
-            }
-          }}
-          args={[part.geometry, part.material, PEOPLE_COUNT]}
-          frustumCulled={false}
-          raycast={() => null}
-          dispose={null}
-        />
-      ))}
     </group>
   );
 }
@@ -465,7 +397,7 @@ export function Escape() {
   return (
     <group>
       <Rubble />
-      <People />
+      <People rubble={RUBBLE} />
     </group>
   );
 }

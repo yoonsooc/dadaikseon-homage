@@ -31,7 +31,7 @@ const { tiers, tvs, flights, blocks } = buildTower(TOWER, CHASSIS, SCREEN);
 const CELLS = tiers.reduce((sum, tier) => sum + tier.rows * tier.columns, 0);
 // 단의 원기둥과 디딤돌, 그리고 앞으로 내민 큰 TV의 상자. 아래의 걷기·오르기 시뮬레이션이 모두 이것을 씁니다.
 const BIG_BOXES = bigColliders(tvs, tiers, CHASSIS);
-const colliders = [...towerColliders(tiers, TOWER.spire, flights), ...BIG_BOXES];
+const colliders = [...towerColliders(tiers, TOWER.antenna, flights), ...BIG_BOXES];
 const STAIRS = TOWER.stairs;
 const DT = 1 / 60;
 const SINGLE_JUMP = CHARACTER.jumpSpeed ** 2 / (2 * CHARACTER.gravity);

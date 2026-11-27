@@ -28,7 +28,7 @@ import { CHASSIS_SIZE } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
 import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, type Spawn } from "@/lib/crowd";
-import { botVanishAt, restingBox, shatterAt, stepOccupation, vanishScale } from "@/lib/escape";
+import { botVanishAt, escapeDawn, gateFade, restingBox, shatterAt, stepOccupation, vanishScale } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
 import {
@@ -54,6 +54,7 @@ import { NOISE_LEVEL, noisePhysics, noiseSignals, setInstances } from "./noiseSi
 import { followView, playerBody } from "./playerBody";
 import { FALLS, FALL_OF, REPLICAS, toProgress } from "./noisePlan";
 import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY } from "./towerParts";
+import { applyBody, useTowerBodies } from "./panelBodies";
 
 // 7b 노이즈의 세 장면과 7c 질문(「다다익선 오마주 시나리오」 2절 7b·7c, 「7b 노이즈의 세 장면」). 값은 config/noise.ts, 계산은 lib/noise.ts·lib/crowd.ts.
 // 모든 상태는 진행률의 함수(noiseAt)라 되감으면 그대로 줄어들고, 물리(NoisePhysics, Rapier, 지연 로드)는 앞으로 작게 넘을 때 태어난 것에만 얹습니다.
@@ -83,6 +84,7 @@ function useNoiseDirector() {
   const reduced = useMemo(() => window.matchMedia("(prefers-reduced-motion: reduce)"), []);
   const last = useRef(0);
   const occupyClock = useRef(0);
+  const dawnShown = useRef(0);
   useFrame((_, delta) => {
     const store = useGridStore.getState();
     const progress = store.era.progress;
@@ -105,8 +107,11 @@ function useNoiseDirector() {
     noiseSignals.reduced = reduced.matches;
     if (state.active && !state.quiet && !reduced.matches && escape === "idle") noiseSignals.time += Math.min(delta, 0.1);
     // 7c: 장면 조명을 어둡게(EraWorld가 이번 프레임에 쓴 값 위에 곱함). 안개는 StudioFog, 배경은 <html data-noise="quiet">. 탈출 중에는 깨짐을 따라 어두워짐
-    if (state.quiet) eraLight.factor *= NOISE.quiet.light;
-    else if (fade > 0) eraLight.factor *= 1 + (ESCAPE.dim - 1) * fade;
+    // 결말(Phase 13d-3): 신호를 끊은 뒤에는 7c의 어둠으로 가지 않고, 깨짐을 따라 어두워졌다가 새벽(eraLight.dawn)으로 걷힘. 새벽의 빛은 SceneRoot가 섞음
+    const ending = live && escape !== "idle";
+    eraLight.dawn = ending ? escapeDawn(escapeSignals.elapsed) : 0;
+    if (ending) eraLight.factor *= 1 + (ESCAPE.dim - 1) * fade;
+    else if (state.quiet) eraLight.factor *= NOISE.quiet.light;
 
     // 봇 점령 잠금(OCCUPY.every초마다): 둘러싸인 채 서 있으면 잠기고, 7b 앞으로 되감거나 미래 전환·탈출이 시작되면 풀림
     occupyClock.current += Math.min(delta, 0.1);
@@ -129,6 +134,13 @@ function useNoiseDirector() {
     const root = document.documentElement;
     if (state.quiet && root.dataset.noise !== "quiet") root.dataset.noise = "quiet";
     else if (!state.quiet && root.dataset.noise) delete root.dataset.noise;
+    // 배경의 새벽 층(globals.css의 --dawn). 100분의 1 단위로 바뀔 때만 씀
+    const dawn = Math.round(eraLight.dawn * 100) / 100;
+    if (dawn !== dawnShown.current) {
+      dawnShown.current = dawn;
+      if (dawn > 0) root.style.setProperty("--dawn", String(dawn));
+      else root.style.removeProperty("--dawn");
+    }
   }, -1);
 }
 
@@ -400,8 +412,11 @@ function Gates() {
     const state = noiseSignals.state;
     const group = root.current;
     if (!group) return;
-    group.visible = state.active || useGridStore.getState().boot.marks.frame === undefined;
+    // 결말의 새벽(Phase 13d-2): 밝아지는 하늘에 검은 네모로 남지 않게 문·하늘 판이 흐려져 사라짐(새벽만의 함수, 되감으면 다시 보임)
+    const fade = gateFade(eraLight.dawn);
+    group.visible = (state.active && fade > 0.005) || useGridStore.getState().boot.marks.frame === undefined;
     if (!state.active) return;
+    for (const mesh of [frames.current, openings.current, halves.current]) (mesh?.material as MeshBasicMaterial | undefined)?.setValues({ opacity: fade });
     // 7c: 문틀의 빛과 판의 무늬도 꺼짐
     (frames.current?.material as MeshBasicMaterial | undefined)?.color.set(state.quiet ? "#0b1114" : GLOW);
     (halves.current?.material as MeshBasicMaterial | undefined)?.color.setScalar(state.quiet ? 0.08 : 1);
@@ -431,13 +446,13 @@ function Gates() {
   return (
     <group ref={root} visible={false}>
       <instancedMesh ref={frames} args={[BOX, undefined, DOORS.length * 3]} raycast={() => null} dispose={null}>
-        <meshBasicMaterial color={GLOW} toneMapped={false} />
+        <meshBasicMaterial color={GLOW} toneMapped={false} transparent />
       </instancedMesh>
       <instancedMesh ref={openings} args={[PLANE, undefined, DOORS.length]} raycast={() => null} dispose={null}>
-        <meshBasicMaterial color="#020306" side={DoubleSide} />
+        <meshBasicMaterial color="#020306" side={DoubleSide} transparent />
       </instancedMesh>
       <instancedMesh ref={halves} args={[BOX, undefined, 2]} frustumCulled={false} raycast={() => null} dispose={null}>
-        <meshBasicMaterial map={texture} toneMapped={false} fog={false} />
+        <meshBasicMaterial map={texture} toneMapped={false} fog={false} transparent />
       </instancedMesh>
       <mesh ref={slit} geometry={PLANE} raycast={() => null}>
         <meshBasicMaterial color="#e6fbff" toneMapped={false} fog={false} side={DoubleSide} />
@@ -663,6 +678,11 @@ const REPLICA_TINTS = Array.from({ length: REPLICA_CAP }, (_, r) => {
 
 function Replicas({ atlas }: { atlas: GradientAtlas }) {
   const chassis = useRef<InstancedMesh>(null);
+  // 7b 복제·넘친 TV: 2026 화면 모델이 오면 밟는 상자(충돌 상자와 같은 크기) 위의 평면 패널, 흑연색으로(Phase 13d)
+  const panelBodies = useTowerBodies();
+  useEffect(() => {
+    if (panelBodies) applyBody(chassis.current, panelBodies.block, panelBodies.graphite);
+  }, [panelBodies]);
   const screens = useRef<InstancedMesh>(null);
   const screenMaterial = useRef<MeshBasicMaterial>(null);
   const fallback = useMemo(() => atlas.texture(atlas.tileIds.find((id) => id !== STATIC_TILE) ?? STATIC_TILE) ?? null, [atlas]);
@@ -812,7 +832,8 @@ function haloTexture(): CanvasTexture {
   return texture;
 }
 
-const BULB_Y = (TOWER_TIERS.at(-1)?.yMax ?? 0) + TOWER.spire.height + 0.04;
+/** 7c의 빨간 전구: 안테나 비컨의 가운데(Phase 13d, 옛 첨탑 끝 + 0.04) */
+const BULB_Y = (TOWER_TIERS.at(-1)?.yMax ?? 0) + TOWER.antenna.beaconY * TOWER.antenna.scale;
 
 function Bulb() {
   const group = useRef<Group>(null);

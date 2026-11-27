@@ -2,7 +2,7 @@
 // 계산은 lib/escape.ts(순수 함수와 테스트), 그리기는 components/canvas/Escape.tsx·People.tsx·TowerNoise.tsx, 물리는 NoisePhysics.tsx입니다.
 // 모든 값은 직접 보고 고른 [추정]입니다. node --test에서도 불러오므로 다른 모듈을 import하지 않습니다.
 
-/** 깨기: X를 길게(터치는 "깨기" 버튼). 7b·7c의 미래 세계에서 C와 같은 대상(앞에 선 탑 화면)이나 첨탑 끝 안테나에서 */
+/** 깨기: X를 길게(터치는 "깨기" 버튼). 7b·7c의 미래 세계에서 C와 같은 대상(앞에 선 탑 화면)이나 꼭대기 안테나 밑동의 차단기(Phase 13d)에서 */
 export const BREAK = {
   /** 누르고 있어야 하는 시간(s). 둥근 게이지가 이 동안 찹니다 */
   holdSeconds: 0.5,
@@ -30,10 +30,18 @@ export const OCCUPY = {
 
 /** 탈출 결말("신호 끊기"). 시각은 연출 시작부터의 초(E). 미래 전환(7a)처럼 스크롤·조작을 잠그고 레터박스와 건너뛰기를 둡니다 */
 export const ESCAPE = {
-  /** 안테나에 닿았다고 보는 자리: 맨 위 단의 턱 위(발 높이가 턱 − minDrop 이상)이고 축에서 reach(m) 안 */
-  antenna: { reach: 2.2, minDrop: 0.15 },
+  /**
+   * 안테나의 차단기에 닿았다고 보는 자리: 맨 위 단의 턱 위(발 높이가 턱 − minDrop 이상)이고 차단기 기준점(CutPoint)에서 수평 reach(m) 안.
+   * 안테나 충돌 원기둥(반지름 0.6) 옆에 선 캐릭터의 가운데는 축에서 0.84m, 차단기는 0.4m라 정면에서 0.44m, 45°에서 0.63m, 옆(90°)부터는 0.93m로 닿지 않습니다.
+   */
+  antenna: { reach: 0.8, minDrop: 0.15 },
   /** 전체 길이(s) */
   seconds: 13,
+  /**
+   * 끊은 직후의 짧은 멈춤(Phase 13d-3): seconds초 동안 카메라가 차단기를 비춰 다 내려간 레버와 꺼진 신호등을 보여 준 뒤 높은 자리로 물러납니다.
+   * ease초에 추적 자세에서 차단기 쪽으로 다가가고, 차단기 앞(안테나 축 → 차단기 방향)에서 side(rad)만큼 비낀 쪽 distance(m), 위로 lift(m)에 섭니다.
+   */
+  cutHold: { seconds: 0.8, ease: 0.35, distance: 2.6, lift: 1.1, side: 0.8, fov: 40 },
   /** 화면이 위에서부터 깨지는 구간(E, 꼭대기 → 밑동) */
   shatter: [0.2, 3.4] as const,
   /** 암전(E): 이 사이에 캐릭터를 땅의 자리로 옮기고 카메라를 넓은 자리로 컷합니다 */
@@ -48,8 +56,8 @@ export const ESCAPE = {
   /** 단의 속 기둥·턱 판이 주저앉는 구간(E)과 끝 높이(단마다 판 두께만큼 겹쳐 쌓임) */
   sink: [3.8, 7.8] as const,
   plateStack: 0.32,
-  /** 갇혀 있던 사람들이 밑동에서 나와 걷는 구간(E) */
-  people: [6.6, 11.6] as const,
+  /** 갇혀 있던 사람들이 더미에서 나와 걷는 구간(E): 앞쪽(PEOPLE.startShare)에 나오기 시작해 끝까지는 모두 고리에 섬 */
+  people: [6.6, 12.4] as const,
   /** 봇이 하나씩 사라지는 구간(E). 캐릭터에게 가까운 봇부터(둘러싼 고리가 열림) */
   bots: [7.2, 11.2] as const,
   /** 카메라가 넓은 자리에서 추적 자세로 돌아오는 구간(E) */
@@ -62,22 +70,96 @@ export const ESCAPE = {
   wide: { distance: 36, height: 13, aim: 10, orbit: 0.35, fov: 46, near: { distance: 24, height: 6.5, aim: 2 } },
   /** 연출 중 조명: 깨짐이 다 내려오면 이 배율, 정적(cameraBack 시작)부터 7c와 같은 어두움 */
   dim: 0.5,
+  /**
+   * 결말의 새벽(Phase 13d-3): 탑이 다 무너질 무렵부터 at 구간에 걸쳐 어두운 정적이 새벽빛으로 걷힙니다(E만의 함수 lib/escape의 escapeDawn, 끝나면 1).
+   * 반구광·키 라이트·환경맵 세기는 그 시각의 하늘 값에서 아래 값(시각과 상관없는 절대값)으로 섞고(SceneRoot), 안개는 7c의 어두운 색에서 fog로,
+   * 배경은 globals.css의 새벽 층(html의 --dawn)으로 바뀝니다. 무너진 더미의 깨진 유리는 base(밝기 배율)로 하늘을 비추고, glowShare만큼은
+   * 남은 빛(glow, 깜빡이지 않음)으로 은은하게 켜져 있어 판·몸이 읽힙니다. structure·plate는 주저앉은 속 기둥·턱 판의 색입니다.
+   */
+  dawn: {
+    at: [7.2, 12.2] as const,
+    hemiSky: "#ffe4cf",
+    hemiGround: "#6f6676",
+    hemiIntensity: 1.05,
+    keyIntensity: 2.6,
+    keyColor: "#ffd6aa",
+    environment: 0.42,
+    fog: "#e6d2c6",
+    glass: { dark: 0.32, base: 0.72, glow: 1.35, glowShare: 0.16 },
+    structure: { dark: "#0c0c0e", dawn: "#56565e" },
+    /** 주저앉은 턱 판의 새벽 색(어두울 때는 섀시 색) */
+    plate: "#4a4b53",
+    /** 7b의 하늘 판·문이 걷히는 새벽의 몫(Phase 13d-2): 새벽이 이만큼 밝아질 때까지 흐려져 사라짐(밝은 하늘에 검은 네모로 남지 않게) */
+    gateFade: 0.35,
+  },
   /** 끝나면 스크롤을 옮겨 놓는 진행률(7c 질문의 판이 보이는 자리). 연출 중 7c의 정적(화면 꺼짐·빨간 전구)은 cameraBack 시작부터 */
   settle: 0.935,
   /** Rapier 몸으로 떨어지는 TV 수(캐릭터에게 가까운 것), 기기 등급별 */
   pool: { desktop: 24, phone: 8 },
 } as const;
 
-/** 갇혀 있던 사람들(자리표시 모형. Fable의 사람 모형이 오면 components/canvas/peopleModel.ts에서 바꿈) */
+/**
+ * 갇혀 있던 사람들(Phase 13d-2: Fable의 군중 human_crowd, 그리기 components/canvas/People.tsx, 모형 peopleModel.ts, 계산 lib/escape의 peoplePlans·personPose와 lib/people).
+ * 사람마다 더미 속(emerge)에서 솟아 나와 비틀거리고(Stumble 클립, 발이 미끄러지지 않게 클립의 뿌리 거리 곡선대로), 걷거나 뛰어(Walk·Run) 고리(ring)에
+ * 서서 더미를 돌아보며 숨을 고릅니다(Idle). 모두 E만의 함수이고, 동작 줄이기에서는 E가 곧바로 끝(seconds)이라 끝 자세로 섭니다.
+ */
 export const PEOPLE = {
   count: { desktop: 40, phone: 16 },
-  /** 걷는 빠르기(m/s), 무너진 더미에서 나오는 반지름과 멈춰 서는 고리(m, 축에서) */
-  walkSpeed: 1.5,
-  emerge: 3,
+  /** NPC가 사람들 맨 앞에서 이끄는 빠르기의 기준(m/s, Escape의 escapeLeadSpot이 1.4배로 씀) */
+  walkSpeed: 1.6,
+  /** 더미에서 나오는 반지름(m, 축에서). 더미는 축에서 약 10.5m까지 빈틈이 없어, 그 안에서는 낮은 곳을 골라 더미 위를 넘어 나옵니다 */
+  emerge: 9,
   /** 무너진 더미(축에서 약 11.5m까지) 바깥, 땅의 자리(22m) 안 */
-  ring: [13, 18] as const,
-  /** 키 배율 범위(모형은 약 1m) */
-  scale: [0.88, 1.06] as const,
+  ring: [13, 16.5] as const,
+  /** 키 배율 범위(모형은 1.0m, 캐릭터와 같은 키) */
+  scale: [0.9, 1.06] as const,
+  /** 나오기 시작하는 E를 people 구간 앞쪽 이 몫 안에 흩뜨림 */
+  startShare: 0.25,
+  /** 더미 틈에서 솟아 나오는 시간(s)과 처음 깊이(m) */
+  rise: { seconds: 0.5, depth: 0.9 },
+  /** 클립(human.json): 제 빠르기(m/s)와 길이(s). 빠르기 범위(m/s)는 클립의 timeScale = 빠르기 / 제 빠르기로 맞춤 */
+  walk: { clipSpeed: 1, duration: 0.8, speed: [1.05, 1.5] as const },
+  run: { clipSpeed: 3.2, duration: 0.52, speed: [2.4, 3.2] as const, share: 0.3 },
+  idle: { duration: 6 },
+  /** Stumble(한 번, 2.4s): 뿌리가 움직이는 거리 곡선([s, m], 0.1s 간격으로 줄임). 끝나면 Walk의 왼발 디딤으로 이어짐 */
+  stumble: {
+    duration: 2.4,
+    curve: [
+      [0, 0], [0.1, 0.109], [0.2, 0.253], [0.3, 0.43], [0.4, 0.613], [0.5, 0.787], [0.6, 0.947], [0.7, 1.086], [0.8, 1.202], [0.9, 1.296],
+      [1, 1.368], [1.1, 1.424], [1.2, 1.472], [1.3, 1.519], [1.4, 1.57], [1.5, 1.627], [1.6, 1.694], [1.7, 1.773], [1.8, 1.86], [1.9, 1.954],
+      [2, 2.052], [2.1, 2.153], [2.2, 2.254], [2.3, 2.355], [2.4, 2.455],
+    ] as ReadonlyArray<readonly [number, number]>,
+  },
+  /** 클립이 바뀔 때 섞는 시간(s), 다 와서 더미 쪽으로 몸을 돌리는 시간(s) */
+  blend: 0.25,
+  turn: 0.8,
+  /**
+   * 더미를 피해 가는 길(lib/people): 격자 칸(m), 덮는 반 변(m), 상자를 부풀리는 사람의 반 폭(m), 높이 1m 위를 걷는 값과 1m 오르내리는 값,
+   * 사람마다 자기 방위에서 벗어나도 되는 각(rad), 칸 길을 펴는 이웃 점 수
+   */
+  route: { cell: 0.3, extent: 19, pad: 0.22, height: 3, climb: 4, sector: 0.9, smooth: 2 },
+  /**
+   * 차림: 변형 여섯(human.json의 crowd.variants, 머리 장식 노드와 슬롯 짝. 값이 슬롯 이름이면 그 슬롯의 색)과 슬롯마다의 팔레트(sRGB).
+   * 군중 텍스처는 색 없는 흰 천이라 최종 색 = 텍스처 × 인스턴스 색입니다.
+   */
+  look: {
+    variants: [
+      { id: "crop_tee", gear: ["Hair_Crop"], sleeve: "top", forearm: "skin", shin: "bottom", gearTint: "hair" },
+      { id: "long_knit", gear: ["Hair_Long"], sleeve: "top", forearm: "top", shin: "bottom", gearTint: "hair" },
+      { id: "bun_vest", gear: ["Hair_Bun"], sleeve: "accent", forearm: "sleeve", shin: "bottom", gearTint: "hair" },
+      { id: "pony_shorts", gear: ["Hair_Pony"], sleeve: "top", forearm: "top", shin: "skin", gearTint: "hair" },
+      { id: "cap_jacket", gear: ["Hair_Crop", "Cap"], sleeve: "top", forearm: "top", shin: "bottom", gearTint: "accent" },
+      { id: "hood_up", gear: ["Hood"], sleeve: "top", forearm: "top", shin: "bottom", gearTint: "top" },
+    ],
+    palette: {
+      skin: ["#e3b594", "#edc3a4", "#c99472", "#dba987", "#a97650", "#e6ba9b", "#8a5c3e"],
+      hair: ["#4d3a2c", "#4b3226", "#1f1c1d", "#6b4b30", "#211d1c", "#2a2422", "#8a6a48"],
+      top: ["#c9c5ba", "#7f8d6b", "#b9523f", "#40708f", "#4b5058", "#6b5b8d", "#d9cfb4", "#8c3f4a", "#3f6b5c", "#a8b4c2"],
+      bottom: ["#3b4759", "#2f2f35", "#5c6571", "#d6d0c0", "#8b9097", "#24272c", "#6a5a48"],
+      shoe: ["#e4e0d8", "#34343a", "#d6d2ca", "#3b3b40", "#202024", "#7a5a40"],
+      accent: ["#e8e3d8", "#d0a83b", "#c94f3d", "#2d4a6b", "#eae6dc"],
+    },
+  },
 } as const;
 
 /** NPC "숨은 나"의 안내(7b·탈출) */
@@ -91,7 +173,7 @@ export const GUIDE = {
   /** 말(짧게). 말을 걸면(C) HUD에 뜹니다. 깨기 전·깬 뒤·안테나 근처 */
   lines: {
     breakFirst: "화면을 깨. 길게 눌러.",
-    toAntenna: "안테나로. 꼭대기에서 길게.",
+    toAntenna: "안테나로. 꼭대기 차단기에서 길게.",
     atAntenna: "지금. 신호를 끊어.",
     escape: "나가자. 이쪽이야.",
     done: "…고마워.",

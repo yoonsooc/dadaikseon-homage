@@ -23,7 +23,7 @@ const SCREEN_AHEAD = WORLD.spawn.z - SCREEN_Z;
 // 타워: 단별 치수, TV가 쌓인 꼭대기, 첨탑 끝, 맨 아래 단의 바깥 반지름
 const TIERS = towerTiers(TOWER, { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] });
 const TOWER_TOP = TIERS.at(-1)!.yMax;
-const SPIRE_TOP = TOWER_TOP + TOWER.spire.height;
+const SPIRE_TOP = TOWER_TOP + TOWER.antenna.height;
 const TOWER_FOOT = TIERS[0].outerRadius;
 
 /**

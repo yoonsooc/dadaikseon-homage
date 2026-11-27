@@ -115,7 +115,7 @@ test("자라는 탑이 캐릭터를 바깥으로 밀어냄: 경사로 안쪽 끝
   const capped = pushFromTower(3, 3, 0, 20, radius, RAMP.innerRadius)!;
   assert.ok(Math.abs(Math.hypot(capped.x, capped.z) - (RAMP.innerRadius - radius)) < 1e-9);
   // 24방위: 밀린 자리는 미래 탑의 원기둥·디딤돌과 겹치지 않음(갇히지 않음)
-  const colliders = towerColliders(FUTURE.tiers, TOWER.spire, FUTURE.flights);
+  const colliders = towerColliders(FUTURE.tiers, TOWER.antenna, FUTURE.flights);
   for (let k = 0; k < 24; k++) {
     const angle = (k / 24) * Math.PI * 2;
     const p = pushFromTower(Math.sin(angle) * 5, Math.cos(angle) * 5, 0, reach, radius, RAMP.innerRadius)!;

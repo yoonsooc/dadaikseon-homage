@@ -14,6 +14,7 @@ import {
   type Texture,
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { ESCAPE } from "@/config/escape";
 import { NOISE } from "@/config/noise";
 import { SKY, type SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
@@ -112,6 +113,12 @@ function detectBackend(gl: object): RendererBackend {
 const FOG_OVER = new Color("#9d4743");
 /** 7c 질문의 안개색(화면이 모두 꺼진 어두운 세계) */
 const FOG_QUIET = new Color(NOISE.quiet.fog);
+/** 탈출 결말의 새벽 안개·빛(config/escape의 ESCAPE.dawn) */
+const FOG_DAWN = new Color(ESCAPE.dawn.fog);
+const DAWN_SKY = new Color(ESCAPE.dawn.hemiSky);
+const DAWN_GROUND = new Color(ESCAPE.dawn.hemiGround);
+const DAWN_KEY = new Color(ESCAPE.dawn.keyColor);
+const WHITE = new Color(1, 1, 1);
 /** 안개색이 바뀌는 빠르기(1/s). 배경 층의 CSS 전환(1.2초)과 비슷하게 끝납니다. */
 const FOG_RESPONSE = 3;
 
@@ -139,6 +146,8 @@ function StudioFog({ pullback, color }: { pullback: number; color: string }) {
     fog.current?.color.lerpColors(calm, FOG_OVER, mix.current);
     // 7c 질문: 노이즈가 한순간에 멈추므로 보간 없이 바로 어둡게
     if (noiseSignals.state.quiet) fog.current?.color.copy(FOG_QUIET);
+    // 탈출 결말의 새벽: 그 색에서 새벽 안개로(Phase 13d-3)
+    if (eraLight.dawn > 0) fog.current?.color.lerp(FOG_DAWN, eraLight.dawn);
   });
 
   return <fog ref={fog} attach="fog" args={[calm, 30 * pullback, 150 * pullback]} />;
@@ -192,15 +201,29 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
   const hemi = useRef<HemisphereLight>(null);
   const key = useRef<DirectionalLight>(null);
   const rims = useRef<Array<DirectionalLight | null>>([]);
+  // 탈출 결말의 새벽(eraLight.dawn, Phase 13d-3)에는 그 값에서 ESCAPE.dawn의 절대값·색으로 섞습니다(밤에도 새벽이 밝아 옴).
+  const calm = useMemo(
+    () => ({ sky: new Color(palette.hemiSky), ground: new Color(palette.hemiGround) }),
+    [palette.hemiSky, palette.hemiGround],
+  );
   useFrame(() => {
     const k = eraLight.factor;
-    if (hemi.current) hemi.current.intensity = palette.hemiIntensity * k;
-    if (key.current) key.current.intensity = palette.keyIntensity * k;
+    const d = eraLight.dawn;
+    const dawn = ESCAPE.dawn;
+    if (hemi.current) {
+      hemi.current.intensity = MathUtils.lerp(palette.hemiIntensity * k, dawn.hemiIntensity, d);
+      hemi.current.color.lerpColors(calm.sky, DAWN_SKY, d);
+      hemi.current.groundColor.lerpColors(calm.ground, DAWN_GROUND, d);
+    }
+    if (key.current) {
+      key.current.intensity = MathUtils.lerp(palette.keyIntensity * k, dawn.keyIntensity, d);
+      key.current.color.lerpColors(WHITE, DAWN_KEY, d);
+    }
     RIM_INTENSITY.forEach((value, i) => {
       const rim = rims.current[i];
-      if (rim) rim.intensity = value * k;
+      if (rim) rim.intensity = MathUtils.lerp(value * k, value, d);
     });
-    get().scene.environmentIntensity = palette.environment * k;
+    get().scene.environmentIntensity = MathUtils.lerp(palette.environment * k, dawn.environment, d);
   });
 
   return (

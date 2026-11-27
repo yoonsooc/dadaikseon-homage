@@ -10,13 +10,21 @@ import { pickInteractable, splitTarget } from "@/lib/interaction";
 import { NPC_ID } from "@/lib/npc";
 import { isBroken } from "@/lib/screens";
 import { canControl, useGridStore } from "@/lib/store";
-import { TOWER_TIERS, TOWER_TVS, findTv, type TvUnit } from "@/lib/tvs";
+import { TOWER_FLIGHTS, TOWER_TIERS, TOWER_TVS, findTv, type TvUnit } from "@/lib/tvs";
+import { TOWER } from "@/config/tower";
+import { antennaPoint, antennaYaw } from "@/lib/panels";
 import { Character, type CharacterMotion } from "./Character";
 import { activeWorld, refreshFallen } from "./activeWorld";
 import { breakScreen, breakSignals, buzz, escapeSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
 import { standPoint } from "./field";
 import { followView, playerBody } from "./playerBody";
+
+/** 안테나 밑동의 차단기(CutPoint)의 월드 자리(Phase 13d). 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). */
+const CUT_POINT = (() => {
+  const [x, , z] = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
+  return { x, z };
+})();
 
 /** 나눈 스텝이 하나씩 가져가는 점프 입력(키보드의 Space와 터치의 점프 버튼이 같은 대기열에 넣습니다) */
 const takeJump = () => consume("jump");
@@ -124,7 +132,7 @@ export function Player({ onInteract }: PlayerProps) {
       if (blocked !== store.blockedId) setBlocked(blocked);
       // 깨기(X 길게): 7b·7c의 미래 세계에서 앞의 탑 화면이나, 맨 위 턱의 안테나에서
       const noiseOn = activeWorld.mode === "future" && noiseSignals.state.active && store.escape === "idle" && !escapeSignals.towerDown;
-      const antenna = noiseOn && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS);
+      const antenna = noiseOn && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS, CUT_POINT);
       const screenIndex = noiseOn && !antenna && nearby?.startsWith("tw-") ? TOWER_INDEX.get(nearby) : undefined;
       const breakable = pinned ? null : antenna ? "antenna" : screenIndex !== undefined ? "screen" : null;
       if (breakable !== store.breakable) store.setBreakable(breakable);

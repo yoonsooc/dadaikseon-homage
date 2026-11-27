@@ -13,9 +13,12 @@ import {
   collidersNear,
   crackRadius,
   escapeCutAt,
+  escapeDawn,
+  gateFade,
   escapeGroundSpot,
   escapeShade,
   escapeShot,
+  glassGlows,
   guideLine,
   guideSpot,
   personPose,
@@ -33,11 +36,13 @@ import {
   type HoldState,
 } from "./escape.ts";
 import { quatAxisAngle } from "./quat.ts";
+import { antennaPoint, antennaYaw } from "./panels.ts";
 import { buildTower } from "./tower.ts";
 
 const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] };
 const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
-const { tiers, tvs } = buildTower(TOWER, CHASSIS, SCREEN);
+const built = buildTower(TOWER, CHASSIS, SCREEN);
+const { tiers, tvs } = built;
 const TVS = tvs.map((tv) => ({ position: tv.position, yaw: tv.rotation[1], scale: tv.scale, size: tv.size }));
 const PLANS = rubblePlans(TVS, tiers, CHASSIS);
 const TOP = tiers.at(-1)!;
@@ -98,13 +103,30 @@ test("점령 잠금: 둘러싸인 채 서 있어야 잠기고, 걸으면 잠기�
 });
 const NOISE_BOT_SPEED = 1.7;
 
-test("안테나: 맨 위 턱 위에서만(바닥·아래 단은 아님). 턱에는 캐릭터가 설 자리가 있음", () => {
-  assert.ok(atAntenna(TOP.outerRadius - CHARACTER.radius, TOP.yMax, 0, tiers));
-  assert.ok(!atAntenna(0, 0, 9, tiers));
+test("안테나: 맨 위 턱 위, 차단기(CutPoint) 앞에서만(뒤쪽·바닥·아래 단은 아님). 턱에는 안테나 옆에 설 자리가 있음", () => {
+  const yaw = antennaYaw(built.flights);
+  const [cx, , cz] = antennaPoint(TOWER.antenna.cutPoint, yaw, TOP.yMax, TOWER.antenna.scale);
+  const cut = { x: cx, z: cz };
+  // 안테나 원기둥에 붙어 선 자리(축에서 반지름 + 캐릭터 반지름)를 방위별로
+  const stand = (around: number) => {
+    const r = TOWER.antenna.radius + CHARACTER.radius;
+    return [Math.sin(yaw + around) * r, Math.cos(yaw + around) * r] as const;
+  };
+  const [fx, fz] = stand(0);
+  assert.ok(atAntenna(fx, TOP.yMax, fz, tiers, cut), "차단기 정면");
+  assert.ok(atAntenna(...withY(stand(Math.PI / 4), TOP.yMax), tiers, cut), "45°");
+  assert.ok(!atAntenna(...withY(stand(Math.PI), TOP.yMax), tiers, cut), "안테나 뒤쪽은 아님");
+  assert.ok(!atAntenna(...withY(stand(Math.PI / 2), TOP.yMax), tiers, cut), "옆(90°)도 아님");
+  assert.ok(!atAntenna(0, 0, 9, tiers, cut));
   const below = tiers.at(-2)!;
-  assert.ok(!atAntenna(below.outerRadius - 0.3, below.yMax, 0, tiers));
-  assert.ok(TOP.outerRadius - TOWER.spire.radius >= CHARACTER.radius * 2, "첨탑 옆에 설 폭");
+  assert.ok(!atAntenna(fx, below.yMax, fz, tiers, cut), "아래 단 높이에서는 아님");
+  assert.ok(TOP.outerRadius - TOWER.antenna.radius >= CHARACTER.radius * 2, "안테나 옆에 설 폭");
+  // 차단기의 기준점은 충돌 원기둥 안(손이 닿는 높이)이고 턱 위 0.3~1.0m
+  assert.ok(Math.hypot(cx, cz) < TOWER.antenna.radius);
+  const cutY = antennaPoint(TOWER.antenna.cutPoint, yaw, TOP.yMax, TOWER.antenna.scale)[1] - TOP.yMax;
+  assert.ok(cutY > 0.3 && cutY < 1.0, `차단기 높이 ${cutY}`);
 });
+const withY = ([x, z]: readonly [number, number], y: number) => [x, y, z] as const;
 
 test("탈출 시간표: 깨짐 → 암전(컷) → 무너짐 → 사람들 → 봇 → 카메라 복귀 순서", () => {
   const cut = escapeCutAt();
@@ -201,7 +223,7 @@ test("기울어진 상자를 요 상자로 어림: 똑바로 놓이면 그대로
 });
 
 test("갇혀 있던 사람들: 나온 뒤 바깥으로 걷다가 고리에 서서 더미를 돌아봄", () => {
-  const plans = peoplePlans(PEOPLE.count.desktop);
+  const plans = peoplePlans(PEOPLE.count.desktop, PLANS, tiers);
   assert.equal(plans.length, PEOPLE.count.desktop);
   for (const plan of plans) {
     assert.equal(personPose(plan, plan.at - 0.1).visible, false);
@@ -237,6 +259,65 @@ test("탈출 카메라: 처음은 추적 자세, 컷 뒤 넓은 자리, 끝에 �
   assert.ok(ESCAPE.groundDistance > PEOPLE.ring[1], "캐릭터는 사람들이 서는 고리 바깥");
 });
 
+test("끊은 직후: 카메라가 차단기를 잠깐 비춘 뒤 높은 자리로 물러남(Phase 13d-3)", () => {
+  const follow = { position: [0, 36, 4] as [number, number, number], target: [0, 35, 0] as [number, number, number], fov: 42 };
+  const hold = ESCAPE.cutHold;
+  assert.ok(hold.seconds >= 0.6 && hold.seconds <= 1, "멈춤은 0.6~1초");
+  assert.ok(hold.ease < hold.seconds && hold.seconds < ESCAPE.blackout[0], "다가간 뒤 멈추고, 암전 전에 물러남");
+  const breaker = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(built.flights), TOP.yMax, TOWER.antenna.scale);
+  // 멈춤 동안(다가간 뒤 ~ seconds): 차단기를 겨누고, 그 둘레 distance·lift에 섬
+  for (const e of [hold.ease, (hold.ease + hold.seconds) / 2, hold.seconds]) {
+    const { shot } = escapeShot(e, follow, 0.7, [0.8, TOP.yMax, 0.5], TOP.yMax, breaker);
+    assert.deepEqual(shot.target, [...breaker], `E ${e}: 차단기를 겨눔`);
+    const away = Math.hypot(shot.position[0] - breaker[0], shot.position[2] - breaker[2]);
+    assert.ok(Math.abs(away - hold.distance) < 1e-6 && Math.abs(shot.position[1] - breaker[1] - hold.lift) < 1e-6, `E ${e}: 차단기 가까이`);
+  }
+  // 이어짐: 프레임 사이(1/60초)에 크게 튀지 않음(컷은 암전 한가운데 한 번뿐)
+  let last = escapeShot(0, follow, 0.7, [0.8, TOP.yMax, 0.5], TOP.yMax, breaker).shot;
+  for (let e = 1 / 60; e < escapeCutAt() - 0.01; e += 1 / 60) {
+    const now = escapeShot(e, follow, 0.7, [0.8, TOP.yMax, 0.5], TOP.yMax, breaker).shot;
+    const step = Math.hypot(now.position[0] - last.position[0], now.position[1] - last.position[1], now.position[2] - last.position[2]);
+    assert.ok(step < 1.2, `E ${e.toFixed(2)}: 한 프레임 ${step.toFixed(2)}m`);
+    last = now;
+  }
+  // 컷 직전에는 높은 자리
+  const high = escapeShot(ESCAPE.blackout[0], follow, 0.7, [0, 0, 0], TOP.yMax, breaker).shot;
+  assert.ok(Math.abs(Math.hypot(high.position[0], high.position[2]) - ESCAPE.high.distance) < 1e-6);
+});
+
+test("갇혀 있던 사람들: 카메라가 더미에 다가간 동안 더미 밖으로 걸어 나옴(Phase 13d-3)", () => {
+  const edge = Math.max(...PLANS.map((plan) => Math.hypot(plan.rest.position[0], plan.rest.position[2])));
+  const plans = peoplePlans(PEOPLE.count.desktop, PLANS, tiers);
+  const outside = (e: number) => plans.filter((plan) => { const pose = personPose(plan, e); return pose.visible && Math.hypot(pose.x, pose.z) > edge; }).length / plans.length;
+  assert.ok(PEOPLE.ring[0] > edge, `고리(${PEOPLE.ring[0]}m)는 더미(${edge.toFixed(1)}m) 바깥`);
+  assert.ok(outside(ESCAPE.cameraBack[0]) >= 0.3, `카메라가 돌아가기 시작할 때 더미 밖: ${outside(ESCAPE.cameraBack[0])}`);
+  assert.ok(outside(ESCAPE.seconds) >= 0.9, `연출 끝에는 거의 모두 더미 밖: ${outside(ESCAPE.seconds)}`);
+  assert.equal(outside(ESCAPE.collapse[1]), 0, "무너지는 동안에는 아직 나오지 않음");
+});
+
+test("결말의 새벽: E만의 함수로, 무너진 뒤 밝아져 끝에는 다 열림(Phase 13d-3)", () => {
+  assert.equal(escapeDawn(0), 0);
+  assert.equal(escapeDawn(escapeCutAt()), 0, "암전·무너짐 앞에서는 어두움");
+  assert.ok(ESCAPE.dawn.at[0] > ESCAPE.collapse[0] && ESCAPE.dawn.at[1] <= ESCAPE.seconds, "무너지기 시작한 뒤에 밝아지기 시작해 연출 안에 끝남");
+  assert.ok(ESCAPE.dawn.at[0] < ESCAPE.people[1], "사람들이 걸어 나오는 동안 밝아짐");
+  assert.equal(escapeDawn(ESCAPE.seconds), 1, "끝(건너뛰기·동작 줄이기도 E = seconds)에는 다 밝음");
+  assert.equal(escapeDawn(600), 1);
+  let last = 0;
+  for (let e = 0; e <= ESCAPE.seconds; e += 0.05) {
+    const d = escapeDawn(e);
+    assert.ok(d >= last - 1e-12, "되돌아 어두워지지 않음");
+    last = d;
+  }
+  assert.ok(ESCAPE.dawn.hemiIntensity > 0.45 && ESCAPE.dawn.environment > 0.25, "밤 하늘보다 밝은 새벽");
+  // 남은 빛이 있는 깨진 화면: 결정적이고 약 glowShare만큼
+  const n = 2000;
+  let lit = 0;
+  for (let i = 0; i < n; i++) if (glassGlows(i)) lit++;
+  assert.ok(Math.abs(lit / n - ESCAPE.dawn.glass.glowShare) < 0.04, `남은 빛 몫 ${lit / n}`);
+  assert.equal(glassGlows(17), glassGlows(17));
+  assert.ok(ESCAPE.dawn.glass.base > ESCAPE.dawn.glass.dark && ESCAPE.dawn.glass.glow > ESCAPE.dawn.glass.base);
+});
+
 test("NPC 안내: 캐릭터와 오르는 길 사이에 서고, 캐릭터가 탑 위면 길 어귀에서 기다림", () => {
   const entrance = { x: 0, z: 9.5 };
   const spot = guideSpot({ x: 0, y: 0, z: 20 }, entrance);
@@ -253,4 +334,17 @@ test("둘레의 충돌체만 고름", () => {
   const near = collidersNear(list, 0, 0, 3);
   assert.ok(near.length < list.length);
   for (const c of near) assert.ok(Math.hypot(c.x, c.z) <= 3 + (c.kind === "box" ? Math.hypot(c.halfX, c.halfZ) : c.radius) + 1e-9);
+});
+
+test("결말의 새벽에 7b의 하늘 판·문이 걷힘: 새벽만의 함수, 되감으면 다시 보임(Phase 13d-2)", () => {
+  assert.equal(gateFade(0), 1);
+  assert.equal(gateFade(ESCAPE.dawn.gateFade), 0);
+  assert.equal(gateFade(1), 0);
+  let last = 1;
+  for (let d = 0; d <= 1; d += 0.01) {
+    assert.ok(gateFade(d) <= last + 1e-12);
+    last = gateFade(d);
+  }
+  assert.equal(gateFade(escapeDawn(0)), 1, "연출 전·되감은 뒤");
+  assert.equal(gateFade(escapeDawn(ESCAPE.seconds)), 0, "연출 끝");
 });

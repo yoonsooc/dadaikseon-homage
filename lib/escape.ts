@@ -7,6 +7,7 @@
 import { BREAK, ESCAPE, GUIDE, OCCUPY, PEOPLE } from "../config/escape.ts";
 import type { Collider } from "./character.ts";
 import { clamp01, hash01, lerp, rotate, smooth, type Quat, type Vec3 } from "./quat.ts";
+import { curveAt, fieldHeight, heightField, pathAt, routeOnField, smoothPath, type HeightField, type PathPoint } from "./people.ts";
 
 export type EscapePhase = "idle" | "running" | "done";
 
@@ -76,11 +77,21 @@ export interface TierLike {
   outerRadius: number;
 }
 
-/** 캐릭터가 안테나(첨탑 끝, 맨 위 단의 턱 위)에 닿았는지 */
-export function atAntenna(x: number, y: number, z: number, tiers: readonly TierLike[], config = ESCAPE.antenna): boolean {
+/**
+ * 캐릭터가 안테나 밑동의 차단기(CutBox) 앞에 섰는지: 맨 위 단의 턱 위(발 높이가 턱 − minDrop 이상)이고, 차단기의 기준점(CutPoint의 월드 x·z,
+ * lib/panels의 antennaPoint)에서 수평으로 reach(m) 안. 안테나 뒤쪽에 서면 닿지 않습니다(Phase 13d, 그 전에는 축에서 2.2m 안 어디든).
+ */
+export function atAntenna(
+  x: number,
+  y: number,
+  z: number,
+  tiers: readonly TierLike[],
+  cut: { x: number; z: number },
+  config = ESCAPE.antenna,
+): boolean {
   const top = tiers.at(-1);
   if (!top) return false;
-  return y >= top.yMax - config.minDrop && Math.hypot(x, z) <= Math.min(config.reach, top.outerRadius + 0.3);
+  return y >= top.yMax - config.minDrop && Math.hypot(x - cut.x, z - cut.z) <= config.reach;
 }
 
 // ---------- 시간표 ----------
@@ -94,6 +105,21 @@ export function escapeShade(e: number, config = ESCAPE): number {
   if (e < a + 0.3) return (e - a) / 0.3;
   if (e > b - 0.35) return (b - e) / 0.35;
   return 1;
+}
+
+/** 결말의 새벽(0~1, Phase 13d-3): dawn.at 구간에 부드럽게 차고 그 뒤로는 1. 되감기·건너뛰기는 E만 보면 맞습니다 */
+export function escapeDawn(e: number, config = ESCAPE): number {
+  return smooth(window01(e, config.dawn.at));
+}
+
+/** 결말의 새벽에 7b의 하늘 판과 탑 밑동의 문이 걷히는 몫(1 다 보임 → 0 숨김). 새벽 dawn(0~1)만의 함수라 되감으면(dawn 0) 다시 보임 */
+export function gateFade(dawn: number, config = ESCAPE): number {
+  return 1 - smooth(dawn / config.dawn.gateFade);
+}
+
+/** 무너진 더미의 i번째 깨진 화면에 남은 빛이 있는지(결정적, 약 glowShare만큼) */
+export function glassGlows(i: number, config = ESCAPE): boolean {
+  return hash01(i * 7 + 3) < config.dawn.glass.glowShare;
 }
 
 /** 캐릭터를 땅으로 옮기고 카메라를 넓은 자리로 컷하는 시각(암전의 한가운데) */
@@ -298,37 +324,231 @@ export function plateColliders(tiers: readonly TierLike[], config = ESCAPE): Col
 
 // ---------- 갇혀 있던 사람들 ----------
 
+export type PersonClip = "Idle" | "Walk" | "Run" | "Stumble";
+
 export interface PersonPlan {
   /** 나오는 방위(rad) */
   azimuth: number;
-  /** 걷기 시작하는 E */
+  /** 나오기 시작하는 E */
   at: number;
+  /** 나오는 자리의 축에서 거리, 서는 고리의 반지름(m) */
   from: number;
   to: number;
   scale: number;
+  /** 더미를 피해 가는 길(발 높이 포함)과 그 수평 길이(m) */
+  path: PathPoint[];
+  length: number;
+  /** 비틀거린 뒤의 걸음과 빠르기(m/s), 고리에 닿는 E */
+  gait: "Walk" | "Run";
+  speed: number;
+  arrive: number;
+  /** Idle 클립을 사람마다 어긋나게 시작하는 시각(s) */
+  idleOffset: number;
 }
 
-/** 사람 n명의 계획: 방위를 고르게 나누고 조금씩 흔들어, people 구간 앞쪽에 차례로 밑동의 더미에서 나와 고리까지 걷습니다. */
-export function peoplePlans(n: number, config = ESCAPE, people = PEOPLE): PersonPlan[] {
+type RubbleBox = Extract<Collider, { kind: "box" }>;
+
+/** 무너진 더미(내려앉은 TV 상자 + 주저앉은 턱 판)의 높이 마당. 사람들의 길과 테스트가 함께 씁니다 */
+export function pileField(boxes: readonly RubbleBox[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE): HeightField {
+  return heightField(boxes, (r) => plateHeightAt(r, tiers, config), people.route);
+}
+
+/** 비틀거리며 d(m)를 가는 데 걸리는 시간(곡선의 역) */
+function stumbleTime(d: number, people = PEOPLE): number {
+  const curve = people.stumble.curve;
+  for (let i = 1; i < curve.length; i++) {
+    if (d <= curve[i][1]) {
+      const [t0, v0] = curve[i - 1];
+      const [t1, v1] = curve[i];
+      return t0 + ((t1 - t0) * (d - v0)) / Math.max(1e-9, v1 - v0);
+    }
+  }
+  return people.stumble.duration;
+}
+
+const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+
+/**
+ * 사람 n명의 계획: 방위를 고르게 나누고 조금씩 흔들어, people 구간 앞쪽에 차례로 더미에서 나와 고리까지 갑니다.
+ * 나오는 자리는 자기 방위 둘레에서 가장 낮은 틈, 서는 자리는 둘레에 상자가 없는 고리 위의 점이고, 길은 그 사이의 높이 마당 위 최단 경로입니다.
+ * 빠르기는 걸음 범위에서 고르되, 늦으면 더 빨리(뛰기로) 걸어 people 구간 끝까지는 모두 고리에 닿습니다. 결정적이라 되감기·새로 고침에도 같습니다.
+ */
+export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE): PersonPlan[] {
   const [p0, p1] = config.people;
-  return Array.from({ length: n }, (_, j) => ({
-    azimuth: (j / Math.max(1, n)) * Math.PI * 2 + (hash01(j * 31 + 4) - 0.5) * (Math.PI / Math.max(1, n)),
-    at: p0 + (p1 - p0) * 0.5 * hash01(j * 37 + 8),
-    from: people.emerge,
-    to: lerp(people.ring[0], people.ring[1], hash01(j * 41 + 6)),
-    scale: lerp(people.scale[0], people.scale[1], hash01(j * 43 + 1)),
-  }));
+  const boxes = rubble.map(rubbleCollider).filter((c): c is RubbleBox => c.kind === "box");
+  const field = pileField(boxes, tiers, config, people);
+  // 칸마다 마지막 TV가 내려앉는 E(같은 부풀림). 사람은 그 뒤에 그 칸을 지남(떨어지는 TV 아래나 아직 없는 더미 위를 걷지 않게)
+  const landed = heightField(
+    boxes.map((box, i) => ({ ...box, yMax: rubble[i].at + rubble[i].duration })),
+    () => 0,
+    people.route,
+  );
+  const { route, stumble, walk, run } = people;
+  const reach = stumble.curve[stumble.curve.length - 1][1];
+  const goals: Array<[number, number]> = [];
+  const clearAt = (x: number, z: number) => {
+    // 앞사람이 서는 자리와도 떨어지게
+    for (const [gx, gz] of goals) if (Math.hypot(gx - x, gz - z) < 1) return false;
+    for (let k = 0; k < 9; k++) {
+      const r = k === 0 ? 0 : 0.6;
+      if (fieldHeight(field, x + Math.sin(k * 0.785) * r, z + Math.cos(k * 0.785) * r) > 0) return false;
+    }
+    return true;
+  };
+  return Array.from({ length: n }, (_, j) => {
+    const azimuth = (j / Math.max(1, n)) * Math.PI * 2 + (hash01(j * 31 + 4) - 0.5) * (Math.PI / Math.max(1, n));
+    const to = lerp(people.ring[0], people.ring[1], hash01(j * 41 + 6));
+    // 나오는 자리: 방위 둘레(±0.6rad, 반지름 −0.8 ~ +3m)에서 가장 낮은 틈. 바깥으로 갈수록 조금 손해라 대개 emerge 둘레이고,
+    // 큰 판(여러 칸짜리 TV가 누운 것)이 덮은 곳에서는 그 가장자리 밖의 틈으로 밀려남(판 위로 솟아 나오지 않게)
+    let start: [number, number] = [Math.sin(azimuth) * people.emerge, Math.cos(azimuth) * people.emerge];
+    let low = Infinity;
+    for (let dr = -0.8; dr <= 2 + 1e-9; dr += route.cell) {
+      for (let da = -0.6; da <= 0.6 + 1e-9; da += 0.025) {
+        const r = people.emerge + dr;
+        const x = Math.sin(azimuth + da) * r;
+        const z = Math.cos(azimuth + da) * r;
+        const h = fieldHeight(field, x, z) + Math.abs(da) * 1.2 + Math.abs(dr) * 0.6 + (fieldHeight(field, x, z) > 0 ? 0 : 2);
+        if (h < low) {
+          low = h;
+          start = [x, z];
+        }
+      }
+    }
+    // 서는 자리: 반지름 to 그대로, 둘레에 상자가 없을 때까지 방위를 조금씩 돌림
+    // (그 둘레가 막혔으면 고리 안에서 반지름도 바꿈)
+    let goalAngle = azimuth;
+    let goalRadius = to;
+    search: for (const dr of [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2]) {
+      const r = Math.min(people.ring[1], Math.max(people.ring[0], to + dr));
+      for (let k = 0; k < 40; k++) {
+        const a = azimuth + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 0.02;
+        if (clearAt(Math.sin(a) * r, Math.cos(a) * r)) {
+          goalAngle = a;
+          goalRadius = r;
+          break search;
+        }
+      }
+    }
+    const goal: [number, number] = [Math.sin(goalAngle) * goalRadius, Math.cos(goalAngle) * goalRadius];
+    goals.push(goal);
+    const inner = people.emerge - 1.5;
+    const outer = people.ring[1] + 1.5;
+    const cells = routeOnField(
+      field,
+      start,
+      goal,
+      (x, z) => {
+        const r = Math.hypot(x, z);
+        return r >= inner && r <= outer && angleGap(Math.atan2(x, z), azimuth) <= route.sector;
+      },
+      route,
+    );
+    const path = smoothPath(field, cells, route.smooth);
+    const length = path[path.length - 1].s;
+    // 걸음과 빠르기: 늦으면 빠르게(걷기 → 뛰기), 그래도 늦으면 일찍 나옴
+    let at = p0 + (p1 - p0) * people.startShare * hash01(j * 37 + 8);
+    let gait: "Walk" | "Run" = hash01(j * 47 + 2) < run.share ? "Run" : "Walk";
+    let speed = gait === "Run" ? lerp(run.speed[0], run.speed[1], hash01(j * 53 + 3)) : lerp(walk.speed[0], walk.speed[1], hash01(j * 53 + 3));
+    const rest = Math.max(0, length - reach);
+    // 길 위 s에 닿는 데 걸리는 시간(나온 때부터)
+    const reachTime = (d: number) => (d <= reach ? stumbleTime(d, people) : stumble.duration + (d - reach) / speed);
+    for (let pass = 0; pass < 3; pass++) {
+      // 지나는 칸의 TV가 다 내려앉은 뒤에 지나도록 늦게 나옴
+      for (let k = 0; k < path.length; k += 4) at = Math.max(at, fieldHeight(landed, path[k].x, path[k].z) - reachTime(path[k].s));
+      const budget = p1 - at - stumble.duration;
+      if (rest / speed > budget) {
+        speed = rest / Math.max(budget, 1e-3);
+        if (gait === "Walk" && speed > walk.speed[1]) {
+          gait = "Run";
+          speed = Math.max(speed, run.speed[0]);
+        }
+        if (speed > run.speed[1]) {
+          speed = run.speed[1];
+          at = Math.max(p0, p1 - stumble.duration - rest / speed);
+        }
+      }
+    }
+    // 그래도 늦으면(먼 길) 조금 더 빨리 뛰어 people 구간 끝에는 닿게
+    if (at + stumble.duration + rest / speed > p1) {
+      gait = "Run";
+      speed = rest / Math.max(1e-3, p1 - at - stumble.duration);
+    }
+    return {
+      azimuth,
+      at,
+      from: people.emerge,
+      to: goalRadius,
+      scale: lerp(people.scale[0], people.scale[1], hash01(j * 43 + 1)),
+      path,
+      length,
+      gait,
+      speed,
+      arrive: at + stumble.duration + rest / speed,
+      idleOffset: hash01(j * 59 + 7) * people.idle.duration,
+    };
+  });
 }
 
-/** E에서 사람 하나의 자리. 나오기 전에는 보이지 않고, 다 걸은 뒤에는 탑(더미) 쪽을 돌아보고 섭니다. */
-export function personPose(plan: PersonPlan, e: number, people = PEOPLE): { x: number; z: number; heading: number; walking: boolean; visible: boolean } {
+export interface PersonPose {
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  /** 움직이는 중(비틀거림·걸음) */
+  walking: boolean;
+  visible: boolean;
+  /** 지금 클립과 그 시각(s), 섞는 앞 클립과 그 시각, 지금 클립의 몫(1이면 섞지 않음) */
+  clip: PersonClip;
+  time: number;
+  prev: PersonClip;
+  prevTime: number;
+  mix: number;
+}
+
+const wrap = (t: number, d: number) => ((t % d) + d) % d;
+
+/**
+ * E에서 사람 하나의 자세. 나오기 전에는 보이지 않고, 더미 틈에서 솟아 나오며 비틀거리고(Stumble, 뿌리 거리 곡선대로),
+ * 걷거나 뛰다가(Walk·Run, 클립 시각 = 간 거리 / 클립 제 빠르기라 발이 미끄러지지 않음) 고리에 닿으면 더미 쪽으로 돌아 숨을 고릅니다(Idle).
+ */
+export function personPose(plan: PersonPlan, e: number, people = PEOPLE): PersonPose {
   const t = e - plan.at;
-  const sin = Math.sin(plan.azimuth);
-  const cos = Math.cos(plan.azimuth);
-  if (t < 0) return { x: sin * plan.from, z: cos * plan.from, heading: plan.azimuth, walking: false, visible: false };
-  const r = Math.min(plan.to, plan.from + people.walkSpeed * t);
-  const walking = r < plan.to;
-  return { x: sin * r, z: cos * r, heading: walking ? plan.azimuth : plan.azimuth + Math.PI, walking, visible: true };
+  const { stumble, blend } = people;
+  const reach = stumble.curve[stumble.curve.length - 1][1];
+  const gaitClip = plan.gait === "Run" ? people.run : people.walk;
+  if (t < 0) {
+    const p = pathAt(plan.path, 0);
+    return { ...p, y: p.y - people.rise.depth, walking: false, visible: false, clip: "Stumble", time: 0, prev: "Stumble", prevTime: 0, mix: 1 };
+  }
+  if (t < stumble.duration) {
+    const p = pathAt(plan.path, Math.min(plan.length, curveAt(stumble.curve, t)));
+    const rise = people.rise.depth * (1 - smooth(t / people.rise.seconds));
+    return { ...p, y: p.y - rise, walking: true, visible: true, clip: "Stumble", time: t, prev: "Stumble", prevTime: t, mix: 1 };
+  }
+  const gaitTime = (s: number) => wrap((s - reach) / gaitClip.clipSpeed, gaitClip.duration);
+  const arrive = plan.arrive - plan.at;
+  if (t < arrive) {
+    const s = Math.min(plan.length, reach + plan.speed * (t - stumble.duration));
+    const p = pathAt(plan.path, s);
+    return { ...p, walking: true, visible: true, clip: plan.gait, time: gaitTime(s), prev: "Stumble", prevTime: stumble.duration, mix: smooth((t - stumble.duration) / blend) };
+  }
+  const end = pathAt(plan.path, plan.length);
+  const face = Math.atan2(-end.x, -end.z);
+  const turn = smooth((t - arrive) / people.turn);
+  const heading = end.heading + Math.atan2(Math.sin(face - end.heading), Math.cos(face - end.heading)) * turn;
+  return {
+    x: end.x,
+    y: end.y,
+    z: end.z,
+    heading,
+    walking: false,
+    visible: true,
+    clip: "Idle",
+    time: wrap(t - arrive + plan.idleOffset, people.idle.duration),
+    prev: plan.gait,
+    prevTime: gaitTime(plan.length),
+    mix: smooth((t - arrive) / blend),
+  };
 }
 
 // ---------- 봇이 하나씩 사라짐 ----------
@@ -353,19 +573,38 @@ export interface Shot {
 /**
  * 탈출 연출의 카메라(E의 함수). 처음(컷 전)에는 추적 자세에서 캐릭터 바깥 위로 물러나 아래로 깨져 내려가는 화면을 내려다보고,
  * 암전 한가운데(escapeCutAt)에 넓은 자리(땅의 자리 뒤, 탑 전체가 보임)로 컷해 천천히 돌며, cameraBack 구간에 추적 자세로 돌아옵니다.
- * follow는 그 프레임의 추적 자세, spot은 땅의 자리 방위(rad), player는 캐릭터 발.
+ * 컷 전의 맨 앞(cutHold)에는 차단기(breaker, 월드 자리. 없으면 캐릭터 방위의 축 가까이)를 잠깐 비춥니다.
+ * follow는 그 프레임의 추적 자세, azimuth는 땅의 자리 방위(rad), player는 캐릭터 발.
  */
-export function escapeShot(e: number, follow: Shot, azimuth: number, player: Vec3, top: number, config = ESCAPE): { shot: Shot; weight: number } {
+export function escapeShot(
+  e: number,
+  follow: Shot,
+  azimuth: number,
+  player: Vec3,
+  top: number,
+  breaker: Vec3 | null = null,
+  config = ESCAPE,
+): { shot: Shot; weight: number } {
   const cut = escapeCutAt(config);
   if (e < cut) {
-    // 탑 바깥(복제·하늘 판보다 먼 반지름)의 꼭대기 높이에서, 깨짐이 내려가는 탑 몸통을 내려다봄
-    const k = smooth(e / Math.max(0.1, config.blackout[0]));
+    // 끊은 직후(cutHold): 차단기를 비스듬히 비춰 내려간 레버와 꺼진 신호등을 보여 줌
+    const hold = config.cutHold;
+    const box: Vec3 = breaker ?? [Math.sin(azimuth) * 0.4, top + 0.6, Math.cos(azimuth) * 0.4];
+    const out = Math.hypot(box[0], box[2]) > 1e-3 ? Math.atan2(box[0], box[2]) : azimuth;
+    const near: Shot = {
+      position: [box[0] + Math.sin(out + hold.side) * hold.distance, box[1] + hold.lift, box[2] + Math.cos(out + hold.side) * hold.distance],
+      target: box,
+      fov: hold.fov,
+    };
+    const toNear = smooth(e / hold.ease);
+    // 그 뒤 탑 바깥(복제·하늘 판보다 먼 반지름)의 꼭대기 높이로 물러나, 깨짐이 내려가는 탑 몸통을 내려다봄
+    const k = smooth((e - hold.seconds) / Math.max(0.1, config.blackout[0] - hold.seconds));
     const high: Shot = {
       position: [Math.sin(azimuth) * config.high.distance, top + config.high.lift, Math.cos(azimuth) * config.high.distance],
       target: [0, Math.max(0, top - config.high.drop), 0],
       fov: config.wide.fov,
     };
-    return { shot: blendShot(follow, high, k), weight: k };
+    return { shot: blendShot(blendShot(follow, near, toNear), high, k), weight: Math.max(toNear, k) };
   }
   const { distance, height, aim, orbit, fov, near } = config.wide;
   const spin = orbit * smooth((e - cut) / (config.cameraBack[0] - cut));

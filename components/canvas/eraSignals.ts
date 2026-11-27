@@ -4,8 +4,11 @@ import { SHIFT_IDLE, type ShiftState } from "@/lib/transition";
 // 시기에 따라 매 프레임 바뀌는 작은 값들. EraWorld가 쓰고 조명(SceneRoot)·홀(Hall)·암전 막(SceneLoader)이 읽습니다.
 // 처음 내려받는 묶음(SceneLoader)에서도 가져오므로 다른 장면 모듈을 import하지 않습니다.
 
-/** 장면 조명에 곱하는 시기별 세기(홀이 어두워지는 프롤로그·2018 등). 미래 세계에서는 1입니다. */
-export const eraLight = { factor: HALL_LIGHT.dark as number };
+/**
+ * 장면 조명에 곱하는 시기별 세기(홀이 어두워지는 프롤로그·2018 등). 미래 세계에서는 1입니다.
+ * dawn(0~1)은 탈출 결말의 새벽(Phase 13d-3, Noise가 매 프레임 씀): SceneRoot가 그 시각의 조명·안개를 config/escape의 ESCAPE.dawn 값으로 섞습니다.
+ */
+export const eraLight = { factor: HALL_LIGHT.dark as number, dawn: 0 };
 
 /**
  * 두 세계의 셰이더·파이프라인을 불러오는 동안 미리 만들었는지(EraWorld). 처음 미래로 넘어갈 때 약 1초 멈추던 것을 불러오기 화면 뒤로

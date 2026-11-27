@@ -18,7 +18,7 @@ const PLAN = buildMorph(buildOriginalTower().units, FUTURE.tvs, {
   screen: { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerX: SCREEN_CENTER[0], centerY: SCREEN_CENTER[1], centerZ: SCREEN_CENTER[2] },
 });
 const BREAK = firstReach(PLAN, HALL.ceiling - 0.5);
-const SPIRE_TOP = FUTURE.tiers.at(-1)!.yMax + TOWER.spire.height;
+const SPIRE_TOP = FUTURE.tiers.at(-1)!.yMax + TOWER.antenna.height;
 const deg = Math.PI / 180;
 
 /** 시작할 때의 추적 자세: 카메라가 반지름 r·높이 y, 캐릭터는 그보다 6.5m 안쪽(발은 카메라 아래 2.4m) */
@@ -192,4 +192,8 @@ test("흔들림: 충돌 전에는 없고, 충돌에 가장 크고 잦아듦. 화
   assert.ok(late < SHAKE.ceilingAmplitude * 2 + 0.02, `0.7초 ${late}`);
   assert.ok(cameraShake(BREAK + 0.01 / SHIFT.forwardSeconds, BREAK).fov > 0);
   assert.equal(cameraShake(BREAK + (SHAKE.fovSeconds + 0.01) / SHIFT.forwardSeconds, BREAK).fov, 0);
+});
+
+test("영웅 자세의 안테나 끝(CINEMA.hero.spireTop)이 미래 탑의 맨 위 턱 + 안테나 높이(Phase 13d, 8m)와 같음", () => {
+  assert.ok(Math.abs(CINEMA.hero.spireTop - SPIRE_TOP) < 0.05, `spireTop ${CINEMA.hero.spireTop} / 탑 ${SPIRE_TOP.toFixed(2)}`);
 });

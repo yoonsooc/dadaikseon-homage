@@ -7,6 +7,7 @@
 ```bash
 sh assets-src/build.sh          # Blender → manifest.json → public/models (약 11분)
 sh assets-src/build.sh web      # public/models만 다시(assets-src/build/에 원본이 있을 때, 약 1분 30초)
+node assets-src/build-web.mjs --only=screen2026,antenna2026   # 그 모델만 다시(나머지 파일·model-specs.json은 그대로)
 node assets-src/build-web.mjs --webp   # 비교용: KTX2 대신 WebP 텍스처(MODELS_OUT=<폴더>로 다른 곳에 씀)
 ```
 
@@ -19,11 +20,16 @@ node assets-src/build-web.mjs --webp   # 비교용: KTX2 대신 WebP 텍스처(M
 | `crt_family.py` | CRT 다섯 크기(`--sizes`, `--stage geo`로 형상만 빠르게) |
 | `bot_human.py` | 7b 노이즈의 봇 「방울」(Phase 10의 에셋 작업에서 사용자가 고른 사람형, 골반 고친 판 2). 단단한 노드 열 개(스키닝 없음), 키 0.62m, 밝은 색·검은 색 × LOD0·LOD1, 클립 `Run`(0.6초)·`Tumble`(1.0초). 출력과 함께 `bot_human.json`(관절·클립·삼각형)을 씀 |
 | `lcd.py` | LCD 모듈 두 가지(10·6인치 자리). 아직 장면에 쓰지 않음(Phase 12의 LCD 교체) |
+| `screen2026.py` | 미래 탑의 2026 화면(Phase 13d, Fable): 5mm 베젤 평면 네 가지·1800R 곡면 두 가지 × 흑연·은색 × LOD 둘, 사양 `screen2026.json`. 앱은 은색 `flat32`·`curved34`의 Body만 씀 |
+| `antenna2026.py` | 미래 탑 꼭대기의 안테나(Phase 13d, Fable): 10m, 4,292 삼각형, 차단기(CutBox·Lever·Signal)·CutPoint·Beacon, 사양 `antenna2026.json`. 앱은 0.8배(8m)로 세움 |
 | `manifest.py` | 원본을 다시 읽어 치수·화면 사각형·삼각형·텍스처를 `build/manifest.json`에 적음 |
 | `build-web.mjs` | 앱용 모델: 크기마다 GLB 하나, KTX2 텍스처 + meshopt 지오메트리. `model-specs.json`도 씀 |
 | `model-specs.json` | 앱이 쓰는 치수·화면 자리. `config/originalTower.ts`의 값과 같은지 `lib/originalTower.test.ts`가 확인 |
 
 ## 모델 규약(앱이 기대하는 것)
+
+- 2026 화면(`public/models/screen2026.glb`, Phase 13d): 노드 `Body_flat`(flat32), `Body_curved`(curved34), 은색 트림 시트 한 벌(512²). Screen·Glow·Mount와 LOD1은 넣지 않습니다. 원본은 Fable의 작업 폴더에서 `assets-src/build/`로 복사(`screen2026_flat32_silver.glb`, `screen2026_curved34_silver.glb`, `screen2026.json`). 앱은 그림 자리(0.96 × 0.72m)에 베젤 안쪽을 맞춰 늘립니다(`components/canvas/panelBodies.ts`).
+- 안테나(`public/models/antenna2026.glb`, Phase 13d): 원본 노드 계층 그대로(위치 양자화 안 함), 텍스처 1024². 앱은 움직이지 않는 Body 노드를 합치고 Lever·Signal·Beacon만 따로 그립니다(`components/canvas/models.ts`의 `loadAntennaModel`). `scripts`는 Fable의 `assetlib.py`와 같은 파일(저장소의 것과 내용이 같음)을 씁니다.
 
 - 봇(`public/models/bot.glb`): 밝은 색 하나만 넣습니다(앱이 인스턴스 색으로 짙은 회색도 만듦). 노드 `Root > Pelvis > Torso > Head·ArmL·ArmR`, `Pelvis > LegL > ShinL`, `Pelvis > LegR > ShinR`와 같은 계층의 `…_lod1`. 노드 원점이 관절이고 쉬는 자세의 회전은 모두 단위입니다. 재질 `Body`(baseColor·normal·ORM)와 `Glow`(발광, 텍스처 없음). 클립은 LOD0 노드만 가리키고, 앱(`components/canvas/botModel.ts`)이 클립을 고르게 뽑아 부품마다의 행렬로 바꾼 뒤 LOD1에도 씁니다. 관절 자리를 지키려고 위치는 양자화하지 않고(노멀·UV만), 노멀 맵은 512 → 256으로 줄입니다(`build-web.mjs`).
 

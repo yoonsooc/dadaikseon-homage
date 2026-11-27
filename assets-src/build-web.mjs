@@ -25,6 +25,9 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(here, "build");
 const OUT = process.env.MODELS_OUT ?? join(here, "..", "public", "models");
 const WEBP = process.argv.includes("--webp");
+/** --only=screen2026,antenna2026처럼 주면 그 모델만 다시 만듭니다(나머지 public/models 파일과 model-specs.json은 그대로). */
+const ONLY = process.argv.find((arg) => arg.startsWith("--only="))?.slice(7).split(",") ?? null;
+const wants = (name) => !ONLY || ONLY.includes(name);
 
 const CRT_SIZES = [25, 20, 14, 10, 6];
 /** 7b 노이즈의 봇 「방울」(bot_human.py). 밝은 색 하나만 앱에 넣고, 색은 앱이 인스턴스 색으로 곱합니다. */
@@ -101,12 +104,12 @@ function renameTree(node, suffix) {
 }
 
 /**
- * 봇: LOD0(노드 열 개, 클립 Run·Tumble)과 LOD1(노드 이름에 _lod1)을 한 GLB로 합칩니다. 클립은 LOD0 노드만 가리키고(두 LOD의 관절 자리가 같음),
+ * 봇(과 사람 군중): LOD0(노드 열 개, 클립 Run·Tumble)과 LOD1(노드 이름에 _lod1)을 한 GLB로 합칩니다. 클립은 LOD0 노드만 가리키고(두 LOD의 관절 자리가 같음),
  * 앱은 LOD0으로 자세를 뽑아 같은 이름의 LOD1 부품에도 씁니다(components/canvas/botModel.ts). 텍스처는 LOD1이 LOD0 것을 함께 씁니다(dedup).
  */
-async function botDocument() {
-  const document = await io.read(join(SOURCE, `${BOT_SOURCE}.glb`));
-  const lod1 = await io.read(join(SOURCE, `${BOT_SOURCE}_lod1.glb`));
+async function botDocument(source = BOT_SOURCE) {
+  const document = await io.read(join(SOURCE, `${source}.glb`));
+  const lod1 = await io.read(join(SOURCE, `${source}_lod1.glb`));
   for (const animation of lod1.getRoot().listAnimations()) {
     for (const channel of animation.listChannels()) channel.dispose();
     for (const sampler of animation.listSamplers()) sampler.dispose();
@@ -114,6 +117,30 @@ async function botDocument() {
   }
   for (const node of lod1.getRoot().listScenes()[0].listChildren()) renameTree(node, "_lod1");
   mergeDocuments(document, lod1);
+  const [main, ...rest] = document.getRoot().listScenes();
+  for (const scene of rest) {
+    for (const node of scene.listChildren()) main.addChild(node);
+    scene.dispose();
+  }
+  return document;
+}
+
+/**
+ * 미래 탑의 2026 화면(Phase 13d, Fable의 screen2026.py): 평면 32인치 급(flat32)과 1800R 곡면 34인치 급(curved34)의 은색 Body만 한 GLB로 합칩니다.
+ * 노드 Body_flat, Body_curved. Screen(앱이 그림을 따로 그림)·Glow(60mm 띠, 탑 거리에서 안 보임)·Mount는 버립니다. 두 Body는 같은 512² 트림 시트를
+ * 쓰므로 dedup이 텍스처를 한 벌로 합칩니다. 흑연색은 앱이 인스턴스 색으로 어둡게 곱해 만듭니다. LOD1은 넣지 않습니다(LOD0 Body가 평면 80, 곡면 358 삼각형).
+ */
+async function screen2026Document() {
+  const pick = async (variant, suffix) => {
+    const document = await io.read(join(SOURCE, `screen2026_${variant}_silver.glb`));
+    for (const node of document.getRoot().listNodes()) {
+      if (node.getName() === "Body") node.setName(`Body${suffix}`);
+      else node.dispose();
+    }
+    return document;
+  };
+  const document = await pick("flat32", "_flat");
+  mergeDocuments(document, await pick("curved34", "_curved"));
   const [main, ...rest] = document.getRoot().listScenes();
   for (const scene of rest) {
     for (const node of scene.listChildren()) main.addChild(node);
@@ -190,11 +217,21 @@ async function finish(document, name, { quantizePositions = true, normalSize } =
 
 await mkdir(OUT, { recursive: true });
 let total = 0;
-for (const size of CRT_SIZES) total += await finish(await crtDocument(size), `crt${size}`);
-for (const size of LCD_SIZES) total += await finish(await io.read(join(SOURCE, `lcd${size}.glb`)), `lcd${size}`);
-total += await finish(await botDocument(), "bot", { quantizePositions: false, normalSize: 256 });
+for (const size of CRT_SIZES) if (wants(`crt${size}`)) total += await finish(await crtDocument(size), `crt${size}`);
+for (const size of LCD_SIZES) if (wants(`lcd${size}`)) total += await finish(await io.read(join(SOURCE, `lcd${size}.glb`)), `lcd${size}`);
+if (wants("bot")) total += await finish(await botDocument(), "bot", { quantizePositions: false, normalSize: 256 });
+if (wants("screen2026")) total += await finish(await screen2026Document(), "screen2026");
+// 안테나(Phase 13d, Fable의 antenna2026.py): 노드 계층(Lever·Signal의 축, 쓰러질 때의 마디)을 앱이 그대로 쓰므로 봇처럼 위치를 양자화하지 않습니다.
+// LOD1(1,596 삼각형)은 넣지 않습니다. 탑 꼭대기에 한 개뿐이라 LOD0(4,292)으로 충분합니다.
+if (wants("antenna2026")) total += await finish(await io.read(join(SOURCE, "antenna2026.glb")), "antenna2026", { quantizePositions: false });
+// 사람 가족(Phase 13d-2, Fable의 human.py): 관절 노드 16개(Root > Pelvis > Torso > Head·팔 셋·다리 셋)의 단단한 노드 모형, 클립 Idle·Walk·Run·Stumble.
+// 군중(human_crowd)은 봇처럼 LOD1(_lod1)을 합치고 노멀 맵을 256으로 줄입니다(키 1m의 사람을 결말의 넓은 자리에서 봄).
+// NPC 「숨은 나」(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
+if (wants("human_crowd")) total += await finish(await botDocument("human_crowd"), "human_crowd", { quantizePositions: false, normalSize: 256 });
+if (wants("human_hidden")) total += await finish(await io.read(join(SOURCE, "human_hidden.glb")), "human_hidden", { quantizePositions: false, normalSize: 512 });
 console.log(`[models] 합계 ${total} bytes (${WEBP ? "WebP" : "KTX2"} + meshopt)`);
 
+if (ONLY) process.exit(0);
 // 앱이 쓰는 화면 사각형과 치수를 manifest.json에서 뽑아 둡니다(config/originalTower.ts의 값과 같은지 테스트가 봅니다).
 const manifest = JSON.parse(await readFile(join(SOURCE, "manifest.json"), "utf8"));
 const specs = {};

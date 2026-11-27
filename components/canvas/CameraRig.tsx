@@ -10,7 +10,9 @@ import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
 import { escapeShot } from "@/lib/escape";
 import { canControl, useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
-import { TOWER_TIERS, findTv } from "@/lib/tvs";
+import { TOWER } from "@/config/tower";
+import { antennaPoint, antennaYaw } from "@/lib/panels";
+import { TOWER_FLIGHTS, TOWER_TIERS, findTv } from "@/lib/tvs";
 import { hallClearFraction } from "@/lib/hall";
 import { restoreClearFraction } from "@/lib/restoration";
 import { activeWorld } from "./activeWorld";
@@ -19,6 +21,9 @@ import { escapeSignals } from "./escapeSignals";
 import { BREAK_AT } from "./shiftPlan";
 import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody } from "./playerBody";
+
+/** 안테나 밑동 차단기의 월드 자리(끊은 직후 카메라가 잠깐 비추는 곳, lib/escape의 escapeShot) */
+const BREAKER = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
 
 interface Flight {
   from: CameraPose;
@@ -305,6 +310,7 @@ export function CameraRig() {
         escapeSignals.azimuth,
         [playerBody.x, playerBody.y, playerBody.z],
         TOWER_TIERS.at(-1)?.yMax ?? 0,
+        BREAKER,
       );
       state.camera.position.set(...shot.position);
       introTarget.set(...shot.target);

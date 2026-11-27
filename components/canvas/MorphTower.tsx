@@ -30,6 +30,7 @@ import { eraShift, eraWarmup } from "./eraSignals";
 import type { GradientAtlas } from "./gradientAtlas";
 import { loadCrtModels, loadLcdModels, type CrtModels, type LcdModels } from "./models";
 import { DROP_UNITS, MORPH_PLAN, shiftPhysics } from "./shiftPlan";
+import { applyBody, useTowerBodies } from "./panelBodies";
 
 // 원작 탑 → 미래 탑으로 바뀌는 동안(연출의 A가 0과 swapAt 사이)에만 그리는 탑. 미래 탑(TvTower)은 그동안 숨고, 원작 탑(OriginalTower)은
 // 지지직이 다 번진 handover까지 함께 보입니다(그때까지 여기서는 원작 화면 위에 지지직 판만 얹음).
@@ -223,6 +224,11 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
   const sheet = useMemo(() => createAtlas(), []);
   const screenMaterial = useMemo(() => new MeshBasicMaterial({ map: sheet.texture, vertexColors: true, toneMapped: false }), [sheet]);
   const chassisMaterial = useMemo(() => new MeshStandardMaterial({ ...CHASSIS }), []);
+  // 미래 TV 섀시: 2026 화면 모델이 오면 평면 패널(흑연색)로 바꿉니다(Phase 13d). 미래 탑의 곡면·밟는 상자·은색은 흰 번쩍임의 꼭대기(swapAt)에 바뀌어 보이지 않습니다.
+  const panelBodies = useTowerBodies();
+  useEffect(() => {
+    if (panelBodies) applyBody(chassis.current, panelBodies.flat, panelBodies.graphite);
+  }, [panelBodies]);
   useEffect(
     () => () => {
       screens.dispose();

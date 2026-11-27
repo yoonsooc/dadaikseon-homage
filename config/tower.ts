@@ -28,8 +28,40 @@ export const TOWER = {
   gap: 0.025,
   /** 단마다 맨 위에 얹는 턱 판의 두께(m). 그 위가 캐릭터가 서는 바닥입니다. */
   plate: 0.04,
-  /** 꼭대기의 첨탑(TV 없음) */
-  spire: { radius: 0.3, height: 4 },
+  /**
+   * 꼭대기의 안테나(Phase 13d, Fable의 antenna2026, public/models/antenna2026.glb). 원본 10m를 scale배로 세워 height(m)입니다.
+   * radius·height는 충돌 원기둥(밑판 반지름 0.74m × scale). 원본 좌표(배율 전, 축은 모델 그대로)의 기준점: 차단기 CutPoint, 비컨 가운데 높이.
+   * 차단기(+Z 쪽)는 마지막 계단이 올라서는 방위를 봅니다(lib/escape의 antennaYaw). 차단기 앞 reach(m) 안에서 X를 길게 누르면 신호가 끊깁니다(config/escape).
+   */
+  antenna: {
+    scale: 0.8,
+    height: 8,
+    radius: 0.6,
+    cutPoint: [0, 0.74, 0.5] as const,
+    beaconY: 9.815,
+    /** 레버가 내려가는 각(라디안, +X 축 둘레, 원본 권장 +100°) */
+    leverDrop: (100 * Math.PI) / 180,
+    /** 비컨의 밝기(발광 배율)와 깜빡임(Hz, 항공 장애등처럼 느리게. 3Hz 이하 규칙 안). 동작 줄이기에서는 켜진 채 둡니다 */
+    beacon: { intensity: 2.4, low: 0.35, hz: 0.5 },
+    /** 신호등(초록)의 발광 배율. 끊으면 0 */
+    signal: 2.2,
+    /** 밤에도 붉은·흰 띠가 읽히게 baseColor를 발광으로 조금 섞는 몫 */
+    nightGlow: 0.16,
+  },
+  /**
+   * 미래 탑의 2026 화면(Phase 13d, Fable의 screen2026, public/models/screen2026.glb). 그림 자리(0.96 × 0.72m, 4:3)는 그대로 두고, 5mm 베젤의
+   * 평면(flat32)·1800R 곡면(curved34) Body를 그 그림에 맞게 늘려 칸(1.126 × 0.92m)에 세웁니다. 곡면은 벽의 보통 TV 가운데 curvedShare만큼,
+   * 은색은 silverShare만큼(나머지는 은색 트림을 graphite 색으로 곱한 흑연색). 모델 치수(m)는 assets-src/build/screen2026.json의 값입니다.
+   */
+  panels: {
+    flat: { width: 0.7074, height: 0.4023, screenZ: 0.0165 },
+    curved: { width: 0.8038, height: 0.3436, screenZ: -0.0045 },
+    bezel: 0.005,
+    curvedShare: 0.22,
+    silverShare: 0.28,
+    seed: 2026,
+    graphite: [0.2, 0.205, 0.22] as const,
+  },
   /** 맨 아래 단의 TV에 줌인할 때 캐릭터를 세워 두는 자리: 타워에서 떨어진 거리(m) */
   standOff: 1.4,
 

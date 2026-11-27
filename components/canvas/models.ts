@@ -7,6 +7,7 @@ import { BufferAttribute, BufferGeometry, Material, Mesh, MeshStandardMaterial, 
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CRT_SIZES, LCD_SIZES, type CrtSize, type LcdSize } from "@/config/originalTower";
 
 export interface CrtModel {
@@ -194,4 +195,103 @@ export function loadRigidGlb(renderer: object, url: string): Promise<{ scene: Ob
   pending.catch(() => pendingRigid.delete(url));
   pendingRigid.set(url, pending);
   return pending;
+}
+
+// ---------- Phase 13d: 미래 탑의 2026 화면과 꼭대기 안테나(Fable의 screen2026·antenna2026) ----------
+
+export interface PanelModels {
+  /** 평면(flat32)·곡면(curved34) Body. 원점 바닥 가운데, 정면 +Z(assets-src/build/screen2026.json). 탄젠트는 뺐습니다(지오메트리를 합칠 때 속성을 맞춤). */
+  flat: BufferGeometry;
+  curved: BufferGeometry;
+  /** 은색 트림 시트(baseColor·normal·ORM 512²) 재질. 흑연색은 인스턴스 색으로 곱합니다. */
+  material: MeshStandardMaterial;
+}
+
+/** 탄젠트 없이 쓰면 GLTFLoader가 노멀 맵의 y를 뒤집어야 맞습니다(탄젠트가 있을 때 만든 재질이라 되돌림). */
+function withoutTangents(geometry: BufferGeometry, material: MeshStandardMaterial): BufferGeometry {
+  if (geometry.getAttribute("tangent")) {
+    geometry.deleteAttribute("tangent");
+    material.normalScale.y = -Math.abs(material.normalScale.y);
+  }
+  return geometry;
+}
+
+let pendingPanels: Promise<PanelModels> | null = null;
+
+/** 2026 화면 두 가지(public/models/screen2026.glb, 약 0.07MB). 미래 탑·7b 복제·탈출의 더미가 함께 씁니다(components/canvas/panelBodies). */
+export function loadPanelModels(renderer: object): Promise<PanelModels> {
+  if (pendingPanels) return pendingPanels;
+  const { loader, release } = sharedLoader(renderer);
+  pendingPanels = loader
+    .loadAsync("/models/screen2026.glb")
+    .then((gltf) => {
+      const flat = find(gltf.scene, "Body_flat");
+      const material = standard(flat.material);
+      return {
+        flat: withoutTangents(bake(flat), material),
+        curved: withoutTangents(bake(find(gltf.scene, "Body_curved")), material),
+        material,
+      };
+    })
+    .finally(release);
+  pendingPanels.catch(() => {
+    pendingPanels = null;
+  });
+  return pendingPanels;
+}
+
+export interface AntennaModel {
+  /** 움직이지 않는 Body 재질 노드를 모두 합친 것(밑판·마디·접시·패널·발판·케이블·차단기 상자). 모델 좌표(배율 전) */
+  body: BufferGeometry;
+  /** 레버: 축(leverPivot)이 원점인 지오메트리 */
+  lever: BufferGeometry;
+  leverPivot: [number, number, number];
+  /** 신호등(초록 발광)과 비컨(빨간 발광) */
+  signal: BufferGeometry;
+  beacon: BufferGeometry;
+  materials: { body: MeshStandardMaterial; signal: MeshStandardMaterial; beacon: MeshStandardMaterial };
+}
+
+let pendingAntenna: Promise<AntennaModel> | null = null;
+
+/**
+ * 꼭대기의 안테나(public/models/antenna2026.glb, 약 0.53MB, 4,292 삼각형). 노드 24개를 그대로 그리면 드로 콜이 24개라
+ * 움직이지 않는 Body 노드를 하나로 합치고 레버·신호등·비컨만 따로 둡니다(드로 콜 넷).
+ */
+export function loadAntennaModel(renderer: object): Promise<AntennaModel> {
+  if (pendingAntenna) return pendingAntenna;
+  const { loader, release } = sharedLoader(renderer);
+  pendingAntenna = loader
+    .loadAsync("/models/antenna2026.glb")
+    .then((gltf) => {
+      const root = gltf.scene;
+      root.updateMatrixWorld(true);
+      const lever = find(root, "Lever");
+      const signal = find(root, "Signal");
+      const beacon = find(root, "Beacon");
+      const statics: BufferGeometry[] = [];
+      root.traverse((object) => {
+        const mesh = object as Mesh;
+        if (mesh.isMesh && mesh !== lever && mesh !== signal && mesh !== beacon) statics.push(bake(mesh));
+      });
+      const body = mergeGeometries(statics);
+      if (!body) throw new Error("안테나의 Body 노드를 합치지 못했습니다");
+      statics.forEach((geometry) => geometry.dispose());
+      const leverGeometry = bake(lever);
+      const pivot = lever.getWorldPosition(lever.position.clone());
+      leverGeometry.translate(-pivot.x, -pivot.y, -pivot.z);
+      return {
+        body,
+        lever: leverGeometry,
+        leverPivot: [pivot.x, pivot.y, pivot.z] as [number, number, number],
+        signal: bake(signal),
+        beacon: bake(beacon),
+        materials: { body: standard(lever.material), signal: standard(signal.material), beacon: standard(beacon.material) },
+      };
+    })
+    .finally(release);
+  pendingAntenna.catch(() => {
+    pendingAntenna = null;
+  });
+  return pendingAntenna;
 }

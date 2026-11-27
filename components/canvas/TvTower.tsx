@@ -32,6 +32,8 @@ import { FloorPool, GLOW_GEOMETRY, NO_RAYCAST, ScreenGlowMaterial, useTowerLight
 import { TvScreen, type ScreenLook } from "./TvScreen";
 import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY, SCREEN_POINTS, STEP_CHASSIS_GEOMETRY, TV_MATRICES } from "./towerParts";
 import { TowerNoise } from "./TowerNoise";
+import { AntennaMast } from "./Antenna";
+import { PANEL_TINTS, applyBody, panelIndices, useTowerBodies, type TowerBodies } from "./panelBodies";
 import { noiseSignals } from "./noiseSignals";
 
 // 세계 중앙의 TV 타워(백남준 〈다다익선〉에서 가져온 단형 탑).
@@ -69,6 +71,38 @@ const BIG_CHASSIS = [2, 3]
   .map((size) => ({ size, indices: TOWER_TVS.flatMap((tv, index) => (sizeOf(tv) === size ? [index] : [])) }))
   .filter((group) => group.indices.length > 0)
   .map((group) => ({ ...group, geometry: createBigChassisGeometry(towerBigFrame(group.size).local) }));
+
+/** 2026 화면 몸(Phase 13d)의 묶음: 평면(벽의 보통 TV·큰 TV), 곡면(벽의 보통 TV 일부), 밟는 상자(디딤돌·내민 큰 TV). 드로 콜 셋(옛 섀시는 넷) */
+const PANEL_GROUPS = (["flat", "curved", "block"] as const).map((body) => ({ body, indices: panelIndices(body) }));
+
+/** 섀시 묶음들. 2026 화면 모델이 오기 전(또는 못 받았을 때)에는 옛 CRT 섀시 넷을 그립니다. */
+function TowerChassis({ onActivate }: { onActivate: (tv: TvUnit) => void }) {
+  const bodies = useTowerBodies();
+  if (!bodies) {
+    return (
+      <>
+        <Chassis geometry={CHASSIS_GEOMETRY} indices={WALL_TVS} onActivate={onActivate} />
+        <Chassis geometry={STEP_CHASSIS_GEOMETRY} indices={STEP_TVS} onActivate={onActivate} />
+        {BIG_CHASSIS.map((group) => (
+          <Chassis key={group.size} geometry={group.geometry} indices={group.indices} onActivate={onActivate} />
+        ))}
+      </>
+    );
+  }
+  return (
+    <>
+      {PANEL_GROUPS.map((group) => (
+        <Chassis
+          key={group.body}
+          geometry={bodies[group.body]}
+          indices={group.indices}
+          onActivate={onActivate}
+          panel={{ bodies, geometry: bodies[group.body] }}
+        />
+      ))}
+    </>
+  );
+}
 
 const STRUCTURE = { color: "#0c0c0e", roughness: 0.55, metalness: 0.45 } as const;
 /** 턱 판이 TV 앞면 모서리보다 바깥으로 나오는 길이 */
@@ -122,14 +156,22 @@ interface ChassisProps {
   geometry: BufferGeometry;
   indices: readonly number[];
   onActivate: (tv: TvUnit) => void;
+  /** 2026 화면 몸(Phase 13d): 주면 그 지오메트리·재질로 바꾸고 TV마다 은색·흑연색을 곱합니다. */
+  panel?: { bodies: TowerBodies; geometry: BufferGeometry };
 }
 
 /** 섀시 묶음: 드로 콜 하나. 포인터 이벤트도 여기서 받아, 묶음 안의 순서(instanceId)로 어느 TV인지 알아냅니다. */
-function Chassis({ geometry, indices, onActivate }: ChassisProps) {
+function Chassis({ geometry, indices, onActivate, panel }: ChassisProps) {
   const setHovered = useGridStore((state) => state.setHovered);
   const tvAt = (instanceId: number | undefined) => (instanceId === undefined ? undefined : TOWER_TVS[indices[instanceId]]);
+  const mesh = useRef<InstancedMesh>(null);
+  useLayoutEffect(() => {
+    if (panel) applyBody(mesh.current, panel.geometry, panel.bodies.material);
+  }, [panel]);
   return (
     <Batch
+      meshRef={mesh}
+      colors={panel ? PANEL_TINTS : undefined}
       geometry={geometry}
       indices={indices}
       onPointerOver={(event) => {
@@ -423,12 +465,8 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
 
   return (
     <group>
-      {/* 섀시: 제자리의 TV, 계단의 디딤돌로 밀려 나온 TV(윗면이 수평인 몸통), 큰 TV(크기마다). 드로 콜은 넷입니다. */}
-      <Chassis geometry={CHASSIS_GEOMETRY} indices={WALL_TVS} onActivate={onActivate} />
-      <Chassis geometry={STEP_CHASSIS_GEOMETRY} indices={STEP_TVS} onActivate={onActivate} />
-      {BIG_CHASSIS.map((group) => (
-        <Chassis key={group.size} geometry={group.geometry} indices={group.indices} onActivate={onActivate} />
-      ))}
+      {/* 섀시: 2026 화면 몸 셋(평면·곡면·밟는 상자), 모델이 오기 전에는 옛 CRT 섀시 넷(제자리, 디딤돌, 큰 TV 크기마다) */}
+      <TowerChassis onActivate={onActivate} />
 
       {/* 화면: 그림별 묶음. gradient의 판들과 지지직 화면은 아틀라스가 주기적으로 다시 그리는 텍스처입니다. */}
       {atlas.tileIds.map((tile) => (
@@ -499,7 +537,7 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
         );
       })}
 
-      {/* 구조물: 단마다 TV 뒤를 막는 속 기둥과 캐릭터가 서는 턱 판, 꼭대기의 첨탑.
+      {/* 구조물: 단마다 TV 뒤를 막는 속 기둥과 캐릭터가 서는 턱 판, 꼭대기의 안테나.
           핸들러를 달아 두어야 포인터가 이것을 뚫고 반대편 TV를 고르지 않습니다. */}
       <group onPointerOver={stop} onClick={stop}>
         {TOWER_TIERS.map((tier) => {
@@ -519,14 +557,10 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
             </group>
           );
         })}
-        <mesh position={[0, top + TOWER.spire.height / 2, 0]}>
-          <cylinderGeometry args={[TOWER.spire.radius * 0.3, TOWER.spire.radius, TOWER.spire.height, 20]} />
-          <meshStandardMaterial {...CHASSIS} />
-        </mesh>
-        <mesh position={[0, top + TOWER.spire.height + 0.04, 0]}>
-          <sphereGeometry args={[0.05, 16, 12]} />
-          <meshBasicMaterial color="#ef4444" toneMapped={false} />
-        </mesh>
+        {/* 꼭대기의 안테나(Phase 13d, 옛 첨탑과 빨간 전구를 바꿈). 비컨이 꼭대기 불입니다. */}
+        <group position-y={top}>
+          <AntennaMast />
+        </group>
       </group>
     </group>
   );

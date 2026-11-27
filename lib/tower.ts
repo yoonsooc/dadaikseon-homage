@@ -28,7 +28,7 @@ export interface TowerConfig {
   tiers: readonly TowerTierConfig[];
   gap: number;
   plate: number;
-  spire: { radius: number; height: number };
+  antenna: { radius: number; height: number };
   /** 없으면 계단을 만들지 않습니다. */
   stairs?: TowerStairsConfig;
   /** 없으면 큰 TV를 두지 않습니다. */
@@ -517,10 +517,10 @@ export function stairColliders(flights: readonly TowerFlight[]): Collider[] {
   );
 }
 
-/** 단마다 원기둥 하나, 첨탑, 그리고 계단의 디딤돌 상자. 캐릭터 충돌과 카메라 가림 판정이 함께 씁니다. */
+/** 단마다 원기둥 하나, 꼭대기의 안테나, 그리고 계단의 디딤돌 상자. 캐릭터 충돌과 카메라 가림 판정이 함께 씁니다. */
 export function towerColliders(
   tiers: readonly TowerTier[],
-  spire: TowerConfig["spire"],
+  antenna: TowerConfig["antenna"],
   flights: readonly TowerFlight[] = [],
 ): Collider[] {
   const colliders: Collider[] = tiers.map((tier) => ({
@@ -532,7 +532,7 @@ export function towerColliders(
     yMax: tier.yMax,
   }));
   const top = tiers.at(-1)?.yMax ?? 0;
-  colliders.push({ kind: "cylinder", x: 0, z: 0, radius: spire.radius, yMin: top, yMax: top + spire.height });
+  colliders.push({ kind: "cylinder", x: 0, z: 0, radius: antenna.radius, yMin: top, yMax: top + antenna.height });
   colliders.push(...stairColliders(flights));
   return colliders;
 }

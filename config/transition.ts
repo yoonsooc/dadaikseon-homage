@@ -193,16 +193,17 @@ export const CINEMA = {
     { at: at(4.0), r: 10.5, y: 2.4, look: 12, fov: 72, turn: 0.1 },
     { at: at(5.6), r: 10.8, y: 13, look: 19, fov: 72, turn: 0.14 },
     { at: at(7.2), r: 10.8, y: 28, look: 20, fov: 64, turn: 0.18 },
-    // 먼 자리: 비평의 계산값(look 19.5, 화각 50)은 레터박스(9vh) 안에서 탑 밑동이 잘려 시선을 낮추고 끝을 조금 넓힘(테스트로 확인)
-    { at: at(8.8), r: 60, y: 22, look: 18, fov: 50, turn: 0.45 },
-    { at: at(10.15), r: 57, y: 22, look: 17.5, fov: 52, turn: 0.53 },
+    // 먼 자리: 비평의 계산값(look 19.5, 화각 50)은 레터박스(9vh) 안에서 탑 밑동이 잘려 시선을 낮추고 끝을 조금 넓힘(테스트로 확인).
+    // Phase 13d: 첨탑(4m) 대신 안테나(8m)라 끝이 4m 높아져 조금 물러나고(60 → 64, 57 → 61) 높이·시선·화각을 올림(r 60·fov 50이면 끝이 위 띠에 1.1° 잘림)
+    { at: at(8.8), r: 64, y: 24, look: 19, fov: 52, turn: 0.45 },
+    { at: at(10.15), r: 61, y: 24, look: 18.5, fov: 54, turn: 0.53 },
   ],
   /**
    * 끝 영웅 자세: 캐릭터 방위, 반지름 r(머무는 동안 r − rEnd만큼 다가감), 높이 = 발 + lift, 시선 높이 look, 화각 fov. 번쩍임 뒤 from에 내려오기
-   * 시작해 arrive에 닿고 끝(A 1)까지 머뭅니다. 세로 화면은 반지름 × portrait. 첨탑 끝(spireTop)과 캐릭터의 발이 화각 안(위아래 margin)에
+   * 시작해 arrive에 닿고 끝(A 1)까지 머뭅니다. 세로 화면은 반지름 × portrait. 안테나 끝(spireTop, 맨 위 턱 33.6m + 안테나 8m)과 캐릭터의 발이 화각 안(위아래 margin)에
    * 들지 않으면(캐릭터가 경사로 위에 있는 등) 시선을 둘 사이로 옮기고, 그래도 넘치면 반지름을 늘립니다(lib/cinematic의 heroShot).
    */
-  hero: { from: at(10.2), arrive: at(11.6), r: 30, rEnd: 29, lift: 2.5, look: 14, fov: 58, portrait: 1.2, spireTop: 37.6, margin: (3 * Math.PI) / 180 },
+  hero: { from: at(10.2), arrive: at(11.6), r: 30, rEnd: 29, lift: 2.5, look: 14, fov: 58, portrait: 1.2, spireTop: 41.6, margin: (3 * Math.PI) / 180 },
   /** 상승 구간에 카메라 앞의 조각을 그리지 않는 거리: 조각의 반 크기 + 이만큼(그 밖의 구간은 near) */
   clearRise: 2.5,
   clearNear: 1.2,

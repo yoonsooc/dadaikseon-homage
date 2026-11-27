@@ -32,7 +32,7 @@ export const WORLD_COLLIDERS: Collider[] = [
       yMax: tv.position[1] + (CHASSIS.height * tv.scale) / 2,
     }),
   ),
-  ...towerColliders(TOWER_TIERS, TOWER.spire, TOWER_FLIGHTS),
+  ...towerColliders(TOWER_TIERS, TOWER.antenna, TOWER_FLIGHTS),
   // 앞으로 내민 큰 TV. 디딤돌처럼 턱을 가로막고, 위에서 내려오면 그 위에 설 수 있습니다.
   ...TOWER_BIG_COLLIDERS,
 ];
