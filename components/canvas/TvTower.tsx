@@ -166,7 +166,7 @@ function Chassis({ geometry, indices, onActivate, panel }: ChassisProps) {
   const tvAt = (instanceId: number | undefined) => (instanceId === undefined ? undefined : TOWER_TVS[indices[instanceId]]);
   const mesh = useRef<InstancedMesh>(null);
   useLayoutEffect(() => {
-    if (panel) applyBody(mesh.current, panel.geometry, panel.bodies.material);
+    if (panel) applyBody(mesh.current, panel.geometry, panel.geometry === panel.bodies.block ? panel.bodies.blockMaterial : panel.bodies.material);
   }, [panel]);
   return (
     <Batch

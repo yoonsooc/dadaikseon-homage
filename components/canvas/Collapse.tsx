@@ -44,7 +44,10 @@ import {
 } from "@/lib/collapse";
 import { useGridStore } from "@/lib/store";
 import { eraShift, eraWarmup } from "./eraSignals";
-import { noiseTexture } from "./Hall";
+import { applyPlaster } from "./Hall";
+import { hallPlaster } from "./hallSurface";
+import { useSurface } from "./surfaces";
+import { SURFACE } from "@/config/surface";
 import { BREAK_AT, CHUNKS, COLLAPSE_LEVEL, CRACKS, DEBRIS, SHARDS, SHELL_HANDOVER, SKIRT, chunkReleases, shiftPhysics } from "./shiftPlan";
 
 // 무너지는 홀 벽·천장(미리 쪼갠 조각, lib/collapse)과 깨짐을 파는 곁가지. 연출의 A가 SHELL_HANDOVER를 넘으면 매끈한 벽·천장(Hall) 대신 이것이 섭니다.
@@ -156,13 +159,19 @@ export function Collapse() {
   const dust = useRef<Array<InstancedMesh | null>>(Array.from({ length: DUST_LEVELS }, () => null));
   const shaft = useRef<Mesh>(null);
   const chunkMap = useMemo(() => {
-    const texture = noiseTexture(HALL_LOOK.wall, 256, 0.22, 11);
+    // 매끈한 벽·천장(Hall)과 같은 미장 그림(Phase 14b). 조각 면 하나(UV 0~1)가 그림의 noiseRepeat만큼을 덮습니다.
+    const texture = hallPlaster("chunk");
     texture.repeat.set(COLLAPSE.noiseRepeat[0], COLLAPSE.noiseRepeat[1]);
     return texture;
   }, []);
   const puffMap = useMemo(() => puffTexture(), []);
   const shaftMap = useMemo(() => shaftTexture(), []);
   const chunkMaterial = useMemo(() => new MeshStandardMaterial({ map: chunkMap, roughness: 0.95, metalness: 0, vertexColors: true }), [chunkMap]);
+  // 미장 노멀·거칠기·큰 얼룩도 벽과 같게(조각 면이 덮는 길이로 반복을 맞춤)
+  const chunkRef = useMemo(() => ({ current: chunkMaterial }), [chunkMaterial]);
+  useSurface(chunkRef, (t, m) =>
+    applyPlaster(t, m, COLLAPSE.noiseRepeat[0] * SURFACE.plaster.period, COLLAPSE.noiseRepeat[1] * SURFACE.plaster.period),
+  );
   const crackMaterial = useMemo(() => new MeshBasicMaterial({ color: COLLAPSE.crack.color, side: DoubleSide, toneMapped: false }), []);
   const shardMaterial = useMemo(
     () =>

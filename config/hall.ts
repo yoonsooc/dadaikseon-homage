@@ -59,6 +59,8 @@ export const HALL_LIGHT = {
 /** 홀의 색과 재질(시나리오 5절: 거친 연베이지 벽, 갈색 마름모 타일 바닥, 목재 손잡이, 둥근 조명) */
 export const HALL_LOOK = {
   wall: "#d9cdb4",
+  /** 천장 미장에 곱하는 색(벽보다 조금 밝음) */
+  ceilingTint: "#efe8d8",
   floor: "#7a5238",
   floorLine: "#4f3424",
   ramp: "#d3c6ab",

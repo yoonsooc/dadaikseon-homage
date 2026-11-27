@@ -4,10 +4,13 @@ import { BoxGeometry, BufferGeometry, Color, Float32BufferAttribute, type Instan
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CRT_DIMENSIONS as CRT, SCREEN_CENTER } from "@/config/monitors";
 import { TOWER } from "@/config/tower";
+import { SURFACE } from "@/config/surface";
 import { panelFit, panelPick, type PanelBody } from "@/lib/panels";
+import { casingNeutralUv, casingUv } from "@/lib/surface";
 import { TOWER_TVS } from "@/lib/tvs";
 import { BODY_FRONT_Z, OUTER_HEIGHT, OUTER_WIDTH } from "./crtGeometry";
 import { loadPanelModels, type PanelModels } from "./models";
+import { loadSurfaceTextures, type SurfaceTextures } from "./surfaces";
 
 // 미래 탑의 2026 화면 몸(Phase 13d). 그림 자리(0.96 × 0.72m, 섀시 로컬의 SCREEN_CENTER)는 그대로 두고 그 둘레에 Fable의 5mm 베젤 패널을 맞춥니다.
 // 화면 그림·덮개·번짐·DOM 화면·7b 겹·깨짐·미래 전환의 화면 판이 모두 이 자리를 쓰므로 바꾸지 않습니다(lib/panels의 panelFit).
@@ -20,6 +23,11 @@ export interface TowerBodies {
   curved: BufferGeometry;
   block: BufferGeometry;
   material: MeshStandardMaterial;
+  /**
+   * 밟는 상자(block)의 은색 재질(Phase 14b): material의 복제에 노멀·거칠기·AO만 몸 아틀라스(uv1)로 바꿈. 옆면은 도장 금속, 윗면은 닳은 미끄럼 방지 결.
+   * 색·금속도·AO는 트림 시트(uv) 그대로라 앞 패널은 예전 모습이고, 표면 텍스처가 없으면 material과 같은 모습입니다.
+   */
+  blockMaterial: MeshStandardMaterial;
   /** 인스턴스 색 없이 흑연색으로 그리는 쪽(미래 전환의 섀시, 7b 복제, 탈출의 더미)의 재질: material의 복제에 색만 흑연색 */
   graphite: MeshStandardMaterial;
 }
@@ -55,29 +63,101 @@ function backUv(geometry: BufferGeometry): [number, number] {
   return n > 0 ? [u / n, v / n] : [0.5, 0.5];
 }
 
-/** 밟는 상자: 옛 디딤돌 섀시의 본체 자리(폭·높이 × 0.985, 깊이 bodyDepth, 앞면 BODY_FRONT_Z)에 평면 패널을 붙임 */
+/**
+ * 밟는 상자: 옛 디딤돌 섀시의 본체 자리(폭·높이 × 0.985, 깊이 bodyDepth, 앞면 BODY_FRONT_Z)에 평면 패널을 붙임.
+ * uv1(Phase 14b): 상자의 면은 몸 아틀라스의 칸(윗면 B, 나머지 A), 패널은 평평한 칸 C의 한 점(lib/surface의 casingUv)
+ */
 function blockGeometry(panel: BufferGeometry): BufferGeometry {
   const box = new BoxGeometry(OUTER_WIDTH * 0.985, OUTER_HEIGHT * 0.985, CRT.bodyDepth).toNonIndexed();
   box.translate(0, 0, BODY_FRONT_Z - CRT.bodyDepth / 2);
+  const faceUv = box.getAttribute("uv");
+  const uv1: number[] = [];
+  // toNonIndexed 뒤의 상자는 면마다 삼각형 둘(꼭짓점 6개), 면 순서는 +x, −x, +y, −y, +z, −z
+  for (let i = 0; i < faceUv.count; i++) uv1.push(...casingUv(Math.floor(i / 6), faceUv.getX(i), faceUv.getY(i)));
+  box.setAttribute("uv1", new Float32BufferAttribute(uv1, 2));
   const [u, v] = backUv(panel);
   box.setAttribute("uv", new Float32BufferAttribute(Array.from({ length: box.getAttribute("position").count }, () => [u, v]).flat(), 2));
-  const flatPanel = panel.index ? panel.toNonIndexed() : panel;
+  const flatPanel = (panel.index ? panel.toNonIndexed() : panel.clone()) as BufferGeometry;
+  const neutral = casingNeutralUv();
+  flatPanel.setAttribute("uv1", new Float32BufferAttribute(Array.from({ length: flatPanel.getAttribute("position").count }, () => neutral).flat(), 2));
   const merged = mergeGeometries([box, flatPanel]);
   box.dispose();
-  if (flatPanel !== panel) flatPanel.dispose();
+  flatPanel.dispose();
   if (!merged) throw new Error("밟는 상자를 합치지 못했습니다");
+  uv1Tangents(merged);
   merged.computeBoundingSphere();
   return merged;
 }
 
-function buildBodies(models: PanelModels): TowerBodies {
+/** 밟는 상자의 재질에 몸 아틀라스(uv1)의 노멀·거칠기·AO를 붙입니다. */
+function withCasing(material: MeshStandardMaterial, surfaces: SurfaceTextures | null): MeshStandardMaterial {
+  if (!surfaces) return material;
+  const roughness = surfaces.casingRough;
+  roughness.channel = 1;
+  material.roughnessMap = roughness;
+  material.roughness = 1;
+  // 같은 텍스처의 R은 AO(윗면의 홈·닳은 자리). 트림 시트의 AO(상자는 한 점)를 대신합니다.
+  material.aoMap = roughness;
+  material.aoMapIntensity = 1;
+  if (surfaces.casingNormal) {
+    surfaces.casingNormal.channel = 1;
+    material.normalMap = surfaces.casingNormal;
+    // uv1 방향의 탄젠트(uv1Tangents)와 쓰는 OpenGL 노멀이라 y를 뒤집지 않습니다(트림 시트의 −y와 다름).
+    material.normalScale.set(SURFACE.casing.normalScale, SURFACE.casing.normalScale);
+  }
+  material.needsUpdate = true;
+  return material;
+}
+
+/**
+ * uv1 방향의 탄젠트(xyz + 손잡이 w)를 삼각형마다 구해 넣습니다(합친 지오메트리는 인덱스 없음).
+ * 탄젠트가 없으면 WebGPU의 노드 재질은 노멀 맵의 접평면을 늘 uv(채널 0)의 미분으로 세우는데(TangentUtils), 상자의 uv는 한 점이라
+ * 노멀 맵이 사라집니다(WebGL은 맵의 채널을 따름). 탄젠트를 주면 두 렌더러 모두 이 값을 씁니다. uv1이 한 점인 패널은 아무 수직 방향.
+ */
+function uv1Tangents(geometry: BufferGeometry): void {
+  const pos = geometry.getAttribute("position");
+  const nor = geometry.getAttribute("normal");
+  const uv = geometry.getAttribute("uv1");
+  const out = new Float32Array(pos.count * 4);
+  const v = (a: { getX(i: number): number; getY(i: number): number; getZ(i: number): number }, i: number) => [a.getX(i), a.getY(i), a.getZ(i)];
+  for (let i = 0; i + 2 < pos.count; i += 3) {
+    const [p0, p1, p2] = [v(pos, i), v(pos, i + 1), v(pos, i + 2)];
+    const e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+    const e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+    const du1 = [uv.getX(i + 1) - uv.getX(i), uv.getY(i + 1) - uv.getY(i)];
+    const du2 = [uv.getX(i + 2) - uv.getX(i), uv.getY(i + 2) - uv.getY(i)];
+    const det = du1[0] * du2[1] - du2[0] * du1[1];
+    for (let k = 0; k < 3; k++) {
+      const n = v(nor, i + k);
+      let t: number[];
+      let w = 1;
+      if (Math.abs(det) > 1e-12) {
+        const r = 1 / det;
+        t = [0, 1, 2].map((c) => (e1[c] * du2[1] - e2[c] * du1[1]) * r);
+        const b = [0, 1, 2].map((c) => (e2[c] * du1[0] - e1[c] * du2[0]) * r);
+        const d = t[0] * n[0] + t[1] * n[1] + t[2] * n[2];
+        t = t.map((c, j) => c - n[j] * d);
+        const cross = [n[1] * t[2] - n[2] * t[1], n[2] * t[0] - n[0] * t[2], n[0] * t[1] - n[1] * t[0]];
+        w = cross[0] * b[0] + cross[1] * b[1] + cross[2] * b[2] < 0 ? -1 : 1;
+      } else {
+        t = Math.abs(n[0]) < 0.9 ? [1 - n[0] * n[0], -n[0] * n[1], -n[0] * n[2]] : [-n[1] * n[0], 1 - n[1] * n[1], -n[1] * n[2]];
+      }
+      const len = Math.hypot(t[0], t[1], t[2]) || 1;
+      out.set([t[0] / len, t[1] / len, t[2] / len, w], (i + k) * 4);
+    }
+  }
+  geometry.setAttribute("tangent", new Float32BufferAttribute(out, 4));
+}
+
+function buildBodies(models: PanelModels, surfaces: SurfaceTextures | null): TowerBodies {
   const flat = fitPanel(models.flat, TOWER.panels.flat);
   const curved = fitPanel(models.curved, TOWER.panels.curved);
   // 밟는 상자의 패널은 정점 속성을 상자와 맞춥니다(위치·노멀·UV)
   for (const name of Object.keys(flat.attributes)) if (!["position", "normal", "uv"].includes(name)) flat.deleteAttribute(name);
-  const graphite = models.material.clone();
+  const graphite = withCasing(models.material.clone(), surfaces);
   graphite.color.setRGB(...TOWER.panels.graphite);
-  return { flat, curved, block: blockGeometry(flat), material: models.material, graphite };
+  const blockMaterial = withCasing(models.material.clone(), surfaces);
+  return { flat, curved, block: blockGeometry(flat), material: models.material, blockMaterial, graphite };
 }
 
 // ---------- 공유 상태(한 번만 만듦) ----------
@@ -97,9 +177,10 @@ export function useTowerBodies(): TowerBodies | null {
   useEffect(() => {
     if (started) return;
     started = true;
-    loadPanelModels(gl)
-      .then((models) => {
-        bodies = buildBodies(models);
+    // 표면 텍스처는 못 받아도(null) 몸은 만듭니다.
+    Promise.all([loadPanelModels(gl), loadSurfaceTextures(gl)])
+      .then(([models, surfaces]) => {
+        bodies = buildBodies(models, surfaces);
         listeners.forEach((listener) => listener());
       })
       .catch((error: unknown) => {

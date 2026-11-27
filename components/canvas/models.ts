@@ -3,7 +3,7 @@
 // MeshoptDecoder를 붙인 GLTFLoader로 읽습니다. KTX2는 렌더러가 지원하는 압축 형식(BC7·ASTC·ETC2 …)으로 바뀌므로
 // 렌더러를 넘겨 detectSupport를 먼저 부릅니다(WebGPURenderer와 WebGLRenderer 모두 지원).
 
-import { BufferAttribute, BufferGeometry, Material, Mesh, MeshStandardMaterial, type AnimationClip, type Object3D, type WebGLRenderer } from "three";
+import { BufferAttribute, BufferGeometry, Material, Mesh, MeshStandardMaterial, type AnimationClip, type Object3D, type Texture, type WebGLRenderer } from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
@@ -103,6 +103,14 @@ function sharedLoader(renderer: object): { loader: GLTFLoader; release: () => vo
       }
     },
   };
+}
+
+/** 따로 쓰는 KTX2 텍스처 하나(바닥·경사로·밟는 상자의 표면, Phase 14b: components/canvas/surfaces). 모델과 같은 전사기를 함께 씁니다. */
+export function loadKtx2Texture(renderer: object, url: string): Promise<Texture> {
+  const { release } = sharedLoader(renderer);
+  const loader = ktx2;
+  if (!loader) return Promise.reject(new Error("KTX2 로더가 없습니다"));
+  return loader.loadAsync(url).finally(release);
 }
 
 /**

@@ -126,3 +126,69 @@ E 12.2(WebGPU). 큰 판(회색 덩어리) 위에는 사람이 없고, 사람들�
 ### 14a 뒤: NPC 이름
 
 사용자 결정으로 NPC의 이름을 `GUIDE`로 바꿨습니다. 「숨은 나」는 캐릭터의 모습이 되었으므로 HUD(이름표·말풍선·상태 줄 `HudOverlay`), 터치 버튼(`TouchControls`), 한 줄 안내(`lib/hint`의 "GUIDE에게 말 걸기")의 NPC 이름을 모두 고쳤습니다. 테스트 340개 통과.
+
+## 14b 바닥: 표면 질감(바닥, 계단, 벽과 천장)
+
+요청: "필드(바닥)를 좀 디자인해야 합니다. 바닥 질감이 느껴지면 좋겠네요." 같은 작업 중에 범위가 두 번 늘었습니다: "계단도 같이 질감 넣어주세요"(미래 탑의 디딤돌과 홀의 나선 경사로), "벽과 천장에도 질감 넣어주세요"(홀 벽·천장, 그리고 무너지는 조각).
+
+### 1. 고른 모습과 까닭
+
+- **미래 광장: 연마한 콘크리트 판석.** 한 장이 이전 격자 한 칸(2m)이고, 판석 사이에 밝은 줄눈(약 2.2cm, 양옆에 가는 그늘)이 있어 격자로 속도·방향을 읽는 기능을 그대로 둡니다. 거대 TV 탑이 선 근미래 광장에 맞고, 판석마다 결(긁힘·얼룩)과 밝기가 달라 질감이 보입니다. 알베도의 평균 색은 이전 격자의 바탕(#9ea4ad)과 같게 맞춰 시각에 따른 색 곱하기(`palette.ground`)가 그대로 맞습니다.
+- **반복 숨기기:** 한 바닥에 주기가 다른 맵 네 장을 겹쳤습니다. 알베도 8m(4 × 4장, 판석마다 원본의 다른 자리·90° 회전·밝기 ±5%), 노멀 2m(판석의 미세한 굴곡과 줄눈 홈·모서리 경사)는 격자에 맞추고, 거칠기 5.7m와 큰 얼룩 47m(`aoMap`: 간접광과 환경 반사를 넓게 얼룩지게 함)는 일부러 어긋나게 했습니다. 큰 얼룩이 aoMap이라 환경 반사도 자리마다 끊깁니다(three는 aoMap으로 간접 반사도 줄임). 주기가 작은 분수로 맞물리지 않는지는 테스트가 지킵니다(처음 고른 5.3m·46m는 알베도 8m와 2/3·23/4로 맞물려 테스트에 걸렸고, 5.7m·47m로 바꿈).
+- **홀 바닥: 테라초 마름모 타일.** 갈색과 줄눈 색(`HALL_LOOK.floor`·`floorLine`)은 그대로이고 박힌 돌 조각(크림·짙은 갈색·밝은 갈색), 타일마다 밝기 ±6%, 넓은 얼룩을 더했습니다. 굴곡은 공용 테라초 노멀(0.9m 주기), 거칠기는 광장의 맵을 3.1m 주기로 같이 씁니다(맵 × 0.42 ≈ 이전 0.24).
+- **나선 경사로: 밝은 베이지 테라초.** 판·난간벽·끝의 막이 벽이 한 재질(같은 테라초 노멀·거칠기, 그림은 회색·흰 조각)입니다. 경사로 지오메트리에 UV가 없어서 미터 단위 UV를 더했습니다(u = 가운데 반지름의 호 길이). 처음에는 반지름마다 호 길이를 재서 띠를 가로질러 u가 수십 m 어긋나 아랫면 그림이 길게 늘어졌고, 가운데 반지름으로 고쳤습니다(브라우저에서 봄).
+- **홀 벽·천장: 뿜칠 미장.** 연베이지(`HALL_LOOK.wall`)에 넓은 얼룩(±7%)과 알갱이를 캔버스로 그리고, 공용 미장 노멀(1.6m 주기), 거칠기(광장 맵 × 1.5 → 대부분 0.6~1), 큰 얼룩(aoMap 21m, 세기 0.6)을 붙였습니다. 천장은 3m마다 아주 가는 판 줄을 그어 거푸집 판처럼 보이게 했고 색은 이전과 같은 `#efe8d8`(`HALL_LOOK.ceilingTint`)을 곱합니다. 천창 틀과 빛은 그대로입니다.
+- **무너지는 조각:** `Collapse`의 `chunkMaterial`이 벽과 같은 미장 그림·노멀·거칠기·큰 얼룩을 씁니다(조각 면이 덮는 길이로 반복을 맞춤). 깨진 옆면은 이전처럼 어두운 꼭짓점 색이라 따로 "드러난 콘크리트" 맵은 만들지 않았습니다. 금·유리 파편 재질은 그대로입니다.
+- **미래 탑의 밟는 TV 상자(디딤돌·7b 복제·탈출 더미):** 앞 화면은 그대로이고 상자 몸에 도장 금속(옆면: 원본 사진의 긁힘 + 오렌지 껍질 같은 도장 굴곡)과 윗면의 미끄럼 방지 결(가는 가로 홈과 알갱이, 발이 닿는 가운데는 낮아지고 반들함)을 줬습니다. 상자는 지금까지 트림 시트의 한 점(uv)만 써서 색이 고른 상자였으므로, 768 × 256 몸 아틀라스를 **uv1**로 붙였습니다(윗면 B 칸, 나머지 A 칸, 앞 패널은 평평한 C 칸의 한 점). 색·금속도는 트림 시트 그대로이고 노멀·거칠기·AO만 바꾼 재질(`blockMaterial`, 흑연색 `graphite`도 같음)이라 드로 콜이 늘지 않습니다.
+
+### 2. 출처와 라이선스
+
+| 원본 | 쓴 곳 | 주소 | 라이선스 |
+| --- | --- | --- | --- |
+| Poly Haven `concrete_floor_worn_001`(1K: diff, nor_gl, rough) | 광장 판석의 알베도·노멀·거칠기 바탕 | https://polyhaven.com/a/concrete_floor_worn_001 | CC0 |
+| Poly Haven `blue_metal_plate`(1K: nor_gl, rough, 색은 안 씀) | 밟는 상자 옆면의 노멀·거칠기 | https://polyhaven.com/a/blue_metal_plate | CC0 |
+
+- 그 밖의 것(줄눈, 판석 배치, 큰 얼룩, 테라초 조각·노멀, 미장 노멀·그림, 미끄럼 방지 결)은 코드로 만들었습니다. 사이트의 출처 글(`config/era.ts`의 `ERA_CREDITS.credits`)에 위 두 원본과 CC0을 적었습니다.
+- 내려받은 파일은 `/tmp/grid-system-verify/p14b/dl/`(새 빈 폴더)에 curl로 받았고 JPG로만 읽었습니다. 원본 다섯 장(약 1.0MB)을 `assets-src/textures/polyhaven/`에 두었습니다.
+
+### 3. 만든 방법과 파일
+
+- **텍스처**: `assets-src/build-surfaces.mjs`(새, `node assets-src/build-surfaces.mjs`, 약 12초) → `public/textures/*.ktx2` 9장. `build-web.mjs`와 같은 ktx2-encoder(색 ETC1S sRGB, 노멀 UASTC + zstd, 데이터 ETC1S 선형)이고, 잡음·해시·조각 함수는 앱의 캔버스 그림과 같은 `lib/surface.ts`를 가져옵니다. KTX2는 flipY 없이 읽히므로 그림을 "줄 번호 = v"로 만들고 원본 노멀(OpenGL)은 위아래를 뒤집어 맞췄습니다. 확인용 PNG는 `assets-src/build/surfaces/`(git 무시).
+- **읽기**: `components/canvas/surfaces.ts`(새)가 `models.ts`의 같은 KTX2 전사기(`loadKtx2Texture`, 새)로 한 번만 받고, `useSurface`가 재질 ref에 맵을 붙입니다(JSX 속성이 아니라 다시 그려도 덮이지 않음). 같은 그림을 다른 반복으로 쓸 때는 사본(`tiled`)을 씁니다.
+- **불러오기**: 새 단계를 더하지 않고 `OriginalTower`의 `models` 단계 약속 묶음에 넣었습니다. 그래서 셰이더 미리 만들기(`compileAsync`) 전에 맵이 붙습니다. `EraWorld`의 텍스처 미리 올리기(`initTexture`)도 `map`만이 아니라 노멀·거칠기·AO 맵을 훑게 했습니다.
+- **기기 등급**: `lib/surface`의 `surfaceTier`. 터치 기기(`pointer: coarse`)는 lite(광장 알베도 512, 노멀 맵 넷을 받지 않음), 주소 `?surface=full|lite|off`로 덮어씀(off는 이전 그림, 비용 비교용).
+- **바꾼 파일**: 새 `config/surface.ts`, `lib/surface.ts`, `lib/surface.test.ts`, `assets-src/build-surfaces.mjs`, `assets-src/textures/polyhaven/`(원본 5장), `public/textures/`(9장), `components/canvas/surfaces.ts`, `surfaceCanvas.ts`, `hallSurface.ts`. 고침 `components/canvas/World.tsx`, `Hall.tsx`(이전 `noiseTexture`·`diamondTexture`를 빼고 `applyPlaster`를 내놓음), `Ramp.tsx`, `Collapse.tsx`, `panelBodies.ts`, `TvTower.tsx`, `OriginalTower.tsx`, `EraWorld.tsx`, `models.ts`, `config/hall.ts`(`ceilingTint`), `config/era.ts`(출처), `PRD.md`, `README.md`, `AGENTS.md`.
+- **WebGPU에서 uv1 노멀 맵이 사라지던 문제(찾아서 고침)**: 처음 밟는 상자는 WebGL2에서만 결이 보이고 WebGPU에서는 거의 매끈했습니다. three의 노드 재질은 탄젠트 속성이 없으면 노멀 맵의 접평면을 맵의 채널과 상관없이 uv(채널 0)의 미분으로 세우는데(`nodes/accessors/TangentUtils.js`), 상자의 uv는 한 점이라 접평면이 0이 되어 노멀 맵이 꺼졌습니다. 밟는 상자 지오메트리에 uv1 방향의 탄젠트(`panelBodies`의 `uv1Tangents`)를 넣어 두 렌더러가 같은 값을 쓰게 했습니다(고친 뒤 두 렌더러의 사진이 같음). AGENTS.md에 규칙으로 남겼습니다.
+
+### 4. 크기, 드로 콜, 텍스처
+
+- **받는 양(잰 값)**: 9장 합계 994,102바이트. 데스크톱이 받는 8장 924,511바이트(약 0.92MB: 알베도 212,050, 판석 노멀 122,402, 거칠기 83,037, 큰 얼룩 10,213, 테라초 노멀 186,416, 미장 노멀 153,806, 몸 노멀 119,754, 몸 거칠기·AO 36,833). 휴대폰(lite)은 4장 199,674바이트(약 0.2MB). 홀 쪽 색 그림은 캔버스라 받는 양이 없습니다. 상한(2.5MB) 안입니다.
+- **드로 콜(잰 값, WebGL2, 미래 광장 같은 자리)**: 147 → 147(`?surface=off`와 비교). 메시를 더하지 않았으므로 홀도 같을 것으로 봅니다. WebGPU의 드로 콜은 `renderer.info.render.drawCalls`가 검증 스크립트에서 0으로만 읽혀 재지 못했습니다.
+- **텍스처 수(잰 값, `renderer.info.memory.textures`)**: WebGL2 미래 138 → 146(+8). WebGPU 미래 143 → 162(+19), 홀 137 → 153(+16). WebGPU 쪽이 더 늘어난 것은 반복이 다른 사본(`tiled`)을 텍스처마다 따로 세기 때문으로 보입니다(WebGL2는 같은 그림 자원을 나눠 씀). 사본마다 GPU 메모리를 따로 쓰는지는 확인하지 못했습니다.
+
+### 5. 확인한 것
+
+- `npx tsc --noEmit`, `npx eslint .` 통과. `npm test` **346개 통과**(340 + 6, 새 `lib/surface.test.ts`: 등급 고르기, lite 파일, 줄눈 주기와 어긋난 주기, 마름모 칸의 번호·반복, 상자 uv1 칸, 조각·잡음의 이음매). `npm run build` 통과. 키 문자열이 든 파일 `out/` 0개, `.next/` 0개.
+- 브라우저(ego-browser, 1280 × 800, 3211번 포트의 미리보기, WebGPU와 `?renderer=webgl`): 콘솔 오류 없음. 사진:
+  - 광장 낮(`?time=14`, 낮은 추적 시점): ![](../assets/1126-phase-14-floor-field-day.jpg)
+  - 광장 밤(`?time=night`, 탑 화면의 빛 웅덩이와 반사가 판석에서 끊김): ![](../assets/1126-phase-14-floor-field-night.jpg)
+  - 약 30m 위·뒤에서 넓게(카메라를 검증 스크립트로 고정): 판석의 반복보다 큰 얼룩이 먼저 읽힘 ![](../assets/1126-phase-14-floor-field-wide.jpg)
+  - 광장 낮 WebGL2: ![](../assets/1126-phase-14-floor-field-day-webgl.jpg)
+  - 홀 시작 카메라(벽·천장 쪽 경사로·바닥): ![](../assets/1126-phase-14-floor-hall-start.jpg)
+  - 홀 바닥(테라초, 천창 빛의 반사): ![](../assets/1126-phase-14-floor-hall-floor.jpg)
+  - 경사로 아랫면·옆면과 벽: ![](../assets/1126-phase-14-floor-ramp.jpg)
+  - 디딤돌 위(가까이, WebGPU / WebGL2): ![](../assets/1126-phase-14-floor-stairs-close.jpg) ![](../assets/1126-phase-14-floor-stairs-close-webgl.jpg)
+  - 무너지는 중(A ≈ 0.60): 조각이 벽과 같은 미장 ![](../assets/1126-phase-14-floor-collapse.jpg)
+
+### 6. 약한 곳
+
+- **잰 것**
+  - 낮의 광장은 `palette.ground`가 흰색이라 매우 밝아, 판석의 결은 가까이와 반사에서 주로 보이고 멀리서는 줄눈과 큰 얼룩만 읽힙니다(낮 사진). 밤에는 결과 반사가 잘 보입니다.
+  - 알베도는 원본 한 장(약 410px로 줄인 것)에서 판석 16장의 창을 떼어 써서, 같은 긁힘 자국이 8m 안의 몇 장에 돌려진 채 다시 나옵니다(텍스처 미리보기에서 봄).
+  - 밟는 상자의 앞 패널은 이제 평평한 칸(C)의 노멀·거칠기·AO를 씁니다. 트림 시트의 베젤 노멀·AO 대신이라 앞 테두리의 미세한 음영이 조금 줄었습니다(디딤돌 사진에서는 차이를 거의 못 느낌). 윗면 가운데의 닳은 자리는 가까이서도 약하게만 보입니다.
+  - 홀 바닥의 조각 그림(캔버스)과 테라초 노멀(KTX2)은 자리가 서로 맞지 않습니다(연마한 면이라 굴곡이 작아 눈에 띄지 않는다고 봄).
+- **추측(확인 못 함)**
+  - 7c의 어두운 정적과 탈출의 새벽, `?time=` 저녁·새벽은 사진을 찍지 않았습니다. 색 곱하기와 환경 반사 경로는 바꾸지 않았으므로 이전처럼 따라갈 것으로 봅니다.
+  - 휴대폰(lite)은 테스트로만 봤고 실제 기기·터치 에뮬레이션으로 열지 않았습니다.
+  - 홀 쪽 캔버스 다섯 장(512², 픽셀마다 잡음)을 불러오는 동안 메인 스레드에서 그리는 시간은 재지 않았습니다(수십~수백 ms로 봄).
+  - 무너지는 조각의 큰 얼룩은 조각마다 상자 UV라, 벽(원통 UV)의 얼룩과 이어지지 않습니다. 깨지는 순간 얼룩 무늬가 바뀌어 보일 수 있으나 그때는 금·먼지가 덮고 있어 보지 못했습니다.

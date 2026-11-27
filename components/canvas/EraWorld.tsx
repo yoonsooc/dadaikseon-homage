@@ -46,10 +46,13 @@ function collectTextures(groups: Array<Group | null>): void {
     group?.traverse((object) => {
       const material = (object as Mesh).material as (Material & { map?: Texture | null }) | Material[] | undefined;
       for (const m of Array.isArray(material) ? material : material ? [material] : []) {
-        const map = (m as Material & { map?: Texture | null }).map;
-        if (map && map.image && !warmTextures.seen.has(map)) {
-          warmTextures.seen.add(map);
-          warmTextures.queue.push(map);
+        // 색 맵과 표면의 노멀·거칠기·AO 맵(Phase 14b)
+        const slots = m as Material & { map?: Texture | null; normalMap?: Texture | null; roughnessMap?: Texture | null; aoMap?: Texture | null };
+        for (const map of [slots.map, slots.normalMap, slots.roughnessMap, slots.aoMap]) {
+          if (map && map.image && !warmTextures.seen.has(map)) {
+            warmTextures.seen.add(map);
+            warmTextures.queue.push(map);
+          }
         }
       }
     });

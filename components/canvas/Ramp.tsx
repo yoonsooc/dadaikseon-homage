@@ -1,9 +1,13 @@
 "use client";
 
 import { useEffect, useMemo } from "react";
-import { BufferAttribute, BufferGeometry, DoubleSide } from "three";
+import { BufferAttribute, BufferGeometry, DoubleSide, MeshStandardMaterial } from "three";
 import { HALL_LOOK, HALL_REFLECT, RAMP } from "@/config/hall";
+import { SURFACE } from "@/config/surface";
+import { uvRepeat } from "@/lib/surface";
 import { useEnvReflection } from "./envLight";
+import { hallSurface } from "./hallSurface";
+import { tiled, useSurface } from "./surfaces";
 import { RAMP_OUTER, RAMP_SWEEP, rampEndCollider, rampHeightAt } from "@/lib/hall";
 
 // 나선 경사로(판 + 탑 쪽 난간벽 + 나무 손잡이 + 끝의 막이 벽). 홀 벽·천장이 무너지는 동안에도 서 있다가 번쩍임 꼭대기에 잔해와 함께
@@ -19,10 +23,15 @@ const SEGMENTS = Math.round(RAMP.turns * 96);
  */
 function helixStrips(sections: Array<(h: number) => [[number, number], [number, number]]>, closeEnds: boolean): BufferGeometry {
   const positions: number[] = [];
+  const uvs: number[] = [];
   const indices: number[] = [];
+  // UV는 미터(Phase 14b): u = 가운데 반지름에서의 호 길이(반지름마다 다르게 재면 띠를 가로질러 u가 크게 어긋나 그림이 늘어짐),
+  // v = 반지름 + 높이(걷는 면은 반지름, 난간벽 옆면은 높이를 따라 늘어남)
+  const middle = (RAMP.innerRadius + RAMP_OUTER) / 2;
   const point = (sweep: number, r: number, y: number) => {
     const angle = RAMP.startAngle + RAMP.direction * sweep;
     positions.push(Math.sin(angle) * r, y, Math.cos(angle) * r);
+    uvs.push(sweep * middle, r + y);
   };
   for (const section of sections) {
     const start = positions.length / 3;
@@ -50,6 +59,7 @@ function helixStrips(sections: Array<(h: number) => [[number, number], [number, 
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+  geometry.setAttribute("uv", new BufferAttribute(new Float32Array(uvs), 2));
   geometry.setIndex(indices);
   geometry.computeVertexNormals();
   return geometry;
@@ -98,11 +108,32 @@ export function Ramp() {
   );
   const end = rampEndCollider();
   const railMaterial = useEnvReflection(HALL_REFLECT.rail.gain);
+  // 경사로 판·난간벽·끝의 막이 벽이 함께 쓰는 밝은 베이지 테라초(Phase 14b, 홀 바닥과 같은 집안). 그림은 캔버스, 굴곡·거칠기는 공용 KTX2
+  const material = useMemo(() => {
+    const map = hallSurface("ramp");
+    map.repeat.setScalar(1 / SURFACE.ramp.period);
+    return new MeshStandardMaterial({ map, roughness: 0.9, metalness: 0, side: DoubleSide });
+  }, []);
+  useEffect(
+    () => () => {
+      material.map?.dispose();
+      material.dispose();
+    },
+    [material],
+  );
+  const materialRef = useMemo(() => ({ current: material }), [material]);
+  useSurface(materialRef, (t, m) => {
+    const r = SURFACE.ramp;
+    if (t.terrazzoNormal) {
+      m.normalMap = tiled(t.terrazzoNormal, uvRepeat(1, r.normal.period));
+      m.normalScale.setScalar(r.normal.scale);
+    }
+    m.roughnessMap = tiled(t.fieldRough, uvRepeat(1, r.rough.period));
+    m.roughness = r.roughness;
+  });
   return (
     <group>
-      <mesh geometry={ramp}>
-        <meshStandardMaterial color={HALL_LOOK.ramp} roughness={0.9} metalness={0} side={DoubleSide} />
-      </mesh>
+      <mesh geometry={ramp} material={material} />
       <mesh geometry={rail}>
         <meshStandardMaterial ref={railMaterial} color={HALL_LOOK.rail} roughness={HALL_REFLECT.rail.roughness} metalness={HALL_REFLECT.rail.metalness} side={DoubleSide} />
       </mesh>
@@ -110,7 +141,7 @@ export function Ramp() {
       {end.kind === "box" && (
         <mesh position={[end.x, (end.yMin + end.yMax) / 2, end.z]} rotation-y={end.yaw}>
           <boxGeometry args={[end.halfX * 2, end.yMax - end.yMin, end.halfZ * 2]} />
-          <meshStandardMaterial color={HALL_LOOK.ramp} roughness={0.9} />
+          <primitive object={material} attach="material" />
         </mesh>
       )}
     </group>

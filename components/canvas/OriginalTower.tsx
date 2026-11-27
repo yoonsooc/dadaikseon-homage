@@ -14,6 +14,7 @@ import { useGridStore } from "@/lib/store";
 import { ORIGINAL_LAYOUT } from "./activeWorld";
 import type { GradientAtlas } from "./gradientAtlas";
 import { loadAntennaModel, loadCrtModels, loadLcdModels, loadPanelModels, type CrtModels, type LcdModels } from "./models";
+import { loadSurfaceTextures } from "./surfaces";
 import { createInspectTexture } from "./restoreTextures";
 import { REMOVED, REMOVED_SLOT, RESTORE_KEYS, removedDisplay, restorePhysics } from "./restorePlan";
 import { createTowerChannels } from "./towerChannels";
@@ -208,6 +209,8 @@ export function OriginalTower({ atlas }: { atlas: GradientAtlas }) {
     const extras = Promise.all([
       loadPanelModels(gl).catch((error: unknown) => console.error("[tower] 2026 화면 모델을 불러오지 못했습니다", error)),
       loadAntennaModel(gl).catch((error: unknown) => console.error("[tower] 안테나 모델을 불러오지 못했습니다", error)),
+      // 바닥·경사로·벽·밟는 상자의 표면 텍스처(Phase 14b, 약 0.9MB, 휴대폰 약 0.2MB)도 같은 단계에서: 미리 만들기가 그 재질까지 덮게
+      loadSurfaceTextures(gl),
     ]);
     Promise.all([loadCrtModels(gl), loadLcdModels(gl).catch((error: unknown) => (console.error("[tower] LCD 모델을 불러오지 못했습니다", error), null)), extras])
       .then(([crt, lcd]) => {

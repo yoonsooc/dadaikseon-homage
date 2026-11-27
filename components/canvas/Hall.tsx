@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import {
   BackSide,
-  CanvasTexture,
   Color,
   DoubleSide,
   type Group,
@@ -13,13 +12,15 @@ import {
   type MeshStandardMaterial,
   Matrix4,
   Path,
-  RepeatWrapping,
-  SRGBColorSpace,
   Shape,
   ShapeGeometry,
 } from "three";
 import { HALL, HALL_LOOK, HALL_REFLECT } from "@/config/hall";
+import { SURFACE } from "@/config/surface";
+import { uvRepeat } from "@/lib/surface";
 import { applyEnvReflection, useEnvReflection } from "./envLight";
+import { hallPlaster, hallSurface } from "./hallSurface";
+import { tiled, useSurface, type SurfaceTextures } from "./surfaces";
 import { eraLight, eraShift, eraWarmup } from "./eraSignals";
 import { BREAK_AT, SHELL_HANDOVER } from "./shiftPlan";
 
@@ -30,59 +31,6 @@ import { BREAK_AT, SHELL_HANDOVER } from "./shiftPlan";
 
 /** 바닥 타일이 미래의 바닥으로 흐려지는 A 구간 */
 const FLOOR_FADE = [0.7, 0.86] as const;
-
-export function noiseTexture(base: string, size: number, speckle: number, seed: number): CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, size, size);
-    let s = seed;
-    const rand = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-    for (let i = 0; i < size * size * 0.18; i++) {
-      const v = rand();
-      ctx.fillStyle = v > 0.5 ? `rgb(255 255 255 / ${speckle * rand()})` : `rgb(0 0 0 / ${speckle * rand()})`;
-      ctx.fillRect(Math.floor(rand() * size), Math.floor(rand() * size), 1 + Math.floor(rand() * 2), 1 + Math.floor(rand() * 2));
-    }
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
-
-/** 갈색 마름모 타일: 45° 돌린 정사각형 격자. 한 장이 타일 하나(대각선)입니다. */
-function diamondTexture(): CanvasTexture {
-  const size = 256;
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
-  const ctx = canvas.getContext("2d");
-  if (ctx) {
-    ctx.fillStyle = HALL_LOOK.floor;
-    ctx.fillRect(0, 0, size, size);
-    // 타일마다 살짝 다른 밝기
-    const tones = ["rgb(255 255 255 / 0.05)", "rgb(0 0 0 / 0.07)"];
-    ctx.fillStyle = tones[0];
-    ctx.beginPath();
-    ctx.moveTo(size / 2, 0);
-    ctx.lineTo(size, size / 2);
-    ctx.lineTo(size / 2, size);
-    ctx.lineTo(0, size / 2);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = HALL_LOOK.floorLine;
-    ctx.lineWidth = 5;
-    ctx.stroke();
-  }
-  const texture = new CanvasTexture(canvas);
-  texture.wrapS = texture.wrapT = RepeatWrapping;
-  texture.repeat.setScalar((HALL.wallRadius * 2) / HALL_LOOK.tile);
-  texture.colorSpace = SRGBColorSpace;
-  texture.anisotropy = 8;
-  return texture;
-}
 
 /** 가운데에 정사각 구멍(천창)이 난 둥근 천장. 아래(−y)를 봅니다. */
 function ceilingGeometry(): ShapeGeometry {
@@ -108,21 +56,38 @@ const LAMP_MATRICES = Array.from({ length: HALL_LOOK.lamps }, (_, i) => {
     .setPosition(Math.sin(angle) * HALL_LOOK.lampRadius, HALL.ceiling - 0.02, Math.cos(angle) * HALL_LOOK.lampRadius);
 });
 
+/** 미장 노멀·거칠기·큰 얼룩을 붙입니다. spanU·spanV는 UV 0~1이 덮는 길이(m, 천장처럼 UV가 미터면 1). 무너지는 조각(Collapse)도 씁니다. */
+export function applyPlaster(t: SurfaceTextures, m: MeshStandardMaterial, spanU: number, spanV: number): void {
+  const p = SURFACE.plaster;
+  if (t.plasterNormal) {
+    m.normalMap = tiled(t.plasterNormal, uvRepeat(spanU, p.normal.period), uvRepeat(spanV, p.normal.period));
+    m.normalScale.setScalar(p.normal.scale);
+  }
+  m.roughnessMap = tiled(t.fieldRough, uvRepeat(spanU, p.rough.period), uvRepeat(spanV, p.rough.period));
+  m.roughness = p.roughness;
+  m.aoMap = tiled(t.fieldMacro, uvRepeat(spanU, p.macro.period), uvRepeat(spanV, p.macro.period));
+  m.aoMapIntensity = p.macro.intensity;
+}
+
 export function Hall() {
-  const wallMap = useMemo(() => {
-    const texture = noiseTexture(HALL_LOOK.wall, 256, 0.22, 7);
-    texture.repeat.set(24, 6);
+  // 표면(Phase 14b): 바닥은 테라초 마름모 타일, 벽·천장은 뿜칠 미장(그림은 캔버스, 굴곡·거칠기·큰 얼룩은 공용 KTX2)
+  const wallMap = useMemo(() => hallPlaster("wall"), []);
+  const ceilingMap = useMemo(() => hallPlaster("ceiling"), []);
+  const floorMap = useMemo(() => {
+    const texture = hallSurface("floor");
+    texture.repeat.setScalar((HALL.wallRadius * 2) / (HALL_LOOK.tile * SURFACE.hall.tilesPerCanvas));
     return texture;
   }, []);
-  const floorMap = useMemo(() => diamondTexture(), []);
   const ceiling = useMemo(() => ceilingGeometry(), []);
   useEffect(
     () => () => {
-      [wallMap, floorMap].forEach((t) => t.dispose());
+      [wallMap, ceilingMap, floorMap].forEach((t) => t.dispose());
       ceiling.dispose();
     },
-    [wallMap, floorMap, ceiling],
+    [wallMap, ceilingMap, floorMap, ceiling],
   );
+  const wallMaterial = useRef<MeshStandardMaterial>(null);
+  const ceilingMaterial = useRef<MeshStandardMaterial>(null);
   const lamps = useRef<InstancedMesh>(null);
   const skylight = useRef<MeshBasicMaterial>(null);
   /** 무너질 때 조각(Collapse)으로 바뀌는 매끈한 벽·천장·조명 */
@@ -130,6 +95,20 @@ export function Hall() {
   /** 충돌에 파편으로 터지는 천창 유리와 틀 */
   const glass = useRef<Group>(null);
   const floor = useRef<MeshStandardMaterial>(null);
+  useSurface(floor, (t, m) => {
+    const span = HALL.wallRadius * 2;
+    const h = SURFACE.hall;
+    if (t.terrazzoNormal) {
+      m.normalMap = tiled(t.terrazzoNormal, uvRepeat(span, h.normal.period));
+      m.normalScale.setScalar(h.normal.scale);
+    }
+    m.roughnessMap = tiled(t.fieldRough, uvRepeat(span, h.rough.period));
+    m.roughness = h.roughness;
+  });
+  // 벽(원통, UV u = 둘레 · v = 높이)과 천장(ShapeGeometry, UV = 미터)
+  const circumference = 2 * Math.PI * HALL.wallRadius;
+  useSurface(wallMaterial, (t, m) => applyPlaster(t, m, circumference, HALL.ceiling));
+  useSurface(ceilingMaterial, (t, m) => applyPlaster(t, m, 1, 1));
   /** 천창의 강철 틀(환경맵 반사) */
   const steelA = useEnvReflection(HALL_REFLECT.steel.gain);
   const steelB = useEnvReflection(HALL_REFLECT.steel.gain);
@@ -180,11 +159,11 @@ export function Hall() {
         {/* 벽: 안쪽 면만 */}
         <mesh position-y={HALL.ceiling / 2}>
           <cylinderGeometry args={[HALL.wallRadius, HALL.wallRadius, HALL.ceiling, 96, 1, true]} />
-          <meshStandardMaterial map={wallMap} roughness={0.95} metalness={0} side={BackSide} />
+          <meshStandardMaterial ref={wallMaterial} map={wallMap} roughness={0.95} metalness={0} side={BackSide} />
         </mesh>
         {/* 천장과 천창 */}
         <mesh geometry={ceiling} position-y={HALL.ceiling}>
-          <meshStandardMaterial map={wallMap} color="#efe8d8" roughness={0.95} side={DoubleSide} />
+          <meshStandardMaterial ref={ceilingMaterial} map={ceilingMap} color={HALL_LOOK.ceilingTint} roughness={0.95} side={DoubleSide} />
         </mesh>
         {/* 둥근 조명 */}
         <instancedMesh ref={lamps} args={[undefined, undefined, HALL_LOOK.lamps]} frustumCulled={false}>
