@@ -19,7 +19,7 @@ import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
 import { escapeSignals } from "./escapeSignals";
 import { BREAK_AT } from "./shiftPlan";
-import { focusPose, focusView, followPullback, fullPose, type CameraPose } from "./focus";
+import { focusPose, focusView, followPullback, fullPose, viewFov, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody } from "./playerBody";
 
 /** 안테나 밑동 차단기의 월드 자리(끊은 직후 카메라가 잠깐 비추는 곳, lib/escape의 escapeShot) */
@@ -89,6 +89,8 @@ export function CameraRig() {
   const lastPhase = useRef(eraShift.state.phase);
 
   const pullback = followPullback(size);
+  // 세로 화면은 시야각을 조금 넓힙니다(Phase 16b, lib/camera의 followFov). 걷기·줌인·연출의 기준 시야각이 모두 이 값입니다.
+  const fovNow = viewFov(size);
 
   // 드래그로 시점을 돌립니다. 줌인한 동안에는 화면 조작과 겹치지 않게 받지 않습니다.
   useEffect(() => {
@@ -277,7 +279,7 @@ export function CameraRig() {
       const shot = cinematicShot(
         eraShift.amount,
         eraShift.azimuth,
-        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: fovNow },
         playerBody,
         size.width < size.height,
       );
@@ -295,7 +297,7 @@ export function CameraRig() {
       // 되감기: 암전 동안 홀 안 넓은 자리로 컷하고 마지막에 추적 자세로(lib/cinematic의 rewindShot)
       const shot = rewindShot(
         eraShift.state.elapsed,
-        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: fovNow },
         playerBody,
       );
       state.camera.position.set(...shot.position);
@@ -306,7 +308,7 @@ export function CameraRig() {
       // 탈출 결말: 캐릭터 바깥 위에서 깨져 내려가는 화면을 보다가, 암전에 넓은 자리로 컷해 무너지는 탑을 보고, 끝에 추적 자세로(lib/escape의 escapeShot)
       const { shot } = escapeShot(
         escapeSignals.elapsed,
-        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: FOLLOW_CAMERA.fov },
+        { position: [pose.position.x, pose.position.y, pose.position.z], target: [aimTarget.x, aimTarget.y, aimTarget.z], fov: fovNow },
         escapeSignals.azimuth,
         [playerBody.x, playerBody.y, playerBody.z],
         TOWER_TIERS.at(-1)?.yMax ?? 0,
@@ -338,9 +340,9 @@ export function CameraRig() {
     lastPhase.current = phase;
     const settling = flight.current?.fromFov;
     if (settling !== undefined && flight.current) {
-      setFov(state.camera as PerspectiveCamera, MathUtils.lerp(settling, FOLLOW_CAMERA.fov, flight.current.progress.t));
+      setFov(state.camera as PerspectiveCamera, MathUtils.lerp(settling, fovNow, flight.current.progress.t));
     } else if (phase !== "forward" && phase !== "reverse" && useGridStore.getState().escape !== "running") {
-      setFov(state.camera as PerspectiveCamera, FOLLOW_CAMERA.fov);
+      setFov(state.camera as PerspectiveCamera, fovNow);
     }
     // 우선순위 -0.5: Player(-1)가 캐릭터를 옮긴 뒤, 화면 DOM(drei <Html>, 우선순위 0)이 자리를 계산하기 전에 실행합니다.
     // 같은 우선순위에서는 먼저 마운트된 쪽이 먼저 실행되므로, 0으로 두면 필드 TV의 DOM 화면이 한 프레임 전의 카메라로 놓여

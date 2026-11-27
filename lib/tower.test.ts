@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHASSIS_SIZE, CRT_DIMENSIONS, INITIAL_MONITORS, SCREEN_CENTER } from "../config/monitors.ts";
+import { CHASSIS_SIZE, CRT_DIMENSIONS, FIELD_CLUSTERS, FIELD_STAND, INITIAL_MONITORS, SCREEN_CENTER, clusterViewPoint } from "../config/monitors.ts";
 import { NPC } from "../config/npc.ts";
 import { TOWER } from "../config/tower.ts";
 import { CHARACTER, INTERACTION, WORLD } from "../config/world.ts";
@@ -236,6 +236,94 @@ test("필드 TV는 타워 밖, 세계 안에 있고 서로 떨어져 있다", ()
   }
   assert.ok(Math.hypot(WORLD.spawn.x, WORLD.spawn.z) + CHARACTER.radius < WORLD.radius);
   assert.ok(Math.hypot(WORLD.spawn.x, WORLD.spawn.z) > tiers[0].outerRadius + CHARACTER.radius);
+});
+
+// ---------- 필드 TV 묶음(Phase 16b) ----------
+/** 필드 TV의 충돌 상자(components/canvas/field.ts와 같은 식) */
+const FIELD_BOXES = INITIAL_MONITORS.map((monitor) => ({
+  kind: "box" as const,
+  x: monitor.position[0],
+  z: monitor.position[2],
+  halfX: (CHASSIS.width * monitor.scale) / 2,
+  halfZ: (CHASSIS.depth * monitor.scale) / 2,
+  yaw: monitor.rotation[1],
+  yMin: monitor.position[1] - (CHASSIS.height * monitor.scale) / 2,
+  yMax: monitor.position[1] + (CHASSIS.height * monitor.scale) / 2,
+}));
+const facing = (yaw: number) => ({ x: Math.sin(yaw), z: Math.cos(yaw) });
+
+test("필드 TV는 묶음 셋~넷으로 서고, 묶음마다 둘~넷이며 묶음끼리 8m 넘게 떨어져 있다", () => {
+  assert.ok(FIELD_CLUSTERS.length >= 3 && FIELD_CLUSTERS.length <= 4);
+  assert.equal(new Set(INITIAL_MONITORS.map((monitor) => monitor.id)).size, INITIAL_MONITORS.length);
+  for (const cluster of FIELD_CLUSTERS) {
+    const members = INITIAL_MONITORS.filter((monitor) => monitor.cluster === cluster.id);
+    assert.ok(members.length >= 2 && members.length <= 4, cluster.id);
+    // YouTube 화면이 하나 이상(묶음 앞에 서면 C로 영상을 볼 수 있음)
+    assert.ok(members.some((monitor) => monitor.screen === "youtube"), `${cluster.id}의 YouTube 화면`);
+  }
+  assert.ok(INITIAL_MONITORS.every((monitor) => FIELD_CLUSTERS.some((cluster) => cluster.id === monitor.cluster)));
+  for (const a of FIELD_CLUSTERS)
+    for (const b of FIELD_CLUSTERS) {
+      if (a === b) continue;
+      const pa = { x: Math.sin(a.azimuth) * a.radius, z: Math.cos(a.azimuth) * a.radius };
+      const pb = { x: Math.sin(b.azimuth) * b.radius, z: Math.cos(b.azimuth) * b.radius };
+      assert.ok(Math.hypot(pa.x - pb.x, pa.z - pb.z) > 8, `${a.id} ↔ ${b.id}`);
+    }
+  // NPC가 평소 서는 자리와 4m 넘게 떨어져 있다
+  for (const monitor of INITIAL_MONITORS) assert.ok(Math.hypot(monitor.position[0] - NPC.home.x, monitor.position[2] - NPC.home.z) > 4, monitor.id);
+});
+
+test("묶음의 TV는 모두 받침 둘레의 걷는 길 위 한 자리를 보고, 그 자리는 막힌 데가 없다", () => {
+  const edge = PLINTH[0].radius;
+  for (const cluster of FIELD_CLUSTERS) {
+    const view = clusterViewPoint(cluster);
+    const fromAxis = Math.hypot(view.x, view.z);
+    assert.ok(fromAxis > edge + CHARACTER.radius && fromAxis < cluster.radius - 3, `${cluster.id}: 바라보는 자리 ${fromAxis}m`);
+    for (const box of [...colliders, ...FIELD_BOXES]) assert.equal(separation(box, view.x, view.z, CHARACTER.radius), null, `${cluster.id}의 바라보는 자리`);
+    for (const monitor of INITIAL_MONITORS.filter((m) => m.cluster === cluster.id)) {
+      const normal = facing(monitor.rotation[1]);
+      const toView = { x: view.x - monitor.position[0], z: view.z - monitor.position[2] };
+      const length = Math.hypot(toView.x, toView.z);
+      assert.ok((normal.x * toView.x + normal.z * toView.z) / length > 0.999, `${monitor.id}가 바라보는 자리를 봄`);
+    }
+  }
+});
+
+test("받침 둘레를 한 바퀴 걸어도 필드 TV에 막히지 않고, 묶음 앞에는 걸을 폭이 2.5m 넘게 남는다", () => {
+  const edge = PLINTH[0].radius;
+  const reach = (scale: number) => (Math.hypot(CHASSIS.width, CHASSIS.depth) * scale) / 2;
+  const inner = Math.min(...INITIAL_MONITORS.map((monitor) => Math.hypot(monitor.position[0], monitor.position[2]) - reach(monitor.scale)));
+  assert.ok(inner - edge > 2.5, `걷는 폭 ${(inner - edge).toFixed(2)}m`);
+  for (const ring of [edge + 0.6, (edge + inner) / 2, inner - CHARACTER.radius - 0.1])
+    for (let k = 0; k < 360; k++) {
+      const a = (k / 360) * Math.PI * 2;
+      for (const box of FIELD_BOXES) assert.equal(separation(box, Math.sin(a) * ring, Math.cos(a) * ring, CHARACTER.radius), null, `반지름 ${ring.toFixed(1)}m, ${k}°`);
+    }
+  // 받침을 더한 윗면도 더블점프 높이(약 1.3m) 안
+  for (const monitor of INITIAL_MONITORS) {
+    assert.ok(monitor.scale <= 1.2);
+    assert.ok(FIELD_STAND.height + CHASSIS.height * monitor.scale <= 1.3, monitor.id);
+  }
+});
+
+test("묶음의 TV마다 그 앞에 서서 화면을 보면 C가 그 TV를 고른다", () => {
+  const targets = INITIAL_MONITORS.map((monitor) => {
+    const normal = facing(monitor.rotation[1]);
+    const front = SCREEN_CENTER[2] * monitor.scale;
+    return {
+      id: monitor.id,
+      x: monitor.position[0] + normal.x * front,
+      z: monitor.position[2] + normal.z * front,
+      y: monitor.position[1] + SCREEN_CENTER[1] * monitor.scale,
+      normalX: normal.x,
+      normalZ: normal.z,
+    };
+  });
+  for (const target of targets) {
+    const stand = { x: target.x + target.normalX * INTERACTION.standOff, z: target.z + target.normalZ * INTERACTION.standOff, yaw: Math.atan2(-target.normalX, -target.normalZ) };
+    assert.equal(pickInteractable(stand, targets, INTERACTION), target.id);
+    for (const box of FIELD_BOXES) assert.equal(separation(box, stand.x, stand.z, CHARACTER.radius), null, `${target.id} 앞에 설 자리`);
+  }
 });
 
 test("NPC가 평소 서 있는 자리는 타워 밖이고, 시작 지점에서 보면 타워에 가려진다", () => {

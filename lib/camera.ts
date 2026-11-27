@@ -158,3 +158,22 @@ export function aimRise(
   if (extra <= 0) return rise;
   return Math.tan(Math.min(Math.atan2(rise, reach) + extra, MAX_GAZE)) * reach;
 }
+
+export interface PortraitFov {
+  /** 이 화면 비(폭/높이) 이상이면 기본 시야각 */
+  from: number;
+  /** 이 화면 비 이하이면 max */
+  to: number;
+  /** 가장 좁은 세로 화면의 세로 시야각(도) */
+  max: number;
+}
+
+/**
+ * 추적 카메라의 세로 시야각(도). 세로 시야각을 고정하면 세로 화면(390×844, 비 0.46)의 가로 시야가 약 20°뿐이라 홀이 답답해 보여서(Phase 16b),
+ * 화면 비가 from에서 to로 좁아지는 동안 base에서 max까지 고르게 넓힙니다. 가로 화면은 base 그대로입니다.
+ */
+export function followFov(aspect: number, base: number, portrait: PortraitFov): number {
+  if (!(aspect < portrait.from)) return base;
+  const k = Math.min(1, (portrait.from - aspect) / (portrait.from - portrait.to));
+  return base + (portrait.max - base) * k;
+}

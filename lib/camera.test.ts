@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHASSIS_SIZE, CRT_DIMENSIONS, INITIAL_MONITORS, SCREEN_CENTER } from "../config/monitors.ts";
+import { CHASSIS_SIZE, CRT_DIMENSIONS, FIELD_CLUSTERS, INITIAL_MONITORS, SCREEN_CENTER, clusterViewPoint } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { CHARACTER, FOLLOW_CAMERA, WORLD } from "../config/world.ts";
-import { aimRise, dragView, followOffset, turnView, type FollowView } from "./camera.ts";
+import { CHARACTER, FOLLOW_CAMERA, TOUCH_HUD, WORLD } from "../config/world.ts";
+import { aimRise, dragView, followFov, followOffset, turnView, type FollowView } from "./camera.ts";
 import { towerTiers } from "./tower.ts";
 
 const DEGREES = Math.PI / 180;
-const HALF_FOV = (FOLLOW_CAMERA.fov / 2) * DEGREES;
 /** 캐릭터 모형의 머리 끝(1.025m)에 걸을 때의 출렁임을 더한 높이 */
 const HEAD_TOP = 1.05;
 /** 넓은 화면과, 추적 카메라가 가장 멀리 물러나는 세로 화면(components/canvas/focus.ts의 FOLLOW_MAX_PULLBACK) */
 const PULLBACKS = [1, 1.5];
 
-// 시작 지점 정면의 필드 TV(FLD_01). 화면 개구부의 위치와 아래쪽 끝 높이를 배치에서 구합니다.
-const FRONT_TV = INITIAL_MONITORS.find((monitor) => monitor.id === "mon-front")!;
-const SCREEN_Z = FRONT_TV.position[2] + SCREEN_CENTER[2] * FRONT_TV.scale;
+// 필드 TV 묶음(Phase 16b)의 가운데 TV와, 받침 둘레의 걷는 길에서 그 묶음을 바라보는 자리. 전에는 미래 세계의 시작 지점(WORLD.spawn) 정면에
+// 한 대(FLD_01)가 서 있었지만 TV를 묶음으로 다시 세우며 그 자리가 없어져, 같은 구도 검사를 "묶음을 바라보는 자리에 선 캐릭터"로 옮겼습니다.
+const FRONT_CLUSTER = FIELD_CLUSTERS[0];
+const FRONT_TV = INITIAL_MONITORS.find((monitor) => monitor.id === FRONT_CLUSTER.members.find((member) => member.slot === 0)!.id)!;
 const SCREEN_BOTTOM = FRONT_TV.position[1] + (SCREEN_CENTER[1] - CRT_DIMENSIONS.screenHeight / 2) * FRONT_TV.scale;
-/** 시작 지점의 캐릭터에서 그 화면까지의 거리 */
-const SCREEN_AHEAD = WORLD.spawn.z - SCREEN_Z;
+/** 바라보는 자리의 캐릭터에서 그 화면(앞면)까지의 거리 */
+const SCREEN_AHEAD = (() => {
+  const view = clusterViewPoint(FRONT_CLUSTER);
+  return Math.hypot(FRONT_TV.position[0] - view.x, FRONT_TV.position[2] - view.z) - SCREEN_CENTER[2] * FRONT_TV.scale;
+})();
 
 // 타워: 단별 치수, TV가 쌓인 꼭대기, 첨탑 끝, 맨 아래 단의 바깥 반지름
 const TIERS = towerTiers(TOWER, { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] });
@@ -31,13 +34,14 @@ const TOWER_FOOT = TIERS[0].outerRadius;
  * followOffset으로 카메라 자리를 잡고, 겨누는 높이(aimHeight)를 aimRise로 올린 뒤 그 점을 바라봅니다.
  * screenY(ahead, height)는 캐릭터 앞 ahead m, 높이 height인 점이 화면 세로의 어디에 오는지입니다(아래 끝 -1, 위 끝 +1).
  */
-function sideView(pitch: number, pullback: number) {
+function sideView(pitch: number, pullback: number, fov: number = FOLLOW_CAMERA.fov) {
+  const halfFov = (fov / 2) * DEGREES;
   const { back, up } = followOffset(pitch, FOLLOW_CAMERA.distance * pullback, FOLLOW_CAMERA.lookHeight);
   const y = FOLLOW_CAMERA.lookHeight + up;
   /** 수평 기준 시선 각(위가 +) */
   const gaze = Math.atan2(aimRise(pitch, FOLLOW_CAMERA.aimHeight - y, back), back);
   const screenY = (ahead: number, height: number) =>
-    Math.tan(Math.atan2(height - y, ahead + back) - gaze) / Math.tan(HALF_FOV);
+    Math.tan(Math.atan2(height - y, ahead + back) - gaze) / Math.tan(halfFov);
   /** 카메라에서 (ahead, height)로 가는 시선이 캐릭터 자리(ahead = 0)를 지나는 높이 */
   const sightAtCharacter = (ahead: number, height: number) => y + (height - y) * (back / (back + ahead));
   return { back, y, gaze, screenY, sightAtCharacter };
@@ -49,7 +53,7 @@ test("시작 시선은 수평에 가깝다: 수평에서 3° 안쪽으로만 아
   assert.ok(y > 2 && y < 3, `카메라 높이 ${y.toFixed(2)}m`);
 });
 
-test("시작 화면에서 정면 TV의 화면은 캐릭터 머리 위로 다 보인다", () => {
+test("필드 TV 묶음을 바라보는 자리에서 가운데 TV의 화면은 캐릭터 머리 위로 다 보인다", () => {
   for (const pullback of PULLBACKS) {
     const view = sideView(FOLLOW_CAMERA.pitch, pullback);
     const sight = view.sightAtCharacter(SCREEN_AHEAD, SCREEN_BOTTOM);
@@ -193,4 +197,38 @@ test("드래그는 끄는 쪽을 보고, 같은 한계에서 멈춘다", () => {
   assert.ok(Math.abs(dragged.pitch - (start.pitch + 40 * FOLLOW_CAMERA.dragSensitivity)) < 1e-9, "아래로 끌면 아래");
   assert.equal(dragView(start, 0, -5000).pitch, FOLLOW_CAMERA.minPitch);
   assert.equal(dragView(start, 0, 5000).pitch, FOLLOW_CAMERA.maxPitch);
+});
+
+/** 가장 좁은 세로 화면(390×844)의 시야각. 그 화면에서 추적 카메라는 가장 멀리(PULLBACKS의 1.5배) 물러납니다. */
+const PHONE_FOV = followFov(390 / 844, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
+
+test("세로 화면만 시야각을 조금 넓히고, 가로 화면은 그대로다", () => {
+  assert.equal(followFov(16 / 9, FOLLOW_CAMERA.fov, TOUCH_HUD.fov), FOLLOW_CAMERA.fov);
+  assert.equal(followFov(1, FOLLOW_CAMERA.fov, TOUCH_HUD.fov), FOLLOW_CAMERA.fov);
+  const mid = followFov(0.75, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
+  assert.ok(mid > FOLLOW_CAMERA.fov && mid < TOUCH_HUD.fov.max);
+  assert.equal(PHONE_FOV, TOUCH_HUD.fov.max);
+  // 조금만: 10° 넘게 넓히지 않고, 화면 비가 좁아질수록 줄지 않는다
+  assert.ok(TOUCH_HUD.fov.max - FOLLOW_CAMERA.fov > 0 && TOUCH_HUD.fov.max - FOLLOW_CAMERA.fov <= 10);
+  let last = 0;
+  for (let aspect = 1.2; aspect >= 0.3; aspect -= 0.05) {
+    const fov = followFov(aspect, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
+    assert.ok(fov >= last - 1e-9);
+    last = fov;
+  }
+  // 휴대폰 세로 화면의 가로 시야: 42°에서 약 20°였던 것이 23° 넘게
+  const horizontal = (fov: number) => (2 * Math.atan(Math.tan((fov / 2) * DEGREES) * (390 / 844))) / DEGREES;
+  assert.ok(horizontal(FOLLOW_CAMERA.fov) < 21 && horizontal(PHONE_FOV) > 23, `${horizontal(PHONE_FOV).toFixed(1)}°`);
+});
+
+test("넓힌 세로 화면에서도 시작 구도가 지켜진다: 발과 타워 밑동이 보이고, 첨탑 끝은 올려다봐야 보인다", () => {
+  const towerAhead = WORLD.spawn.z - TOWER.tiers[0].radius;
+  const view = sideView(FOLLOW_CAMERA.pitch, 1.5, PHONE_FOV);
+  const feet = view.screenY(0, 0);
+  assert.ok(feet > -0.95, `발 ${feet.toFixed(3)}`);
+  assert.ok(view.screenY(towerAhead, 0) > feet);
+  assert.ok(view.screenY(towerAhead, TIERS[0].yMax) < 0.9);
+  assert.ok(view.screenY(WORLD.spawn.z, SPIRE_TOP) > 1, "첨탑 끝은 화면 위로 나가 있다");
+  const sight = view.sightAtCharacter(SCREEN_AHEAD, SCREEN_BOTTOM);
+  assert.ok(sight > HEAD_TOP + 0.03, `정면 TV 화면 아래 끝으로 가는 시선 ${sight.toFixed(3)}m`);
 });

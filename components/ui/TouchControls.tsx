@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, type CSSProperties, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
+import { TOUCH_HUD } from "@/config/world";
+import { touchControlsOpacity } from "@/lib/touchHud";
 import { BREAK } from "@/config/escape";
 import { NPC } from "@/config/npc";
 import { queue, setStick, setTouchBreak, setTouchTilt, stickVector } from "@/lib/input";
@@ -238,6 +240,40 @@ interface TouchControlsProps {
  * 조이스틱과 버튼은 키보드와 같은 입력 상태에 쓰기만 합니다. 대상에 따른 분기(TV 줌인, NPC에게 말 걸기)와
  * 조작 잠금은 그 입력을 읽는 쪽(Player, activateTv)에 이미 있어 그대로 적용됩니다.
  */
+/**
+ * 조작 버튼의 불투명도(Phase 16b, lib/touchHud의 touchControlsOpacity). 화면을 만지지 않은 채 TOUCH_HUD.idleMs가 지나면 흐려지고,
+ * 어디든 다시 만지거나 누를 대상(wake)이 바뀌면 돌아옵니다. 누르고 있는 손가락이 있으면 흐려지지 않습니다.
+ */
+function useIdleOpacity(wake: string): number {
+  const [holding, setHolding] = useState(0);
+  const [touchedAt, setTouchedAt] = useState(0);
+  /** 마지막으로 흐려진 때의 열쇠. 만지거나 대상이 바뀌면 열쇠가 달라져 다시 또렷해집니다. */
+  const [idleKey, setIdleKey] = useState<string | null>(null);
+  const key = `${touchedAt}|${wake}`;
+  useEffect(() => {
+    const down = () => {
+      setHolding((count) => count + 1);
+      setTouchedAt(performance.now());
+    };
+    const up = () => setHolding((count) => Math.max(0, count - 1));
+    window.addEventListener("pointerdown", down, true);
+    window.addEventListener("pointerup", up, true);
+    window.addEventListener("pointercancel", up, true);
+    return () => {
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("pointerup", up, true);
+      window.removeEventListener("pointercancel", up, true);
+    };
+  }, []);
+  useEffect(() => {
+    if (holding > 0) return;
+    const timer = window.setTimeout(() => setIdleKey(key), TOUCH_HUD.idleMs);
+    return () => window.clearTimeout(timer);
+  }, [key, holding]);
+  const idle = holding === 0 && idleKey === key;
+  return touchControlsOpacity(idle ? Infinity : 0, holding > 0, TOUCH_HUD);
+}
+
 export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   const mode = useGridStore(selectMode);
   const nearbyId = useGridStore((state) => state.nearbyId);
@@ -248,10 +284,12 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   const occupied = useGridStore((state) => state.occupied);
   // 깨기는 미래 세계의 노이즈(7b·7c)에서만 뜻이 있어 그때만 보입니다
   const breakEra = useGridStore((state) => state.era.progress >= NOISE_START);
+  const wake = `${mode}:${nearbyId ?? ""}:${blockedId ?? ""}:${breakable ?? ""}:${locked}:${occupied}`;
+  const fade = { "--touch-opacity": useIdleOpacity(wake) } as CSSProperties;
 
   if (mode !== "walk") {
     return (
-      <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode}>
+      <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode} style={fade}>
         <div className="touch-pad">
           <button
             type="button"
@@ -283,7 +321,7 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   const detail = target === "zoom" && tv ? (tv.kind === "tower" ? tv.codeName : tv.label) : INTERACT[target].detail;
 
   return (
-    <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode} data-occupied={occupied ? "true" : undefined}>
+    <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode} data-occupied={occupied ? "true" : undefined} style={fade}>
       <MoveStick />
       <LookButtons />
       {/* 깨기: 위·아래 시점 버튼 위(줌인 버튼의 왼쪽). 오른쪽 세로 줄을 더 늘리면 진행 표시를 가림 */}

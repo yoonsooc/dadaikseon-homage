@@ -21,6 +21,9 @@ import { TouchControls } from "./TouchControls";
 import { FocusedYouTube, LegalLinks, YouTubeNotice, type FeedInfo } from "./YouTubeLegal";
 import { usePlayerCover } from "@/components/canvas/youtubeGate";
 import { UrlInputModal } from "./UrlInputModal";
+import { FEATURES } from "@/config/features";
+import { hudPlacement, type HudPlacement, type HudSlot } from "@/lib/touchHud";
+import { PRIVACY_HASH, YOUTUBE_TERMS_URL } from "@/lib/youtubePolicy";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const signed = (value: number) => `${value < 0 ? "-" : "+"}${Math.abs(value).toFixed(1).padStart(4, "0")}`;
@@ -57,6 +60,25 @@ function LockCountdown({ until }: { until: number }) {
 
 /** localStorage 꺼내기. 접근만 해도 오류가 나는 환경이 있어 lib/hudPrefs가 이 함수를 try 안에서 부릅니다. */
 const localStore = () => window.localStorage;
+
+// HUD 항목의 자리(Phase 16b, lib/touchHud). 데스크톱과 터치 기기의 자리를 미리 구해 두고, 기기는 CSS(pointer: coarse)가 고릅니다.
+// 그래야 정적 HTML의 첫 화면부터 기기에 맞고, 붙은 뒤 자리가 바뀌며 튀지 않습니다.
+const PLACE_FINE = hudPlacement({ touch: false, pasteUrl: FEATURES.pasteUrl });
+const PLACE_COARSE = hudPlacement({ touch: true, pasteUrl: FEATURES.pasteUrl });
+type SlotKey = { [K in keyof HudPlacement]: HudPlacement[K] extends HudSlot ? K : never }[keyof HudPlacement];
+/** slot 자리에 이 항목을 그릴지와 그 class: 두 기기 모두면 "", 한쪽만이면 그 기기에서만 보이는 class, 어느 쪽도 아니면 null */
+function slotClass(key: SlotKey, slot: HudSlot): string | null {
+  const fine = PLACE_FINE[key] === slot;
+  const coarse = PLACE_COARSE[key] === slot;
+  return fine && coarse ? "" : fine ? "hud-fine-only" : coarse ? "hud-coarse-only" : null;
+}
+const STATUS_BAR = slotClass("status", "bar");
+const STATUS_MENU = slotClass("status", "menu");
+const LEGAL_BAR = slotClass("legal", "bar");
+const LEGAL_MENU = slotClass("legal", "menu");
+const FEED_BAR = slotClass("feedUrl", "bar");
+const FEED_MENU = slotClass("feedUrl", "menu");
+const TAGLINE = PLACE_FINE.tagline && PLACE_COARSE.tagline ? "" : PLACE_FINE.tagline ? "hud-fine-only" : PLACE_COARSE.tagline ? "hud-coarse-only" : null;
 
 /** HUD가 화면 위·아래에서 차지하는 높이를 <html>의 --hud-top·--hud-bottom(px)에 적습니다. 자막이 이 값으로 HUD를 피해 섭니다(globals.css). */
 function useHudInsets(top: RefObject<HTMLElement | null>, bottom: RefObject<HTMLElement | null>) {
@@ -274,16 +296,26 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               window.scrollTo({ top: 0, behavior: "instant" });
             }}
           >
-            {SITE.wordmark}
+            {/* 터치 기기는 글자 전체 대신 작은 표식(Phase 16b). 둘 다 DOM에 두고 CSS가 고릅니다. */}
+            <span className={PLACE_COARSE.wordmark === "mark" ? "hud-fine-only" : undefined}>{SITE.wordmark}</span>
+            {PLACE_COARSE.wordmark === "mark" && (
+              <span className="hud-wordmark-mark hud-coarse-only" aria-hidden="true">
+                {SITE.mark}
+              </span>
+            )}
           </button>
-          <p className="hud-rule font-mono text-[0.65rem] tracking-[0.28em] text-studio-100 uppercase">{SITE.tagline}</p>
-          {/* YouTube 출처 표시(썸네일이 보이는 동안 로고와 목록 날짜)와 늘 보이는 개인정보처리방침·YouTube 약관 링크(Phase 14e) */}
-          <LegalLinks feed={feed} />
+          {TAGLINE !== null && (
+            <p className={`hud-rule font-mono text-[0.65rem] tracking-[0.28em] text-studio-100 uppercase ${TAGLINE}`}>{SITE.tagline}</p>
+          )}
+          {/* YouTube 출처 표시(썸네일이 보이는 동안 로고와 목록 날짜)와 개인정보처리방침·YouTube 약관 링크(Phase 14e).
+              로고는 어느 기기에서도 이 띠에 남고, 터치 기기의 링크는 메뉴로 갑니다(Phase 16b). */}
+          <LegalLinks feed={feed} linksClassName={LEGAL_BAR} markHeight={touch ? 52 : 64} />
           <div className="flex gap-2">
-            {/* 상태 정보 켜고 끄기(I). 기본은 끔이고 선택은 이 브라우저에 남습니다(lib/hudPrefs). */}
+            {/* 상태 정보 켜고 끄기(I). 기본은 끔이고 선택은 이 브라우저에 남습니다(lib/hudPrefs). 터치 기기에서는 메뉴 안에 있습니다. */}
+            {STATUS_BAR !== null && (
             <button
               type="button"
-              className="hud-toggle"
+              className={`hud-toggle ${STATUS_BAR}`}
               aria-pressed={hud.status}
               aria-keyshortcuts="I"
               title={hud.status ? "상태 정보 숨기기 (I)" : "상태 정보 보기 (I)"}
@@ -294,6 +326,7 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
             >
               Status <kbd>I</kbd>
             </button>
+            )}
             <button
               type="button"
               className="hud-toggle"
@@ -401,6 +434,48 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               </li>
             </ul>
           </section>
+          {/* 터치 기기에서 화면 띠 대신 메뉴에 모은 것(Phase 16b): 상태 정보, Feed URL(켜져 있을 때), 개인정보처리방침·YouTube 약관 */}
+          {(STATUS_MENU !== null || LEGAL_MENU !== null || FEED_MENU !== null) && (
+            <section className="hud-coarse-only">
+              <h2>Settings</h2>
+              <ul>
+                {STATUS_MENU !== null && (
+                  <li>
+                    <button type="button" className={`hud-menu-item ${STATUS_MENU}`} aria-pressed={hud.status} onClick={() => toggleHud("status")}>
+                      <span className="text-white">상태 정보 {hud.status ? "숨기기" : "보기"}</span>
+                      <span>Render · Load · 위치</span>
+                    </button>
+                  </li>
+                )}
+                {FEED_MENU !== null && (
+                  <li>
+                    <button
+                      type="button"
+                      className={`hud-menu-item ${FEED_MENU}`}
+                      disabled={locked}
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setUrlModalOpen(true);
+                      }}
+                    >
+                      <span className="text-white">▶ Feed URL</span>
+                      <span>영상 주소로 화면 바꾸기</span>
+                    </button>
+                  </li>
+                )}
+                {LEGAL_MENU !== null && (
+                  <li className={`hud-menu-links ${LEGAL_MENU}`}>
+                    <a href={PRIVACY_HASH} onClick={() => setMenuOpen(false)}>
+                      개인정보처리방침
+                    </a>
+                    <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+                      YouTube 약관 ↗
+                    </a>
+                  </li>
+                )}
+              </ul>
+            </section>
+          )}
           <section className="hud-touch-only">
             <h2>Help</h2>
             <ul>
@@ -526,14 +601,17 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               ⏻ {focusedOff ? "전원 켜기" : "전원 끄기"}
             </button>
           )}
-          <button
-            type="button"
-            className="hud-plate hud-button px-3 py-2"
-            disabled={locked}
-            onClick={() => setUrlModalOpen(true)}
-          >
-            ▶ Feed URL
-          </button>
+          {/* Feed URL: 붙여 넣은 영상은 Phase 14e부터 재생하지 않아(아동용 여부를 서버 없이 확인할 수 없음) FEATURES.pasteUrl로 끔(Phase 16b) */}
+          {FEED_BAR !== null && (
+            <button
+              type="button"
+              className={`hud-plate hud-button px-3 py-2 ${FEED_BAR}`}
+              disabled={locked}
+              onClick={() => setUrlModalOpen(true)}
+            >
+              ▶ Feed URL
+            </button>
+          )}
           {/* 키 안내 켜고 끄기(K). 걷는 동안 데스크톱에서만 보입니다(터치 기기에는 키 안내가 없음). */}
           {!focusedId && (
             <button
@@ -578,7 +656,7 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
       {/* 터치 화면용 조작(조이스틱, 점프, 상호작용, 줌인 중의 Full·나가기). 메뉴나 대화상자가 열려 있으면 그 위를 덮지 않게 뺍니다. */}
       {!menuOpen && !urlModalOpen && <TouchControls onToggleFull={toggleFull} onExit={backToGrid} />}
 
-      {urlModalOpen && <UrlInputModal target={feedTarget} onClose={() => setUrlModalOpen(false)} />}
+      {FEATURES.pasteUrl && urlModalOpen && <UrlInputModal target={feedTarget} onClose={() => setUrlModalOpen(false)} />}
       <LockBanner touch={touch} />
       <Onboarding touch={touch} reopen={onboardingOpen} onClose={() => setOnboardingOpen(false)} />
     </div>

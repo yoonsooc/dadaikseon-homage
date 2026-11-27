@@ -200,6 +200,8 @@ export const SITE = {
     "백남준 〈다다익선〉이 만들어지고, 꺼지고, 다시 켜진 과정을 스크롤로 따라가고, 쏟아지는 화면의 노이즈로 끝나는 3D 랜딩 페이지. 비공식 오마주이며 국립현대미술관과 무관합니다.",
   /** HUD 머리말의 큰 글자(라틴 글꼴)와 그 아래 한 줄 */
   wordmark: "DADAIKSEON",
+  /** 터치 기기 HUD의 작은 표식(Phase 16b). 글자 전체 대신 이 두 글자를 작은 네모에 넣습니다. */
+  mark: "DD",
   tagline: "Unofficial homage // 1988 — Future",
 } as const;
 

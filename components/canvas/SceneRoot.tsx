@@ -415,7 +415,7 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         extras={
           <>
             {skyOn && <SkyScreens atlas={atlas} trends={trends} overlay={overlay} />}
-            <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} />
+            <MonitorCluster atlas={atlas} overlay={overlay} glass={overlay ? look.glass : 0} onActivate={activateTv} palette={sky.palette} />
             {/* 7b 노이즈(봇·스팸 블록·필터 버블의 구·복제와 넘친 TV)와 7c의 빨간 전구 */}
             <Noise atlas={atlas} />
           </>

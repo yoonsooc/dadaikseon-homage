@@ -2346,3 +2346,140 @@ html[data-yt-player="on"] .guide-bubble,
 .guide-bubble[data-yt-clear] {
   visibility: hidden;
 }
+
+/* ---------- Phase 16b: 터치 기기의 HUD를 줄여 장면을 넓게 ----------
+   항목의 자리는 lib/touchHud의 hudPlacement가 정하고(HudOverlay가 class로 옮김), 여기서는 기기(pointer: coarse)에 따라 보이기만 고릅니다.
+   데스크톱(pointer: fine)은 이 묶음의 영향을 받지 않습니다(hud-fine-only는 데스크톱에서 그대로 보임). */
+@media (pointer: coarse) {
+  .hud-fine-only {
+    display: none !important;
+  }
+}
+
+@media not all and (pointer: coarse) {
+  .hud-coarse-only {
+    display: none !important;
+  }
+}
+
+.hud-wordmark-mark {
+  display: inline-grid;
+  width: 2rem;
+  height: 2rem;
+  place-items: center;
+  border: 1px solid rgb(255 255 255 / 0.7);
+  background: rgb(11 11 13 / 0.35);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+
+.hud-menu-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0.2rem 0.1rem 0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+}
+
+.hud-menu-links a {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  color: #f4f4f5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  /* 사이트 이름은 작은 표식 하나(누르면 맨 위로) */
+  .hud-wordmark {
+    font-size: 0.72rem;
+    text-shadow: none;
+  }
+
+  /* 조작 버튼: 78%로 줄이고(가장 작은 버튼도 56px), 반투명. 오른쪽 묶음은 화면 오른쪽 아래 모서리를 기준으로 함께 줄여 사이가 그대로입니다.
+     줄인 만큼 버튼 위 끝이 낮아지므로 7c 판의 --final-bottom(줄이기 전 높이)은 그대로 둬도 버튼과 겹치지 않습니다. */
+  .touch-controls > * {
+    opacity: var(--touch-opacity, 1);
+    transition: opacity 0.6s ease;
+  }
+
+  .touch-stick {
+    transform: scale(0.78);
+    transform-origin: left bottom;
+  }
+
+  .touch-pad,
+  .touch-look,
+  .touch-button-break {
+    transform: scale(0.78);
+    transform-origin: right bottom;
+  }
+
+  .touch-look {
+    right: calc(max(1rem, env(safe-area-inset-right)) + 4.9rem);
+  }
+
+  .touch-button-break {
+    right: calc(max(1rem, env(safe-area-inset-right)) + 4.5rem);
+    bottom: calc(var(--touch-bottom) + 6.4rem);
+  }
+
+  .touch-button {
+    background: rgb(14 14 17 / 0.72);
+    box-shadow: none;
+  }
+
+  .touch-stick {
+    background: rgb(11 11 13 / 0.3);
+  }
+
+  /* 한 줄 안내: 같은 안내가 몇 초 떠 있으면 숨김(HudHelp의 ContextHint가 data-stale) */
+  .hud-hint[data-stale="true"] {
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.6s ease,
+      visibility 0s linear 0.6s;
+  }
+
+  /* 시기 진행 표시: 가는 선 하나에 지금 시기 글자만. 다른 시기는 점만 남고 눌러서 옮겨 갈 수 있습니다(누르는 칸 높이 44px 그대로). */
+  .era-progress {
+    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem + 8.2rem + 1rem);
+    width: 4.5rem;
+    height: min(14rem, 30svh);
+  }
+
+  .era-marker:not([aria-current="step"]) .era-marker-label {
+    display: none;
+  }
+
+  .era-marker {
+    font-size: 0.68rem;
+  }
+
+  .era-marker-label {
+    padding: 0.12rem 0.35rem;
+  }
+
+  /* 처음 한 번의 YouTube 고지: 글자와 판을 줄임(닫으면 사라짐) */
+  .yt-notice {
+    gap: 0.3rem 0.6rem;
+    padding: 0.35rem 0.55rem;
+    font-size: 0.64rem;
+    max-width: min(18rem, calc(100vw - 2rem));
+  }
+
+  .hud-legal-caption {
+    font-size: 0.56rem;
+  }
+}
+
+@media (pointer: coarse) and (prefers-reduced-motion: reduce) {
+  .touch-controls > *,
+  .hud-hint[data-stale="true"] {
+    transition: none;
+  }
+}

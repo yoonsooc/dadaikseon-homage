@@ -186,3 +186,17 @@ export const RENDER = {
   // 픽셀 수가 곧 GPU 부담입니다(실기기로 재지 못해 어림).
   touchMaxDpr: 1.25,
 } as const;
+
+/**
+ * 터치 기기의 HUD(Phase 16b, lib/touchHud).
+ * - idleMs: 화면을 만지지 않은 채 이만큼 지나면 조이스틱·버튼이 idleOpacity로 흐려지고, 다시 만지면 restOpacity로 돌아옵니다.
+ * - hintMs: 한 줄 안내가 같은 내용으로 이만큼 떠 있으면 숨깁니다(내용이 바뀌면 다시 뜸).
+ * - fov: 세로 화면의 추적 카메라 세로 시야각(도). 화면 비(폭/높이)가 from 이상이면 FOLLOW_CAMERA.fov 그대로, to 이하이면 max이고 그 사이는 고르게 넓힙니다.
+ */
+export const TOUCH_HUD = {
+  idleMs: 3500,
+  restOpacity: 0.78,
+  idleOpacity: 0.3,
+  hintMs: 4500,
+  fov: { from: 1, to: 0.5, max: 50 },
+} as const;

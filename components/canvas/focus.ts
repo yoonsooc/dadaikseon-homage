@@ -1,6 +1,7 @@
 import { Euler, MathUtils, Quaternion, Vector3 } from "three";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "@/config/monitors";
-import { FOLLOW_CAMERA } from "@/config/world";
+import { FOLLOW_CAMERA, TOUCH_HUD } from "@/config/world";
+import { followFov } from "@/lib/camera";
 import { FIELD_TVS, type TvUnit } from "@/lib/tvs";
 
 /** 카메라 자세: 위치와 방향 */
@@ -42,14 +43,18 @@ export function focusView(size: { width: number; height: number }): FocusView {
   return { width: size.width, height: size.height };
 }
 
-const TAN_HALF_FOV = Math.tan(MathUtils.degToRad(FOLLOW_CAMERA.fov) / 2);
+/** 이 화면의 추적 카메라 세로 시야각(도). 세로 화면은 조금 넓습니다(lib/camera의 followFov, Phase 16b). 줌인한 동안에도 같은 값을 씁니다. */
+export function viewFov(size: { width: number; height: number }): number {
+  return followFov(size.width / Math.max(1, size.height), FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
+}
 /** 모니터 앞면 둘레에 남기는 여백 비율 */
 const FOCUS_MARGIN = 1.12;
 
 /** 폭 width, 높이 height인 면이 화면에 다 들어오는 가장 가까운 거리 */
 function fitDistance(width: number, height: number, view: FocusView): number {
   const aspect = view.width / view.height;
-  return Math.max(width / (2 * TAN_HALF_FOV * aspect), height / (2 * TAN_HALF_FOV));
+  const tanHalf = Math.tan(MathUtils.degToRad(viewFov(view)) / 2);
+  return Math.max(width / (2 * tanHalf * aspect), height / (2 * tanHalf));
 }
 
 /**

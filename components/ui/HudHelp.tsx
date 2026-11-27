@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { breakSignals } from "@/components/canvas/escapeSignals";
 import { FUTURE_START } from "@/lib/eraTower";
+import { TOUCH_HUD } from "@/config/world";
 import { contextHint, type Hint } from "@/lib/hint";
+import { hintVisible } from "@/lib/touchHud";
 import { readOnboardingSeen, writeOnboardingSeen } from "@/lib/hudPrefs";
 import { NPC_ID } from "@/lib/npc";
 import { NOISE_START, QUIET_START } from "@/lib/noise";
@@ -49,6 +51,17 @@ function useHint(touch: boolean): Hint | null {
 export function ContextHint({ touch }: { touch: boolean }) {
   const hint = useHint(touch);
   const [fresh, setFresh] = useState(false);
+  // 터치 기기에서는 같은 안내가 몇 초 떠 있으면 숨깁니다(Phase 16b, lib/touchHud의 hintVisible). 안내가 바뀌면 다시 뜹니다.
+  const [stale, setStale] = useState<string | null>(null);
+  useEffect(() => {
+    const id = hint?.id ?? null;
+    if (!id || hintVisible(Infinity, touch, TOUCH_HUD.hintMs)) return;
+    const timer = window.setTimeout(() => setStale(id), TOUCH_HUD.hintMs);
+    return () => {
+      window.clearTimeout(timer);
+      setStale(null);
+    };
+  }, [hint?.id, touch]);
   const last = useRef<string | null>(null);
   useEffect(() => {
     const id = hint?.id ?? null;
@@ -61,7 +74,14 @@ export function ContextHint({ touch }: { touch: boolean }) {
     return () => window.clearTimeout(timer);
   }, [hint?.id]);
   return (
-    <p className="hud-hint" aria-live="polite" data-fresh={fresh ? "true" : undefined} hidden={!hint} data-hint={hint?.id}>
+    <p
+      className="hud-hint"
+      aria-live="polite"
+      data-fresh={fresh ? "true" : undefined}
+      data-stale={hint && stale === hint.id ? "true" : undefined}
+      hidden={!hint}
+      data-hint={hint?.id}
+    >
       {hint && (
         <>
           {hint.keys && <kbd className="hud-hint-keys">{hint.keys}</kbd>}

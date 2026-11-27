@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { madeForKidsOf, selectThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
+import { FEATURES } from "@/config/features";
 import { FUTURE_START } from "@/lib/eraTower";
 import { useGridStore } from "@/lib/store";
 import { findTv } from "@/lib/tvs";
@@ -56,23 +57,34 @@ function selectYouTubeOnScreen(state: Parameters<typeof selectThumbnailsShown>[0
 }
 
 /** HUD 머리말 아래의 출처 표시와 늘 보이는 링크 */
-export function LegalLinks({ feed }: { feed: FeedInfo }) {
+export function LegalLinks({
+  feed,
+  linksClassName = "",
+  markHeight = 64,
+}: {
+  feed: FeedInfo;
+  /** 링크 줄의 class. null이면 링크를 그리지 않습니다(터치 기기에서는 메뉴에 있음, Phase 16b). 로고는 이 값과 상관없이 늘 그립니다. */
+  linksClassName?: string | null;
+  markHeight?: number;
+}) {
   const onScreen = useGridStore(selectYouTubeOnScreen);
   return (
     <div className="hud-legal flex flex-col items-end gap-1">
       {onScreen && (
         <div className="flex items-center gap-2">
           <span className="hud-legal-caption">{feedCaption(feed)}</span>
-          <YouTubeMark href="https://www.youtube.com/" />
+          <YouTubeMark href="https://www.youtube.com/" height={markHeight} />
         </div>
       )}
-      <p className="hud-legal-links pointer-events-auto">
+      {linksClassName !== null && (
+      <p className={`hud-legal-links pointer-events-auto ${linksClassName}`}>
         <a href={PRIVACY_HASH}>개인정보처리방침</a>
         <span aria-hidden="true"> · </span>
         <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
           YouTube 약관
         </a>
       </p>
+      )}
     </div>
   );
 }
@@ -199,7 +211,7 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
             이 브라우저의 localStorage에만 화면 설정을 남깁니다: HUD 상태 정보·키 안내 켜고 끄기, 손짓 안내를 봤는지, 이 고지를 닫았는지. 브라우저의 사이트
             데이터 지우기로 언제든 지울 수 있습니다.
           </li>
-          <li>붙여 넣은 YouTube 주소(Feed URL)는 이 페이지 안에서만 쓰고 저장하지 않습니다.</li>
+          {FEATURES.pasteUrl && <li>붙여 넣은 YouTube 주소(Feed URL)는 이 페이지 안에서만 쓰고 저장하지 않습니다.</li>}
         </ul>
         <h3>목록과 갱신</h3>
         <p>YouTube에서 받은 목록은 날마다 다시 받고, 30일이 넘은 목록은 쓰지 않습니다. 화면의 날짜는 목록을 받은 날입니다.</p>
