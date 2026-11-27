@@ -1,0 +1,40 @@
+# 매일 다시 빌드해 Cloudflare Pages(직접 업로드 프로젝트 dadaikseon-homage)에 올립니다.
+# YouTube 목록을 30일 안에 새로 받아야 하는 정책(Developer Policies III.E.4) 때문에 필요합니다(docs/deploy.md 4절).
+# 필요한 저장소 비밀 변수: YOUTUBE_API_KEY, CLOUDFLARE_API_TOKEN(Cloudflare Pages: Edit 권한만), CLOUDFLARE_ACCOUNT_ID.
+name: Daily rebuild
+on:
+  schedule:
+    - cron: "0 21 * * *" # UTC 21:00 = 한국 시각 06:00
+  workflow_dispatch: {}
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+        env:
+          YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+      - name: 빌드 결과에 키 문자열이 없는지 확인
+        run: |
+          if [ -n "$K" ] && grep -rqF "$K" out; then echo "API key found in out/"; exit 1; fi
+        env:
+          K: ${{ secrets.YOUTUBE_API_KEY }}
+      # wrangler를 Next.js 폴더 안에서 돌리면 자동 설정이 저장소를 고치므로 빈 임시 폴더에서 돌립니다
+      # (docs/troubleshoot/1128-wrangler-pages-autoconfig.md).
+      - name: Cloudflare Pages에 올리기
+        working-directory: ${{ runner.temp }}
+        run: npx --yes wrangler@4 pages deploy "$GITHUB_WORKSPACE/out" --project-name=dadaikseon-homage --branch=main --commit-hash="$GITHUB_SHA"
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

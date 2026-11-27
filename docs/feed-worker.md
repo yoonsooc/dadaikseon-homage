@@ -1,0 +1,85 @@
+# 영상 목록 서버 설계(초안)
+
+출품 때 탑·하늘의 영상 화면을 "인기 급상승" 대신 검색어로 고른 영상(AI 생성 영상, 이른바 AI Slop, 정치 관련 영상)으로 채우기 위한 설계입니다. 사이트(`out/`, Cloudflare Pages)는 지금처럼 정적으로 두고, 목록을 만드는 일만 바꿉니다. 목록의 모양은 이미 정해져 있습니다(`lib/videoFeed.ts`의 `VideoFeed`, `docs/deploy.md` 7절).
+
+## 1. 단계: 가장 간단한 것부터
+
+| 단계 | 하는 일 | 새로 생기는 것 | 얻는 것 | 못 하는 것 |
+| --- | --- | --- | --- | --- |
+| **0. 빌드 때 검색**(권장 시작점) | `lib/trends.ts`의 `getVideoFeed()`가 인기 급상승 대신 검색어 몇 개로 `search.list` → `videos.list`(아동용·임베드 여부)를 부름 | 없음(코드 수십 줄). 매일 재빌드(GitHub Actions)는 어차피 필요 | 서버 없음, 키는 빌드 환경에만 | 목록은 하루 한 번만 바뀜. 붙여 넣은 주소의 아동용 확인은 여전히 못 함 |
+| **1. Worker 하나** | Cron으로 몇 시간마다 검색해 KV에 저장, `GET /feed`로 JSON을 줌. `GET /video?id=`로 붙여 넣은 주소의 아동용·임베드 여부를 알려 줌 | Worker 1개, KV 1개, 비밀 변수 1개 | 재빌드 없이 목록이 바뀜. 붙여 넣은 주소 재생을 다시 켤 수 있음 | (해커톤 범위에서는 충분) |
+
+0단계로 시작하고, 붙여 넣은 주소 재생이 필요하거나 하루보다 자주 바꾸고 싶을 때 1단계로 옮기는 것을 권합니다. 두 단계 모두 클라이언트 쪽 계약(`VideoFeed`)이 같아 장면 코드는 바뀌지 않습니다.
+
+## 2. 언어: JavaScript
+
+- Cloudflare Workers는 JavaScript(·TypeScript)가 기본입니다. 파일 하나(약 80줄)와 `wrangler.jsonc`면 되고 빌드 단계가 없습니다.
+- Python Workers도 있지만 Pyodide(브라우저용 파이썬) 위에서 돌아 첫 실행이 느리고, 예제·라이브러리 호환이 JS보다 적습니다. 이 정도 크기에서는 얻는 것이 없습니다.
+- 0단계는 이미 빌드 코드(TypeScript, `lib/trends.ts`) 안이라 언어를 고를 일이 없습니다.
+- 더 간단한 길로 YouTube의 RSS(재생목록·채널 피드, 키 없음)도 있지만 검색이 안 되고 아동용 여부가 없어서 이 용도에는 맞지 않습니다.
+
+## 3. 1단계 Worker 설계
+
+### 모양
+
+```
+Cron(6시간마다) ──▶ search.list × 검색어 수 ──▶ videos.list(status, snippet) ──▶ KV "feed" 에 VideoFeed JSON
+브라우저 ──GET /feed──▶ KV "feed" 그대로 (Cache-Control: max-age=600)
+브라우저 ──GET /video?id=XXXXXXXXXXX──▶ KV "v:<id>" 있으면 그것, 없으면 videos.list 1번 → KV에 7일 보관
+```
+
+- **저장소는 KV 하나.** 요청이 올 때 API를 부르지 않고 Cron이 만든 결과만 줍니다. 그래야 방문자가 많아도 YouTube 할당량이 늘지 않습니다(요청마다 부르거나 지역별 캐시에 맡기면 Cloudflare 지역 수만큼 호출이 늘 수 있음).
+- **CORS:** 사이트는 `dadaikseon-homage.pages.dev`, Worker는 `<이름>.<계정>.workers.dev`라 주소가 다릅니다. 응답에 `Access-Control-Allow-Origin: https://dadaikseon-homage.pages.dev`를 붙입니다(로컬 확인용으로 `http://localhost:3211`도).
+- **실패하면:** Cron이 실패해도 KV의 이전 목록을 그대로 줍니다. 클라이언트는 `fetchedAt`이 30일을 넘으면 YouTube 화면을 띄우지 않으므로(이미 구현) 오래된 목록이 정책을 넘지 않습니다. `/feed`가 실패하면 빌드 때 넣은 목록을 씁니다.
+
+### 검색어와 표시 이름
+
+| 검색어(예) | `label`(화면 표시) |
+| --- | --- |
+| `AI generated video` | 검색어 'AI generated video'의 결과 |
+| `AI 영상` | 검색어 'AI 영상'의 결과 |
+| `정치 뉴스` | 검색어 '정치 뉴스'의 결과 |
+
+- 화면에는 **검색어를 그대로** 적습니다. 특정 게시자의 영상을 "AI Slop"이나 한쪽 정치색으로 부르는 꼬리표는 달지 않습니다(명예 문제, 정책 III.E.4.h의 파생 데이터. 판단).
+- 검색 조건: `type=video`, `videoEmbeddable=true`, `safeSearch=strict`, `regionCode=KR`, `relevanceLanguage=ko`, `maxResults=50`. 받은 차례를 바꾸지 않습니다(정책 III.C.5). 여러 검색어의 결과는 검색어 차례대로 이어 붙입니다.
+- `videos.list?part=status,snippet&id=…`(50개씩)로 `madeForKids`·`embeddable`을 받아, 아동용이거나 임베드할 수 없는 영상은 뺍니다.
+
+### 할당량(기본 하루 10,000단위)
+
+| 호출 | 단위 | 하루 |
+| --- | --- | --- |
+| `search.list` 검색어 3개 × 6시간마다(4회) | 100 × 3 × 4 | 1,200 |
+| `videos.list` 50개씩(검색어당 1번) × 4회 | 1 × 3 × 4 | 12 |
+| `/video?id=` 붙여 넣은 주소(KV에 없을 때만) | 1 × n | 하루 상한 2,000으로 막음(KV 날짜 키로 셈) |
+| **합계** | | **약 3,200 이하** |
+
+검색어를 늘리거나 주기를 줄이면 `search.list`가 가장 빨리 커집니다(검색어 1개 × 1시간마다 = 하루 2,400).
+
+### 엔드포인트
+
+| 경로 | 응답 |
+| --- | --- |
+| `GET /feed` | `VideoFeed` JSON(`version: 1`, `source: "worker:search"`, `label`, `fetchedAt`, `videos`, `fixed`) |
+| `GET /video?id=<11자리>` | `{ "videoId", "madeForKids": true\|false\|null, "embeddable": true\|false\|null }`. 형식이 틀린 id는 400, 상한을 넘으면 `null`들 |
+
+### 비밀 값과 설정
+
+- `YOUTUBE_API_KEY`: `npx wrangler secret put YOUTUBE_API_KEY`(저장소·코드에 넣지 않음). 빌드용 키와 같은 Google Cloud 프로젝트를 씁니다(정책 III.D.1: 클라이언트 하나에 API 프로젝트 하나).
+- `wrangler.jsonc`: `triggers.crons: ["0 */6 * * *"]`, KV 바인딩 `FEED`.
+- **wrangler는 이 Worker의 폴더에서만 돌립니다.** Next.js 폴더 안에서 돌리면 자동 설정이 저장소를 고칩니다(`docs/troubleshoot/1128-wrangler-pages-autoconfig.md`).
+- Worker 코드는 이 저장소의 별도 폴더(예: `workers/feed/`)에 두되, Next 빌드·린트에서 빼 둡니다.
+
+### 클라이언트 쪽 바꿀 것(1단계로 옮길 때)
+
+1. 불러오는 동안 `/feed`를 받아 `parseFeed`로 검사하고, 통과하면 빌드 때 목록 대신 씁니다. 실패하면 빌드 때 목록.
+2. 붙여 넣은 주소: `/video?id=`가 `madeForKids: false`·`embeddable: true`를 줄 때만 재생, 아니면 지금처럼 썸네일과 YouTube 링크.
+3. 개인정보처리방침에 "영상 목록 서버(Cloudflare Worker)에 영상 ID를 보냄"을 한 줄 더합니다.
+
+## 4. 정책 점검표(출품 전)
+
+- [ ] 키는 서버(빌드 환경·Worker 비밀 변수)에만
+- [ ] 검색 결과의 차례를 바꾸지 않음, 표시는 검색어 그대로
+- [ ] 아동용·임베드 불가 영상 제외(이 제외가 III.C.5의 "결과 수정"에 걸리는지는 판단의 영역, Phase 14e 보고서)
+- [ ] 30일 안에 새로 받음(Cron 6시간), 화면에 기준일 표시
+- [ ] 썸네일·플레이어는 고치지 않음, 효과 구간은 자체 화면(Phase 14e 규칙 그대로)
+- [ ] YouTube 로고·약관·개인정보처리방침(`[연락처]` 채우기)

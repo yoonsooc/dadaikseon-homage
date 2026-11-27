@@ -43,7 +43,7 @@ npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 �
 
 ## 3. 올리는 방법
 
-> 지금 배포(2026-11-28): 직접 업로드(B)로 https://dadaikseon-homage.pages.dev 에 올렸습니다. wrangler 4.169가 Next.js 폴더 안에서 Pages 명령을 Workers 자동 설정으로 넘기며 저장소를 고친 일이 있어, wrangler는 빈 임시 폴더에서 돌립니다(`docs/troubleshoot/1128-wrangler-pages-autoconfig.md`). 직접 업로드 프로젝트라 매일 재빌드는 GitHub Actions에서 빌드 뒤 `wrangler pages deploy`로 합니다(4절 끝).
+> 지금 배포(2026-11-28): 직접 업로드(B)로 https://dadaikseon-homage.pages.dev 에 올렸습니다. wrangler 4.169가 Next.js 폴더 안에서 Pages 명령을 Workers 자동 설정으로 넘기며 저장소를 고친 일이 있어, wrangler는 빈 임시 폴더에서 돌립니다(`docs/troubleshoot/1128-wrangler-pages-autoconfig.md`). 직접 업로드 프로젝트라 매일 재빌드는 GitHub Actions에서 빌드 뒤 `wrangler pages deploy`로 합니다(`.github/workflows/rebuild.yml`, GitHub에 올린 뒤 비밀 변수 `YOUTUBE_API_KEY`·`CLOUDFLARE_API_TOKEN`(Pages: Edit만)·`CLOUDFLARE_ACCOUNT_ID`를 넣으면 돕니다).
 
 ### A. Git 연결(권장)
 
