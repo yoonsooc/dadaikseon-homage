@@ -8,8 +8,11 @@ import { fixedLook } from "@/lib/people";
 import { Character, type CharacterMotion } from "./Character";
 import { PEOPLE_GEAR, PEOPLE_NODES, TINT_SLOT } from "./peopleModel";
 import { RigidFigure } from "./rigidFigure";
+import { SkinnedFigure, type FigureGesture } from "./skinnedFigure";
 
-// NPC의 모습(Phase 14a): 「숨은 나」는 캐릭터가 입고(playerModel), NPC는 군중 모형 human_crowd.glb의 한 변형을 고정 색으로 입습니다.
+// NPC(GUIDE)의 모습. Phase 15b부터 스키닝 guide_skinned(skinnedFigure: 캐릭터와 같은 걸음 섞기 + 손짓 Talk·Beckon·Point·Wave)가 그리고,
+// 아래의 군중 모형 차림은 그것이 오기 전(또는 못 읽으면)의 대신 모형입니다. 경고 빛은 두 모형 모두 재질의 은은한 붉은 빛입니다.
+// (Phase 14a의 설명) 「숨은 나」는 캐릭터가 입고(playerModel), NPC는 군중 모형 human_crowd.glb의 한 변형을 고정 색으로 입습니다.
 // 변형 hood_up(후드), 짙은 청색 후드티·숯색 바지·밝은 운동화(config/npc.ts의 NPC.figure.look). 군중 텍스처는 색 없는 흰 천이라
 // 부품(틴트 슬롯)마다 재질을 복제해 색을 곱합니다. 이 변형에 없는 머리 장식과 LOD1 계층(Root_lod1)은 숨깁니다.
 // 같은 GLB를 People도 읽으므로(캐시) 복제본에 손댑니다. 모형이 오기 전(또는 못 읽으면)에는 기본 도형 모형(Character)을 어두운 색으로 씁니다.
@@ -49,7 +52,7 @@ function dress(scene: Object3D): MeshStandardMaterial[] {
   return [...bySlot.values()];
 }
 
-export function NpcFigure({ alert, motion }: { alert: boolean; motion: RefObject<CharacterMotion> }) {
+export function NpcFigure({ alert, motion, gesture }: { alert: boolean; motion: RefObject<CharacterMotion>; gesture: RefObject<FigureGesture | null> }) {
   /** 경고 상태(재질의 붉은 빛은 프레임에서 바뀔 때만 씀) */
   const alertNow = useRef(alert);
   useEffect(() => {
@@ -64,15 +67,23 @@ export function NpcFigure({ alert, motion }: { alert: boolean; motion: RefObject
   }, []);
 
   return (
-    <RigidFigure
-      url={FIGURE.url}
-      scale={FIGURE.scale}
-      gait={FIGURE}
+    <SkinnedFigure
+      url={FIGURE.skinnedUrl}
       motion={motion}
-      prepare={dress}
+      gesture={gesture}
       onMaterials={glow}
       fallback={
-        <Character color={alert ? NPC.color.alert : NPC.color.calm} accent={alert ? NPC.color.alertAccent : NPC.color.accent} motion={motion} />
+        <RigidFigure
+          url={FIGURE.url}
+          scale={FIGURE.scale}
+          gait={FIGURE}
+          motion={motion}
+          prepare={dress}
+          onMaterials={glow}
+          fallback={
+            <Character color={alert ? NPC.color.alert : NPC.color.calm} accent={alert ? NPC.color.alertAccent : NPC.color.accent} motion={motion} />
+          }
+        />
       }
     />
   );

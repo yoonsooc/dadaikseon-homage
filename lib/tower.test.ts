@@ -907,7 +907,7 @@ test("받침은 둥근 계단 2~3단이고, 맨 아래 단 TV를 0.6~0.9m 올리
   }
 });
 
-test("받침 바깥 바닥에서 단마다 점프해 맨 위 단까지 오르고, 걷기만으로는 첫 단에 막힌다", () => {
+test("받침 바깥 바닥에서 단마다 점프해 맨 위 단까지 오르고, 점프 없이 걸어도 단마다 올라선다(Phase 15b 디딤 턱)", () => {
   const radiusAt = (index: number) => (PLINTH[index].radius + (PLINTH[index + 1]?.radius ?? tiers[0].outerRadius)) / 2;
   // 정면(+Z)에서 계단 어귀가 아닌 방위(디딤돌·큰 TV 상자가 받침 위에 없는 곳)
   const yaw = 0.05;
@@ -918,13 +918,18 @@ test("받침 바깥 바닥에서 단마다 점프해 맨 위 단까지 오르고
   assert.equal(climbed.state.y, PLINTH_TOP);
   assert.deepEqual(climbed.landings, [0, ...PLINTH.map((step) => step.yMax)]);
 
-  // 점프하지 않고 축 쪽으로 걸으면 첫 단의 옆면에 막혀 바닥에 남습니다.
+  // Phase 15b: 받침의 단은 디딤 턱(step)이라 점프하지 않고 축 쪽으로 걸어도 한 단씩(0.25m) 올라서 맨 위에 섭니다(전에는 첫 단의 옆면에 막혔음).
+  // 오르는 동안 높이는 단의 윗면만 거치고(사이 높이에 뜨지 않음) 점프를 쓰지 않으며, 맨 위 단 안쪽의 탑 맨 아래 단 옆면에서는 막힙니다.
   let state = start;
+  const heights = new Set<number>();
   for (let frame = 0; frame < 240; frame++) {
     state = stepCharacter(state, { moveX: -Math.sin(yaw), moveZ: -Math.cos(yaw), run: false, jump: false }, colliders, CHARACTER, WORLD.radius, DT);
+    heights.add(+state.y.toFixed(6));
+    assert.equal(state.jumpsUsed, 0);
   }
-  assert.equal(state.y, 0);
-  assert.ok(Math.hypot(state.x, state.z) >= PLINTH[0].radius + CHARACTER.radius - 1e-6);
+  assert.equal(state.y, PLINTH_TOP);
+  assert.deepEqual([...heights].sort((a, b) => a - b), [0, ...PLINTH.map((step) => step.yMax)]);
+  assert.ok(Math.hypot(state.x, state.z) >= tiers[0].outerRadius + CHARACTER.radius - 1e-6);
 });
 
 test("받침 위에 세우는 자리(plinthGround)는 한 단의 디딤면 안에 몸이 들고, 받침 바깥은 바닥 그대로다", () => {
@@ -941,4 +946,30 @@ test("받침 위에 세우는 자리(plinthGround)는 한 단의 디딤면 안�
     const rested = simulate(standing(0, ground.radius, ground.y), 0.5, () => ({}));
     assert.equal(rested.y, ground.y, `r ${r.toFixed(2)}`);
   }
+});
+
+// ---------- Phase 15b: 받침의 단은 걸어서 오르고, 탑의 단은 여전히 더블점프보다 높다 ----------
+
+test("받침의 단(디딤 턱)은 바깥 땅에서 점프 없이 걸어 맨 윗단까지 오른다", () => {
+  assert.ok(PLINTH.length > 0);
+  assert.ok(towerColliders(tiers, TOWER.antenna, flights, PLINTH).filter((c) => c.step).length === PLINTH.length, "받침의 원기둥만 step");
+  assert.ok((TOWER.plinth?.rise ?? 0) <= CHARACTER.stepUp, "한 단 높이 ≤ stepUp");
+  // 받침 바깥 1m에서 축 쪽으로 걸음(디딤돌이 없는 방위를 고름)
+  const outer = PLINTH[0].radius + 1;
+  const free = Array.from({ length: 36 }, (_, i) => (i / 36) * Math.PI * 2).find((a) => {
+    const probe = { x: Math.sin(a) * (tiers[0].outerRadius + 0.6), z: Math.cos(a) * (tiers[0].outerRadius + 0.6) };
+    return colliders.every((c) => c.kind !== "box" || !separation(c, probe.x, probe.z, CHARACTER.radius + 0.4));
+  })!;
+  let state: CharacterState = { x: Math.sin(free) * outer, y: 0, z: Math.cos(free) * outer, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
+  const input: CharacterInput = { moveX: -Math.sin(free), moveZ: -Math.cos(free), run: false, jump: false };
+  for (let i = 0; i < 180; i++) state = stepCharacter(state, input, colliders, CHARACTER, WORLD.radius, DT);
+  assert.ok(Math.abs(state.y - PLINTH_TOP) < 1e-6, `받침 꼭대기(${PLINTH_TOP}) 위, 지금 ${state.y}`);
+  assert.equal(state.jumpsUsed, 0);
+});
+
+test("탑의 단·디딤돌은 step이 아니어서 단 높이가 더블점프보다 높다는 불변식이 그대로다", () => {
+  const tower = towerColliders(tiers, TOWER.antenna, flights, PLINTH).filter((c) => !c.step);
+  assert.ok(tower.every((c) => !c.step));
+  for (const tier of tiers) assert.ok(tier.yMax - tier.yMin > DOUBLE_JUMP, `단 ${tier.index}`);
+  assert.ok(stairColliders(flights).every((c) => !c.step));
 });

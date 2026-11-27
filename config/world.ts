@@ -29,6 +29,11 @@ export const CHARACTER = {
   maxJumps: 2,
   /** 이보다 낮은 턱은 걸어서 올라섭니다. */
   stepHeight: 0.05,
+  /**
+   * 디딤 턱(충돌체의 step 표시, 지금은 탑 받침 TOWER.plinth의 0.25m 단)은 땅에 서 있을 때 이 높이까지 걸어서 올라섭니다(Phase 15b).
+   * 탑의 단·디딤돌에는 표시가 없어 stepHeight 그대로이고, 단 높이가 더블점프보다 높다는 불변식은 그대로입니다.
+   */
+  stepUp: 0.27,
 } as const;
 
 /**
@@ -38,13 +43,47 @@ export const CHARACTER = {
  * 섞고(걷기 빠르기 3.2m/s에서는 Run이 제 빠르기), 공중에서는 airBlend초에 걸쳐 Run의 한 장(airTime초)에 멈춰 섭니다. 모형이 오기 전에는 기본 도형 모형(Character)입니다.
  */
 export const PLAYER_FIGURE = {
+  /** Phase 15b부터 모형이 오기 전의 대신 모형(단단한 노드 모형). 그리는 모형은 skinnedUrl */
   url: "/models/human_hidden.glb",
+  /** 스키닝 「숨은 나」(Fable의 hero_skinned, 뼈 22개, 클립 Idle·Walk·Run·Sprint·Start·Stop·Land·Jump, 걸음은 LOCOMOTION) */
+  skinnedUrl: "/models/hero_skinned.glb",
   scale: 1,
   walkFrom: 0.15,
   runFrom: 1.4,
   runFull: 2.2,
   airBlend: 0.12,
   airTime: 0.13,
+} as const;
+
+/**
+ * 스키닝 캐릭터의 걸음(Phase 15b, Fable의 hero_skinned·guide_skinned, skinned.json). 클립은 모두 제자리(in place)이고
+ * 걸음 클립(Walk·Run·Sprint)은 왼발이 위상 0.0, 오른발이 0.5에 땅을 디딥니다. lib/locomotion이 실제 수평 빠르기로
+ * Idle → Walk → Run → Sprint를 섞고(이웃한 두 클립만), 걸음 클립은 하나의 정규화 위상을 함께 씁니다(timeScale = 빠르기 / 클립 빠르기).
+ * - clips: 클립 이름 → [길이(s), 제 빠르기(m/s)]
+ * - idleTo: 이 빠르기(m/s)에서 Idle이 다 빠지고 Walk만 남음(그 아래는 Idle과 Walk를 섞음)
+ * - fade: 한 번만 하는 클립(Start·Stop·Land)과 공중 자세(Jump)로 섞는 시간(s)
+ * - start: 쉬던(restFor초 이상, rest m/s 아래) 몸이 from(m/s)을 넘으면 Start
+ * - stop: 최근 recent초 안에 from(m/s) 이상으로 달리다 below(m/s) 아래로 서면 Stop
+ * - land: 공중에 minAir초 넘게 있다 내려앉으면 Land
+ * - lean: 가속에 앞으로(pitch, 라디안/(m/s²)), 도는 데 옆으로(roll, 라디안/(m/s²), 구심 가속 = 빠르기 × 도는 빠르기), 상한 max(라디안), 따라가는 빠르기 rate(1/s)
+ */
+export const LOCOMOTION = {
+  clips: {
+    Idle: [5, 0],
+    Walk: [0.7, 1.2],
+    Run: [0.55, 3.2],
+    Sprint: [0.45, 6],
+    Start: [0.35, 0],
+    Stop: [0.4, 0],
+    Land: [0.3, 0],
+    Jump: [0.8, 0],
+  },
+  idleTo: 0.6,
+  fade: 0.12,
+  start: { rest: 0.2, restFor: 0.25, from: 0.6 },
+  stop: { from: 2.4, below: 0.3, recent: 0.3 },
+  land: { minAir: 0.18 },
+  lean: { pitch: 0.012, roll: 0.008, max: 0.1, rate: 8 },
 } as const;
 
 export const FOLLOW_CAMERA = {

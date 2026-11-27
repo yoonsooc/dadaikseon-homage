@@ -4,20 +4,28 @@ import type { RefObject } from "react";
 import { PLAYER_FIGURE } from "@/config/world";
 import { Character, type CharacterMotion } from "./Character";
 import { RigidFigure } from "./rigidFigure";
+import { SkinnedFigure } from "./skinnedFigure";
 
-// 캐릭터의 모습(Phase 14a): Fable의 「숨은 나」 human_hidden.glb. 검정에 가까운 바가지 머리, 흰 마스크, 짙은 칼라·어깨의 갈색 누빔 재킷,
-// 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화, 이목구비 없는 얼굴. 키 0.999m라 scale 1이면 CHARACTER.height(1m)와 같고 충돌·카메라는 그대로입니다.
-// 걸음은 Player가 쓰는 실제 수평 빠르기로 Idle·Walk·Run을 섞고, 공중에서는 Run의 한 장에 멈춥니다(rigidFigure).
-// 모형이 오기 전(또는 못 읽으면)에는 옛 기본 도형 모형(밝은 회색, 붉은 얼굴 띠)입니다. 발밑 그림자는 Player가 따로 그립니다.
+// 캐릭터의 모습: 「숨은 나」. 검정에 가까운 바가지 머리, 흰 마스크, 짙은 칼라·어깨의 갈색 누빔 재킷, 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화,
+// 이목구비 없는 얼굴. 키 약 1m라 scale 1이면 CHARACTER.height(1m)와 같고 충돌·카메라·발밑 그림자는 Player가 그대로 맡습니다.
+// Phase 15b: 스키닝 hero_skinned(SkinnedMesh + AnimationMixer, skinnedFigure)가 그리고, 걸음은 실제 수평 빠르기로 Idle·Walk·Run·Sprint를
+// 하나의 위상으로 섞으며 Start·Stop·Land·Jump를 짧게 섞고 가속·도는 데 몇 도 기웁니다(lib/locomotion).
+// 스키닝 모형이 오기 전(또는 못 읽으면)에는 Phase 14a의 단단한 노드 모형(human_hidden, rigidFigure), 그것도 없으면 기본 도형 모형입니다.
 
 export function PlayerFigure({ motion }: { motion: RefObject<CharacterMotion> }) {
   return (
-    <RigidFigure
-      url={PLAYER_FIGURE.url}
-      scale={PLAYER_FIGURE.scale}
-      gait={PLAYER_FIGURE}
+    <SkinnedFigure
+      url={PLAYER_FIGURE.skinnedUrl}
       motion={motion}
-      fallback={<Character color="#eceef2" accent="#ef4444" motion={motion} />}
+      fallback={
+        <RigidFigure
+          url={PLAYER_FIGURE.url}
+          scale={PLAYER_FIGURE.scale}
+          gait={PLAYER_FIGURE}
+          motion={motion}
+          fallback={<Character color="#eceef2" accent="#ef4444" motion={motion} />}
+        />
+      }
     />
   );
 }

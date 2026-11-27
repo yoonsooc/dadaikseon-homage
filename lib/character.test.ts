@@ -194,3 +194,34 @@ test("카메라 시선이 막히면 막히기 전까지만 물러난다", () => 
   // 낮은 장애물 위로 지나가는 시선은 막히지 않습니다.
   assert.equal(clearFraction(head, { x: 0, y: 2.4, z: 4 }, [{ ...wall, yMax: 0.9 }]), 1);
 });
+
+// ---------- Phase 15b: 디딤 턱(step 표시)을 걸어서 올라서기 ----------
+
+const STEP_LOW: Collider = { kind: "cylinder", x: 0, z: 0, radius: 2, yMin: 0, yMax: 0.25, step: true };
+
+test("디딤 턱(0.25m, step)은 점프 없이 걸어서 올라선다", () => {
+  const { state } = simulate(standing(0, 4), 1, [STEP_LOW], () => ({ moveZ: -1 }));
+  assert.ok(Math.hypot(state.x, state.z) < 2, "턱 안으로 들어감");
+  assert.equal(state.y, 0.25);
+  assert.equal(state.grounded, true);
+});
+
+test("같은 높이라도 step 표시가 없으면 걸어서는 못 올라선다(옛 규칙 stepHeight 0.05m)", () => {
+  const plain: Collider = { ...STEP_LOW, step: undefined };
+  const { state } = simulate(standing(0, 4), 2, [plain], () => ({ moveZ: -1 }));
+  assert.ok(Math.hypot(state.x, state.z) >= 2 + CHARACTER.radius - 1e-6, "턱 앞에서 막힘");
+  assert.equal(state.y, 0);
+});
+
+test("stepUp보다 높은 디딤 턱은 step 표시가 있어도 막는다", () => {
+  const high: Collider = { ...STEP_LOW, yMax: CHARACTER.stepUp + 0.05 };
+  const { state } = simulate(standing(0, 4), 2, [high], () => ({ moveZ: -1 }));
+  assert.ok(Math.hypot(state.x, state.z) >= 2 + CHARACTER.radius - 1e-6);
+  assert.equal(state.y, 0);
+});
+
+test("stepUp(0.27m)은 한 번 점프 높이보다 훨씬 낮고, 받침의 한 단(0.25m)은 넘는다", () => {
+  const single = CHARACTER.jumpSpeed ** 2 / (2 * CHARACTER.gravity);
+  assert.ok(CHARACTER.stepUp < single / 2);
+  assert.ok(CHARACTER.stepUp >= 0.25);
+});

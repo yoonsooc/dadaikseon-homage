@@ -1,9 +1,11 @@
 import { create } from "zustand";
 import { NPC } from "@/config/npc";
 import type { EraSegmentId } from "@/config/era";
+import type { GuideGesture, GuideTopic } from "@/config/guide";
 import type { BootMarks, BootStep } from "./boot";
 import type { EscapePhase } from "./escape";
 import { eraAt } from "./era";
+import { advanceTalk, speechMs, type TalkProgress } from "./guide";
 import { HUD_DEFAULTS, type HudPrefs } from "./hudPrefs";
 import type { IntroStage } from "./intro";
 import { INITIAL_LOAD_STATE, type LoadForce, type LoadState } from "./load";
@@ -92,8 +94,17 @@ export interface GridState {
    * 행동은 lib/npc.ts의 상태 기계가 정하고, Npc 컴포넌트가 바뀔 때만 옮겨 적습니다.
    */
   npc: { alert: boolean; at: string | null };
-  /** NPC가 대답(…)하는 중인지. 말을 걸면 켜지고 잠시 뒤 꺼집니다. */
+  /** NPC가 대답하는 중인지. 말을 걸면 켜지고 그 줄의 길이만큼 뒤 꺼집니다(lib/guide의 speechMs). */
   npcTalking: boolean;
+  /**
+   * GUIDE가 마지막으로 한 말(Phase 15b): 대사 묶음·줄 번호·글·손짓과 시작 시각(performance.now()). 말풍선·HUD 한 줄·손짓이 읽습니다.
+   * 줄이 없는 상황(홀 시기)이면 null이고 말풍선은 말줄임표입니다.
+   */
+  guideSay: { topic: GuideTopic; index: number; text: string; gesture: GuideGesture; at: number } | null;
+  /** 묶음마다 다음에 말할 줄 번호(lib/guide의 advanceTalk) */
+  guideProgress: TalkProgress;
+  /** "따라오세요"를 들은 뒤 GUIDE가 앞장서는 중인지(깬 화면이 없어지거나 탈출이 시작되면 Npc가 끔) */
+  guideLead: boolean;
   /**
    * TV 조작 잠금이 끝나는 시각(Date.now(), ms). 0이면 잠겨 있지 않습니다.
    * 잠긴 동안에는 줌인·Full·전원 켜기·영상 지정이 막히고, 이동·점프·시점과 전원 끄기, NPC에게 말 걸기는 그대로입니다.
@@ -143,8 +154,9 @@ export interface GridState {
   setLoad: (load: Omit<LoadState, "overSince">) => void;
   forceLoad: (force: LoadForce | null) => void;
   setNpc: (npc: { alert: boolean; at: string | null }) => void;
-  /** NPC에게 말을 겁니다. 대답은 언제나 말줄임표입니다. */
-  talkToNpc: () => void;
+  /** NPC에게 말을 겁니다(C). 지금 상황의 대사 묶음에서 다음 줄을 말하고(없으면 말줄임표), 앞장서는 줄이면 guideLead를 켭니다. */
+  talkToNpc: (topic: GuideTopic | null) => void;
+  setGuideLead: (lead: boolean) => void;
   /** 지금부터 ms 동안 TV 조작을 잠급니다. 시간이 지나면 스스로 풀립니다. */
   lockTv: (ms: number) => void;
   setStage: (stage: IntroStage) => void;
@@ -168,7 +180,7 @@ function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
 
 // 3D 캔버스(R3F 루트), drei <Html>의 별도 React 루트, 일반 DOM UI가 같은 상태를 봐야 하므로
 // React 컨텍스트 대신 모듈 단위 스토어를 씁니다.
-export const useGridStore = create<GridState>((set) => ({
+export const useGridStore = create<GridState>((set, get) => ({
   rendererBackend: null,
   hoveredId: null,
   nearbyId: null,
@@ -190,6 +202,9 @@ export const useGridStore = create<GridState>((set) => ({
   loadForce: null,
   npc: { alert: false, at: null },
   npcTalking: false,
+  guideSay: null,
+  guideProgress: {},
+  guideLead: false,
   lockedUntil: 0,
   stage: "boot",
   introPlanned: false,
@@ -275,11 +290,19 @@ export const useGridStore = create<GridState>((set) => ({
   forceLoad: (loadForce) => set({ loadForce }),
 
   setNpc: (npc) => set((state) => (state.npc.alert === npc.alert && state.npc.at === npc.at ? state : { npc })),
-  talkToNpc: () => {
-    set({ npcTalking: true });
+  talkToNpc: (topic) => {
+    const step = advanceTalk(get().guideProgress, topic);
+    const line = step.line;
+    set((state) => ({
+      npcTalking: true,
+      guideProgress: step.progress,
+      guideSay: line && step.topic ? { topic: step.topic, index: step.index, text: line.text, gesture: line.gesture, at: performance.now() } : null,
+      guideLead: state.guideLead || Boolean(line && "lead" in line && line.lead),
+    }));
     clearTimeout(speechTimer);
-    speechTimer = setTimeout(() => set({ npcTalking: false }), NPC.speechMs);
+    speechTimer = setTimeout(() => set({ npcTalking: false }), speechMs(line?.text ?? null, NPC.speechMs));
   },
+  setGuideLead: (guideLead) => set((state) => (state.guideLead === guideLead ? state : { guideLead })),
   lockTv: (ms) => {
     set({ lockedUntil: Date.now() + ms });
     clearTimeout(lockTimer);

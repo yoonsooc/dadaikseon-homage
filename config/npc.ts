@@ -40,7 +40,10 @@ export const NPC = {
    * 경고 상태는 재질의 은은한 붉은 빛(alertGlow, 머리 위 느낌표와 함께)입니다.
    */
   figure: {
+    /** Phase 15b부터 모형이 오기 전의 대신 모형(군중 모형의 hood_up 차림). 그리는 모형은 skinnedUrl */
     url: "/models/human_crowd.glb",
+    /** 스키닝 GUIDE(Fable의 guide_skinned, 뼈 22개, 걸음 클립 + 손짓 Talk·Beckon·Point·Wave, 걸음은 config/world.ts의 LOCOMOTION) */
+    skinnedUrl: "/models/guide_skinned.glb",
     scale: 1,
     walkFrom: 0.15,
     runFrom: 1.7,

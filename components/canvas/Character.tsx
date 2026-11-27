@@ -7,6 +7,8 @@ export interface CharacterMotion {
   /** 수평 속도(m/s) */
   speed: number;
   airborne: boolean;
+  /** 몸이 바라보는 요(라디안). 스키닝 모형(skinnedFigure)이 도는 빠르기로 옆 기울기를 구할 때 씀. 없으면 기울지 않음 */
+  yaw?: number;
 }
 
 interface CharacterProps {

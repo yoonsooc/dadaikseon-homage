@@ -3,7 +3,7 @@
 // 충돌체는 모두 "세로 기둥"입니다. 위에서 본 모양(요 회전한 직사각형 또는 원)과 높이 구간만 있으면
 // 옆으로 막는 것과 위에 올라서는 것을 따로 풀 수 있어서 물리 엔진 없이도 충분합니다.
 
-export type Collider =
+export type Collider = (
   | {
       kind: "box";
       x: number;
@@ -15,7 +15,16 @@ export type Collider =
       yMin: number;
       yMax: number;
     }
-  | { kind: "cylinder"; x: number; z: number; radius: number; yMin: number; yMax: number };
+  | { kind: "cylinder"; x: number; z: number; radius: number; yMin: number; yMax: number }
+) & {
+  /** 디딤 턱(Phase 15b, 탑 받침의 단): 땅에 서 있으면 tuning.stepUp까지 걸어서 올라섬. 없으면 stepHeight */
+  step?: boolean;
+};
+
+/** 이 충돌체를 걸어서 넘을 수 있는 높이(m): 땅에 선 몸이 디딤 턱을 만나면 stepUp, 그 밖은 stepHeight */
+export function stepLimit(collider: Collider, grounded: boolean, tuning: Pick<CharacterTuning, "stepHeight" | "stepUp">): number {
+  return collider.step && grounded && tuning.stepUp !== undefined ? Math.max(tuning.stepHeight, tuning.stepUp) : tuning.stepHeight;
+}
 
 export interface CharacterTuning {
   radius: number;
@@ -29,6 +38,8 @@ export interface CharacterTuning {
   jumpSpeed: number;
   maxJumps: number;
   stepHeight: number;
+  /** 디딤 턱(step 표시 충돌체)을 걸어서 올라서는 높이(m). 없으면 stepHeight */
+  stepUp?: number;
 }
 
 export interface CharacterState {
@@ -168,7 +179,7 @@ export function stepCharacter(
   next.z += next.vz * dt;
   for (let pass = 0; pass < 2; pass++) {
     for (const collider of colliders) {
-      if (collider.yMax <= next.y + tuning.stepHeight || collider.yMin >= next.y + tuning.height) continue;
+      if (collider.yMax <= next.y + stepLimit(collider, state.grounded, tuning) || collider.yMin >= next.y + tuning.height) continue;
       const push = separation(collider, next.x, next.z, tuning.radius);
       if (push) {
         next.x += push.dx;
@@ -219,7 +230,7 @@ export function stepCharacter(
   next.y += next.vy * dt;
   let ground = 0;
   for (const collider of colliders) {
-    if (collider.yMax <= ground || collider.yMax > feetBefore + tuning.stepHeight) continue;
+    if (collider.yMax <= ground || collider.yMax > feetBefore + stepLimit(collider, state.grounded, tuning)) continue;
     if (separation(collider, next.x, next.z, tuning.radius)) ground = collider.yMax;
   }
   const surface = area.floor ? area.floor(next.x, next.z, feetBefore) : -Infinity;

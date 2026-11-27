@@ -182,7 +182,8 @@ export function loadBotModel(renderer: object): Promise<{ scene: Object3D; anima
 const pendingRigid = new Map<string, Promise<{ scene: Object3D; animations: AnimationClip[] }>>();
 
 /**
- * 단단한 노드 모형(스키닝 없음) GLB 하나를 읽습니다. 사람 모형(peopleModel)·NPC 모형(npcModel)을 Fable의 GLB로 바꿀 때 씁니다.
+ * 사람 모형 GLB 하나를 읽습니다. 단단한 노드 모형(peopleModel·rigidFigure)과 스키닝 모형(Phase 15b의 skinnedFigure: hero_skinned·guide_skinned)이 함께 씁니다.
+ * 스키닝 모형은 한 곳에서만 쓰므로 복제하지 않고 그 장면을 그대로 씁니다(복제하면 SkeletonUtils가 필요함).
  * 같은 주소는 한 번만 받습니다. 실패하면 다음에 다시 받을 수 있게 지웁니다.
  */
 export function loadRigidGlb(renderer: object, url: string): Promise<{ scene: Object3D; animations: AnimationClip[] }> {

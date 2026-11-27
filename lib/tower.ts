@@ -597,7 +597,8 @@ export function towerColliders(
   const top = tiers.at(-1)?.yMax ?? 0;
   colliders.push({ kind: "cylinder", x: 0, z: 0, radius: antenna.radius, yMin: top, yMax: top + antenna.height });
   colliders.push(...stairColliders(flights));
-  colliders.push(...plinth.map((step): Collider => ({ kind: "cylinder", x: 0, z: 0, radius: step.radius, yMin: 0, yMax: step.yMax })));
+  // 받침의 단은 디딤 턱(step)이라 땅에 선 캐릭터가 걸어서 올라섭니다(Phase 15b, CHARACTER.stepUp)
+  colliders.push(...plinth.map((step): Collider => ({ kind: "cylinder", x: 0, z: 0, radius: step.radius, yMin: 0, yMax: step.yMax, step: true })));
   return colliders;
 }
 

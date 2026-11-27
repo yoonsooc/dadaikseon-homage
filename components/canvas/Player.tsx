@@ -18,6 +18,8 @@ import { TOWER } from "@/config/tower";
 import { antennaPoint, antennaYaw } from "@/lib/panels";
 import { type CharacterMotion } from "./Character";
 import { PlayerFigure } from "./playerModel";
+import { guideTopic } from "@/lib/guide";
+import { NOISE_START, QUIET_START } from "@/lib/noise";
 import { activeWorld, refreshFallen } from "./activeWorld";
 import { breakScreen, breakSignals, buzz, escapeSignals, moverSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
@@ -25,7 +27,7 @@ import { standPoint } from "./field";
 import { followView, playerBody } from "./playerBody";
 
 /** 안테나 밑동의 차단기(CutPoint)의 월드 자리(Phase 13d). 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). */
-const CUT_POINT = (() => {
+export const CUT_POINT = (() => {
   const [x, , z] = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
   return { x, z };
 })();
@@ -193,7 +195,20 @@ export function Player({ onInteract }: PlayerProps) {
       if (!locked && consume("interact") && nearby) {
         // NPC에게는 말을 걸고(TV 조작이 잠긴 동안에도 됩니다), TV는 줌인합니다.
         if (nearby === NPC_ID) {
-          useGridStore.getState().talkToNpc();
+          // GUIDE의 대사 묶음(Phase 15b, lib/guide): 시기·부하·깨기·안테나·점령·탈출로 고르고 C마다 한 줄씩
+          const progress = store.era.progress;
+          const onTop = !escapeSignals.towerDown && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS, CUT_POINT);
+          const topic = guideTopic({
+            future: activeWorld.mode === "future",
+            noise: activeWorld.mode === "future" && progress >= NOISE_START && progress < QUIET_START,
+            quiet: activeWorld.mode === "future" && progress >= QUIET_START,
+            escape: store.escape,
+            sentinel: store.npc.alert,
+            occupied: store.occupied,
+            broke: store.broke,
+            atAntenna: onTop,
+          });
+          store.talkToNpc(topic);
         } else {
           const tv = findTv(nearby);
           if (tv) onInteract(tv);
@@ -204,6 +219,7 @@ export function Player({ onInteract }: PlayerProps) {
     if (!walking) breakSignals.hold = HOLD_IDLE;
     motion.current.speed = walking ? Math.hypot(playerBody.vx, playerBody.vz) : 0;
     motion.current.airborne = !playerBody.grounded;
+    motion.current.yaw = playerBody.yaw;
     if (playerBody.grounded) footing.current = playerBody.y;
 
     const body = figure.current;

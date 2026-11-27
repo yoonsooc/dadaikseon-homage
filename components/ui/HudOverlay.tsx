@@ -125,7 +125,9 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
   const occupied = useGridStore((state) => state.occupied);
   const touch = useTouch();
   const words = useGuideWords();
-  const npcWords = guideLine({ escape: words.escape, noise: words.noise, broke: words.broke, atAntenna: words.antenna });
+  // GUIDE의 말(Phase 15b): 말풍선과 같은 줄(lib/guide의 advanceTalk). 줄이 없으면 Phase 13c의 짧은 안내(guideLine)
+  const guideSay = useGridStore((state) => state.guideSay);
+  const npcWords = guideSay?.text ?? guideLine({ escape: words.escape, noise: words.noise, broke: words.broke, atAntenna: words.antenna });
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   // 상태 정보와 키 안내를 켜고 끄는 것. 처음 값은 기본값(정적 HTML과 같음)이고, 붙은 뒤 이 방문자가 저장해 둔 값으로 바꿉니다.
   const hud = useGridStore((state) => state.hud);
@@ -450,8 +452,8 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
             </>
           ) : nearNpc ? (
             <>
-              <span className="text-white">NPC // HIDDEN ME</span>
-              <span className="ml-3 text-studio-300">GUIDE{npcAlert ? " · 경고 중" : ""}</span>
+              <span className="text-white">NPC // GUIDE</span>
+              <span className="ml-3 text-studio-300">안내자{npcAlert ? " · 경고 중" : ""}</span>
             </>
           ) : null}
         </p>
