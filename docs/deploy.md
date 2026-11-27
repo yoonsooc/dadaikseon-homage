@@ -1,8 +1,8 @@
 # 배포: Cloudflare Pages에 정적 내보내기로 올리기
 
-이 사이트는 정적 내보내기(`next.config.ts`의 `output: "export"`)로 빌드합니다. `npm run build`가 `out/` 폴더에 페이지마다 HTML과 JS·CSS·글꼴을 쓰고, 그 폴더를 그대로 정적 호스팅에 올립니다. 실행 중인 서버는 없습니다.
+이 사이트는 정적 내보내기(`next.config.ts`의 `output: "export"`)로 빌드합니다. `npm run build`가 `out/` 폴더에 한 장짜리 페이지(`index.html`)와 `404.html`, JS·CSS·글꼴(`_next/`), `public/`에서 복사한 모델·질감·KTX2 전사기(`models/` 약 5.3MB, `textures/` 약 1.2MB, `basis/`)를 쓰고, 그 폴더를 그대로 정적 호스팅에 올립니다. 실행 중인 서버는 없습니다(2026-11-28 빌드에서 `out/` 약 15MB).
 
-- 빌드 때 정해지는 것: 글 6편(`content/posts`), gradient 10종(`content/gradients`), 타워의 Trend 썸네일(YouTube 인기 급상승 50편). **Trend 목록은 빌드할 때 한 번 받아 HTML에 고정됩니다.** 새 목록을 띄우려면 다시 빌드합니다(아래 4절 예약 재빌드).
+- 빌드 때 정해지는 것: gradient 10종(`content/gradients`), 타워의 Trend 썸네일(YouTube 인기 급상승 50편), 시기 자막과 출처(`config/era.ts`). 글 주소(`/posts/…`)는 다다익선 오마주로 바꾸며 없앴습니다(사이트는 `/` 한 장). **Trend 목록은 빌드할 때 한 번 받아 HTML에 고정됩니다.** 새 목록을 띄우려면 다시 빌드합니다(아래 4절 예약 재빌드).
 - 방문자의 브라우저에서 정해지는 것: 하늘의 낮·밤(현지 시각, `<head>`의 인라인 스크립트), 렌더러(WebGPU 또는 WebGL2), 장면 상태 전부.
 - Cloudflare 화면의 메뉴 이름과 기본값은 바뀔 수 있습니다. 표시한 곳은 **배포 전에 Cloudflare 문서로 확인**합니다. 이 문서는 2026-11-21에 썼고, 실제로 배포해 보지는 않았습니다.
 
@@ -14,9 +14,9 @@ npm run preview                  # http://localhost:3000 에서 out/을 서빙
 npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 됨)
 ```
 
-`npm run preview`(`scripts/preview.mjs`, Node 내장 모듈만 씀)는 Cloudflare Pages처럼 주소를 파일에 맞춥니다. `/posts/grid-system`은 `posts/grid-system.html`, 없는 주소는 `404.html`을 상태 404로 줍니다. `out/` 밖으로 나가는 주소(`/../`)는 막습니다. 정적 내보내기에서는 `next start`를 쓸 수 없어서 `start` 스크립트를 뺐습니다.
+`npm run preview`(`scripts/preview.mjs`, Node 내장 모듈만 씀)는 Cloudflare Pages처럼 주소를 파일에 맞춥니다. `/`는 `index.html`, 없는 주소는 `404.html`을 상태 404로 줍니다. `out/` 밖으로 나가는 주소(`/../`)는 막습니다. 정적 내보내기에서는 `next start`를 쓸 수 없어서 `start` 스크립트를 뺐습니다.
 
-미리보기와 Pages가 다른 점: Pages는 `/posts/grid-system.html`을 `/posts/grid-system`으로, 끝에 `/`가 붙은 주소를 붙지 않은 주소로 리디렉트합니다(배포 전에 Cloudflare 문서로 확인). 미리보기는 `.html` 주소를 그대로 주고, 끝에 `/`가 붙은 글 주소는 404로 줍니다. 미리보기는 캐시를 끕니다(`Cache-Control: no-store`).
+미리보기와 Pages가 다른 점: Pages는 `/index.html` 같은 `.html` 주소를 확장자 없는 주소로 리디렉트합니다(배포 전에 Cloudflare 문서로 확인). 미리보기는 `.html` 주소를 그대로 줍니다. 미리보기는 `.glb`를 `model/gltf-binary`, `.ktx2`를 `image/ktx2`, `.wasm`을 `application/wasm`으로 줍니다. Pages가 같은 형식으로 주는지는 배포 뒤 5절에서 확인합니다(three의 로더는 내용으로 읽으므로 형식이 달라도 보통 동작하지만, `.wasm`은 형식이 맞아야 스트리밍 컴파일이 됩니다). 미리보기는 캐시를 끕니다(`Cache-Control: no-store`).
 
 ## 2. Pages 프로젝트의 빌드 설정
 
@@ -45,7 +45,7 @@ npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 �
 
 ### A. Git 연결(권장)
 
-지금 저장소에는 원격이 없습니다(2026-11-21 `git remote -v` 결과 없음, 브랜치 `main`). 그래서 먼저 원격을 만듭니다.
+지금 저장소에는 원격이 없습니다(2026-11-28 `git remote -v` 결과 없음. 작업 브랜치는 `update-1126`이고 `main`에 합친 뒤 올림). 그래서 먼저 원격을 만듭니다.
 
 1. GitHub(또는 GitLab)에 빈 저장소를 만들고, 이 폴더를 커밋해 올립니다(`git remote add origin …`, `git push -u origin main`). `.env.local`이 커밋되지 않는지 `git status`로 확인합니다.
 2. Cloudflare 대시보드에서 Pages 프로젝트를 만들고 "Git에 연결"로 그 저장소를 고릅니다(Workers & Pages 화면에서 Pages 쪽을 고름. 배포 전에 Cloudflare 문서로 확인).
@@ -132,9 +132,9 @@ jobs:
 | WebGL2 대체 경로 | `/?renderer=webgl` | 같은 장면이 WebGL2로 |
 | 낮·밤 | `/?time=14`, `/?time=night` | 배경과 HUD 톤이 첫 화면부터 바뀜(서버 없이 인라인 스크립트가 칠함) |
 | Trend 썸네일 | 타워를 봄. 빌드 로그 | 빌드 로그에 `[trends] 인기 급상승(KR) 50편 중 …` 한 줄. 썸네일 50대 |
-| 글 주소 | `/posts/grid-system`(확장자 없이) 새로 고침 | 글 패널이 열리고 해당 TV에 줌인 |
-| 글 사이 이동 | 글 패널의 Other logs 링크 | 문서를 새로 받지 않고 이동(`*.txt` 페이로드를 받음) |
-| 없는 주소 | `curl -sI https://<이름>.pages.dev/posts/nope` | 상태 404, 본문은 404 페이지(`out/404.html`) |
+| 모델·질감 | 개발자 도구 네트워크에서 `models/*.glb`, `textures/*.ktx2`, `basis/basis_transcoder.wasm` | 모두 200. 불러오기 화면이 끝나고 원작 탑이 보임 |
+| 휴대폰 | 실제 휴대폰에서 `/` | 터치 조작이 뜨고 불러오기가 끝남(휴대폰 등급: 해상도 배율 상한, LOD1, 작은 질감) |
+| 없는 주소 | `curl -sI https://<이름>.pages.dev/nope` | 상태 404, 본문은 404 페이지(`out/404.html`) |
 | 키 | 브라우저 개발자 도구에서 키 문자열 검색 | 없음 |
 
 Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, 없으면 사이트 전체를 단일 페이지 앱으로 보고 `index.html`을 200으로 줍니다(배포 전에 Cloudflare 문서로 확인). 이 사이트는 `out/404.html`이 있으므로 앞의 경우입니다.
@@ -145,7 +145,7 @@ Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, �
 
 1. `next.config.ts`: `output: "export"`를 지우고 `cacheComponents: true`, `partialPrefetching: true`를 다시 넣습니다.
 2. `lib/trends.ts`: `getTrends`를 `async function`으로 되돌리고 첫 줄에 `"use cache";`와 `cacheLife("hours");`(`import { cacheLife } from "next/cache"`)를 넣습니다. 프로세스 메모와 `shareAcrossBuildWorkers`는 지웁니다(`"use cache"`가 빌드 중의 중복 호출도 막습니다).
-3. `app/posts/[slug]/page.tsx`: `export const dynamicParams = false;`를 지웁니다(Cache Components에서는 빌드 오류). `PostBody` 첫 줄에 `"use cache";`와 `cacheLife("max");`를 다시 넣습니다(MDX 컴파일이 현재 시각을 읽어 프리렌더가 멈추기 때문). 목록 밖의 주소는 요청 시점에 `notFound()`로 가고, 상태 코드는 200에 `noindex`가 붙습니다.
+3. (예전의 글 주소 `app/posts/[slug]`는 한 장짜리 페이지로 바꾸며 없앴으므로 이 단계는 지금 할 일이 없습니다. 글 주소를 되살린다면 `dynamicParams = false`를 빼고 `PostBody`에 `"use cache"`·`cacheLife("max")`를 넣습니다.)
 4. `app/layout.tsx`의 Trend 주석을 "한 시간 단위로 갱신"으로 고칩니다.
 5. `package.json`: `"start": "next start"`를 다시 넣습니다. `preview` 스크립트와 `scripts/preview.mjs`는 지워도 됩니다.
 6. 호스팅: Node 서버가 필요합니다. Cloudflare에서는 Workers와 OpenNext 어댑터(`@opennextjs/cloudflare`)를 쓰는 방법이 있습니다(새 의존성. 배포 전에 Cloudflare·OpenNext 문서로 확인). 주소가 `*.workers.dev`나 연결한 도메인으로 바뀝니다.

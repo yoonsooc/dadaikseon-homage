@@ -15,8 +15,8 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 | `config/` | 값만 있는 설정(세계·캐릭터·카메라, 타워, 필드 TV, 하늘, 부하, NPC, Trend, **시기 구간·자막·사이트 이름 `era.ts`**, 원작 홀·경사로 `hall.ts`, 원작 탑 `originalTower.ts`, 복원 `restoration.ts`, 미래 장면 `transition.ts`, 7b 노이즈·7c 질문 `noise.ts`, 깨기·점령·탈출 결말·사람들·NPC 안내 `escape.ts`, 환경맵 반사 `hall.ts`의 `HALL_REFLECT`, 표면 질감의 주기·파일 `surface.ts`). 코드에 숫자를 박지 말고 여기에 둡니다 |
 | `content/` | `gradients/gradient_<이름>.html` |
 | `scripts/` | 미리보기 서버 `preview.mjs`와 테스트(Node 내장 모듈만) |
-| `assets-src/` | 원작 탑·봇 모델의 Blender 스크립트(`crt_family.py`, `lcd.py`, `bot_human.py`, `assetlib.py`, `manifest.py`)와 앱용 압축(`build-web.mjs`), 다시 만들기 `build.sh`. 원본 GLB는 `assets-src/build/`(git 무시). 표면 질감 텍스처는 `build-surfaces.mjs`(원본 `textures/polyhaven/`, CC0) |
-| `public/` | `models/`(CRT·LCD·봇, KTX2 + meshopt, `assets-src`가 만듦. 손으로 고치지 않음), `textures/`(표면 질감 KTX2, `assets-src/build-surfaces.mjs`가 만듦), `basis/`(three.js의 KTX2 전사기 복사본, 린트 제외) |
+| `assets-src/` | 원작 탑·봇·미래 탑 모델의 Blender 스크립트(`crt_family.py`, `lcd.py`, `bot_human.py`, `screen2026.py`, `antenna2026.py`, `assetlib.py`, `manifest.py`)와 앱용 압축(`build-web.mjs`), 다시 만들기 `build.sh`. 원본 GLB는 `assets-src/build/`(git 무시). 표면 질감 텍스처는 `build-surfaces.mjs`(원본 `textures/polyhaven/`, CC0) |
+| `public/` | `models/`(CRT·LCD·봇·2026 화면·안테나·군중·「숨은 나」, KTX2 + meshopt, `assets-src`가 만듦. 손으로 고치지 않음), `textures/`(표면 질감 KTX2, `assets-src/build-surfaces.mjs`가 만듦), `basis/`(three.js의 KTX2 전사기 복사본, 린트 제외) |
 | `docs/` | 배포(`deploy.md`), Phase 보고서(`report/`), 문제 기록(`troubleshoot/`) |
 
 ## 렌더링 규칙
@@ -45,13 +45,13 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 - **장면 위의 DOM 막**: drei의 `<Html occlude="blending">`이 캔버스에 큰 z-index(8,388,635)를 주므로, 장면 묶음(`.studio-backdrop`) 안에서 캔버스 위에 덮을 막(`.era-blackout`, `.era-flash`)은 z-index를 그보다 크게(16,777,272) 둡니다. 없으면 미래 세계에서 막이 캔버스 아래에 깔립니다.
 - **미래 탑의 2026 화면과 안테나**(Phase 13d): 탑 TV의 그림 자리(0.96 × 0.72m)는 화면 그림·덮개·번짐·DOM·7b 겹·미래 전환의 화면 판이 함께 쓰므로 바꾸지 않고, 몸만 `panelBodies.ts`(평면·곡면·밟는 상자, 고르기는 `lib/panels`의 `panelPick`)로 바꿉니다. 모델이 오기 전에는 옛 CRT 섀시를 그립니다. 꼭대기는 `Antenna.tsx`(8m, 차단기가 마지막 계단의 방위를 봄)이고 충돌 원기둥·`CINEMA.hero.spireTop`·7c 전구 자리가 `TOWER.antenna`를 따릅니다.
 - **표면 질감**(Phase 14b): 바닥·벽·천장·경사로·무너지는 조각·밟는 TV 상자의 맵은 `components/canvas/surfaces.ts`(KTX2를 `models.ts`의 같은 전사기로 한 번만 받음, 등급은 `lib/surface`의 `surfaceTier`)와 `useSurface`(재질 ref에 맵을 붙이고 `needsUpdate`)로 붙입니다. 맵은 JSX 속성으로 주지 않습니다(다시 그려도 덮이지 않게). 같은 그림을 다른 반복으로 쓸 때는 `tiled`(사본, 그림 자원은 공유)를 씁니다. 받기는 불러오기의 `models` 단계(`OriginalTower`의 약속 묶음)에 들어 있어 미리 만들기가 덮고, `EraWorld`의 텍스처 미리 올리기도 노멀·거칠기·AO 맵을 훑습니다. 주기를 바꾸면 `lib/surface.test.ts`가 격자 맞춤·어긋남을 먼저 봅니다. **uv1에 노멀 맵을 줄 때는 탄젠트 속성을 함께 넣습니다**: WebGPU의 노드 재질은 탄젠트가 없으면 노멀 맵의 접평면을 늘 uv(채널 0)로 세웁니다(`TangentUtils`). 밟는 상자는 `panelBodies`의 `uv1Tangents`로 넣었습니다.
-- **3D 모델**: GLB는 `assets-src/build-web.mjs`로만 만들고(KTX2 + meshopt), 앱은 `components/canvas/models.ts`의 로더(KTX2Loader + MeshoptDecoder)로 읽습니다. KTX2·meshopt를 바꾸면 WebGPU와 WebGL2 둘 다에서 열어 봅니다. 치수를 바꾸면 `assets-src/model-specs.json`과 `config/originalTower.ts`가 어긋나 테스트가 먼저 압니다.
+- **3D 모델**: GLB는 `assets-src/build-web.mjs`로만 만들고(KTX2 + meshopt), 앱은 `components/canvas/models.ts`의 로더(KTX2Loader + MeshoptDecoder)로 읽습니다. KTX2 전사기는 `sharedLoader`가 한 번 만들어 페이지가 끝날 때까지 둡니다(Phase 14d: 놓았다 다시 만들면 늦게 읽는 모델이 전사기를 다시 받고 컴파일함). 새 로더를 따로 만들지 않습니다. KTX2·meshopt를 바꾸면 WebGPU와 WebGL2 둘 다에서 열어 봅니다. 치수를 바꾸면 `assets-src/model-specs.json`과 `config/originalTower.ts`가 어긋나 테스트가 먼저 압니다.
 
 ## Next.js와 정적 내보내기
 
 - 사이트는 `next.config.ts`의 `output: "export"`로 빌드합니다. 이 모드에서 **쓰지 않는 것**: `"use cache"`와 `cacheLife`, Cache Components(`cacheComponents`, `partialPrefetching`), 요청 시점 API(`cookies()`, `headers()`, `searchParams` 서버 읽기), 서버 액션, 프록시, `dynamicParams: true`, `next start`.
 - 주소 인자(`?debug` 등)는 **클라이언트에서만**(`window.location.search`) 읽습니다.
-- 페이지는 `/` 하나뿐입니다. 빌드 뒤 `out/`에는 `index.html`, `404.html`(과 Next가 만드는 `_not-found.html`), `_next/` 자산만 있어야 합니다. 없는 주소는 `404.html`입니다.
+- 페이지는 `/` 하나뿐입니다. 빌드 뒤 `out/`에는 `index.html`, `404.html`(과 Next가 만드는 `_not-found.html`, `*.txt` 페이로드), `_next/` 자산, `public/`에서 복사된 `models/`·`textures/`·`basis/`만 있어야 합니다. 없는 주소는 `404.html`입니다.
 - 빌드 결과는 `npm run preview`(`scripts/preview.mjs`)로 봅니다. `next start`는 이 모드에서 동작하지 않습니다.
 - 서버 배포로 되돌리는 법과 배포 절차는 [docs/deploy.md](docs/deploy.md)의 6절과 전체를 따릅니다. 두 모드를 코드에 함께 두지 않습니다.
 - Next 16은 학습 데이터와 다를 수 있습니다. 아래 블록의 안내대로 `node_modules/next/dist/docs/`를 먼저 읽습니다.

@@ -82,27 +82,20 @@ function darkGlass(material: MeshStandardMaterial): MeshStandardMaterial {
 let pending: Promise<CrtModels> | null = null;
 let pendingLcd: Promise<LcdModels> | null = null;
 let ktx2: KTX2Loader | null = null;
-let users = 0;
 
-/** CRT와 LCD가 함께 쓰는 로더(KTX2 전사기는 둘 다 끝나면 놓음) */
+/**
+ * 모든 모델·표면 질감이 함께 쓰는 로더. KTX2 전사기는 한 번 만들어 페이지가 끝날 때까지 둡니다(Phase 14d).
+ * 예전에는 쓰는 쪽이 모두 끝나면 놓았는데, 불러오기 뒤에 늦게 읽는 모델(봇·사람·안테나)이 전사기(js + wasm 약 0.5MB)를
+ * 다시 받고 다시 컴파일했습니다(휴대폰 에뮬레이션에서 불러오기 뒤 약 3초에 한 번 더). release는 부르는 쪽의 짝을 맞추려고 남깁니다.
+ */
 function sharedLoader(renderer: object): { loader: GLTFLoader; release: () => void } {
   if (!ktx2) {
     ktx2 = new KTX2Loader().setTranscoderPath("/basis/");
     // WebGPURenderer도 detectSupport를 받습니다(hasFeature로 압축 형식을 봄). 타입은 WebGLRenderer로 맞춥니다.
     ktx2.detectSupport(renderer as WebGLRenderer);
   }
-  users += 1;
   const loader = new GLTFLoader().setKTX2Loader(ktx2).setMeshoptDecoder(MeshoptDecoder);
-  return {
-    loader,
-    release: () => {
-      users -= 1;
-      if (users === 0 && ktx2) {
-        ktx2.dispose();
-        ktx2 = null;
-      }
-    },
-  };
+  return { loader, release: () => {} };
 }
 
 /** 따로 쓰는 KTX2 텍스처 하나(바닥·경사로·밟는 상자의 표면, Phase 14b: components/canvas/surfaces). 모델과 같은 전사기를 함께 씁니다. */
