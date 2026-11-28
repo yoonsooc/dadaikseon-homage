@@ -30,12 +30,12 @@ export function GuideMarker() {
 
   useFrame(({ camera, size, clock }, delta) => {
     const store = useGridStore.getState();
-    // 7b 앞으로 되감아 깬 화면이 없어지거나 끊어(탈출) 끝나면 가리킨 기억을 지움. 다시 깨면 GUIDE가 다시 가리킬 때 켜짐
-    if (store.guidePoint && (!store.broke || store.escape !== "idle")) store.setGuidePoint(false);
+    // 7b 앞으로 되감거나 끊어(탈출) 끝나면 가리킨 기억을 지움. GUIDE가 다시 가리킬 때 켜짐
+    const noise = activeWorld.mode === "future" && store.era.progress >= NOISE_START;
+    if (store.guidePoint && (!noise || store.escape !== "idle")) store.setGuidePoint(false);
     const shown = markerShown({
       pointed: store.guidePoint,
-      noise: activeWorld.mode === "future" && store.era.progress >= NOISE_START,
-      broke: store.broke,
+      noise,
       escape: store.escape,
       towerDown: escapeSignals.towerDown,
     });

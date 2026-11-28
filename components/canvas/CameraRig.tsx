@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from "three";
 import { CINEMA, SHIFT } from "@/config/transition";
 import { HALL } from "@/config/hall";
-import { FOLLOW_CAMERA, FOLLOW_SMOOTH, INTRO } from "@/config/world";
+import { FOLLOW_CAMERA, FOLLOW_SMOOTH, INTRO, TOUCH_LOOK } from "@/config/world";
 import { FOLLOW_MIN_CLEAR, dragView, followRig, followTravelYaw, slideInside, stepClear, type ClearState, type Point3 } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
 import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
@@ -17,6 +17,7 @@ import { TOWER_FLIGHTS, TOWER_TIERS, findTv } from "@/lib/tvs";
 import { hallClearFraction, onRamp } from "@/lib/hall";
 import { readMove } from "@/lib/input";
 import { restoreClearFraction } from "@/lib/restoration";
+import { IDLE_DRAG, endDrag, moveDrag, startDrag, touchYawPerPixel } from "@/lib/touchLook";
 import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
 import { escapeSignals } from "./escapeSignals";
@@ -112,9 +113,8 @@ export function CameraRig() {
   // 드래그로 시점을 돌립니다. 줌인한 동안에는 화면 조작과 겹치지 않게 받지 않습니다.
   useEffect(() => {
     if (!surface) return;
-    let pointer: number | null = null;
-    let lastX = 0;
-    let lastY = 0;
+    // 잡은 손가락(포인터)과 그 기준점·빠르기(lib/touchLook). 누를 때마다 기준점을 새로 두고, 다른 포인터의 움직임은 받지 않습니다.
+    let track = IDLE_DRAG;
 
     function onDown(event: PointerEvent) {
       const state = useGridStore.getState();
@@ -123,27 +123,31 @@ export function CameraRig() {
       // 시점을 잡은 손가락이 있으면 그 손가락만 따라갑니다(둘째 손가락이 장면에 닿아도 시점이 튀지 않습니다).
       // 터치 조작의 조이스틱과 버튼은 다른 요소라 여기로 오지 않고, 포인터 id도 달라서
       // 한 손가락으로 조이스틱을 미는 동안 다른 손가락으로 시점을 돌릴 수 있습니다.
-      if (pointer !== null && pointer !== event.pointerId) return;
-      pointer = event.pointerId;
+      if (track.id !== null && track.id !== event.pointerId) return;
+      track = startDrag(track, event.pointerId, event.clientX, event.clientY, event.timeStamp);
       viewInput.dragging = true;
       viewInput.lastTurn = performance.now() / 1000;
-      lastX = event.clientX;
-      lastY = event.clientY;
     }
     function onMove(event: PointerEvent) {
-      if (event.pointerId !== pointer) return;
+      const moved = moveDrag(track, event.pointerId, event.clientX, event.clientY, event.timeStamp, TOUCH_LOOK);
+      if (!moved) return;
+      track = moved.track;
       // 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 시점은 가로(좌우 회전)만 받습니다. 캔버스 자리가
       // touch-action: pan-y라서 세로로 밀면 브라우저가 스크롤을 맡고 이 포인터를 pointercancel로 끝냅니다.
       // 위아래 시점은 터치 조작의 버튼(TouchControls)이 맡습니다. 마우스와 펜은 전처럼 두 축 다 받습니다.
-      const dy = event.pointerType === "touch" ? 0 : event.clientY - lastY;
-      Object.assign(followView, dragView(followView, event.clientX - lastX, dy));
+      if (event.pointerType === "touch") {
+        // 터치는 1px당 회전량을 화면의 가로 시야각에서 구합니다(lib/touchLook). 마우스의 고정값을 그대로 쓰면 세로 휴대폰에서
+        // 장면이 손가락보다 약 4.6배 빨리 움직여 탑 쪽으로 밀 때 탑을 지나쳤습니다(17 뒤 수정). 천천히 밀면 손가락을 거의 따라옵니다.
+        const { size } = get();
+        followView.yaw -= moved.dx * touchYawPerPixel(size.width, size.height, viewFov(size), track.speed, TOUCH_LOOK);
+      } else {
+        Object.assign(followView, dragView(followView, moved.dx, moved.dy));
+      }
       viewInput.lastTurn = performance.now() / 1000;
-      lastX = event.clientX;
-      lastY = event.clientY;
     }
     function onUp(event: PointerEvent) {
-      if (event.pointerId !== pointer) return;
-      pointer = null;
+      if (event.pointerId !== track.id) return;
+      track = endDrag(track, event.pointerId);
       viewInput.dragging = false;
       viewInput.lastTurn = performance.now() / 1000;
     }
@@ -158,7 +162,7 @@ export function CameraRig() {
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
     };
-  }, [surface]);
+  }, [surface, get]);
 
   useEffect(() => {
     const tv = findTv(focusedId);

@@ -76,7 +76,6 @@ export interface MarkerContext {
   pointed: boolean;
   /** 미래 세계의 7b·7c(노이즈가 시작된 뒤)인지 */
   noise: boolean;
-  broke: boolean;
   escape: "idle" | "running" | "done";
   /** 탑이 무너졌는지(차단기가 없음) */
   towerDown: boolean;
@@ -84,7 +83,8 @@ export interface MarkerContext {
 
 /** 빛기둥·화살표를 띄울지: 가리키는 줄을 들은 뒤, 깬 화면이 있고(7b 앞으로 되감으면 없어짐) 끊기 전(탈출 전)까지 */
 export function markerShown(context: MarkerContext): boolean {
-  return context.pointed && context.noise && context.broke && context.escape === "idle" && !context.towerDown;
+  // 깨기 전에도 켭니다: GUIDE가 7b·7c에서 바로 꼭대기 차단기를 가리키므로(깨기는 길을 여는 수단)
+  return context.pointed && context.noise && context.escape === "idle" && !context.towerDown;
 }
 
 /** 빛기둥의 밝기(0~1): base 둘레로 pulseHz(3Hz 이하)의 느린 사인. 동작 줄이기면 base 그대로 */

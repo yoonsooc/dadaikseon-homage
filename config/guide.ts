@@ -4,6 +4,7 @@
 // - text: 말풍선과 HUD 한 줄 안내(GUIDE — “…”)에 같은 글이 뜹니다. 짧게 씁니다(휴대폰에서 두 줄 안).
 // - gesture: 그 줄을 말하며 하는 손짓. Wave(손 흔들기)·Point(가리키기)·Beckon(손짓으로 부르기)은 한 번, Talk(말하기)는 말풍선이 떠 있는 동안 되풀이.
 // - point: true인 줄은 GUIDE가 제자리에서 안테나 밑 차단기(CutBox) 쪽으로 돌아 가리킵니다(Phase 17f: 앞장서 걷지 않음).
+//   GUIDE는 꼭대기까지 함께 가지 않으므로, 봇이 나올 때(7b)와 불이 꺼졌을 때(7c) 꼭대기로 올라가 신호를 끊어 달라고 부탁합니다.
 //   그 줄부터 차단기 위의 빛기둥과 화면 끝 화살표(GUIDE_MARK)가 켜지고, 끊거나 7b 앞으로 되감으면 꺼집니다(lib/guide의 markerShown).
 // 이 파일은 node --test에서도 그대로 불러오므로 다른 모듈을 import하지 않습니다.
 
@@ -24,11 +25,12 @@ export const GUIDE_LINES = {
   ],
   /** 화면을 너무 많이 켬(부하 초과, 파수꾼 역할) */
   sentinel: [{ text: "화면을 너무 많이 켰어요. 몇 개는 끌게요.", gesture: "Point" }],
-  /** 7b 노이즈, 깨기 전 */
+  /** 7b 노이즈(화면에서 봇이 나오기 시작), 깨기 전. GUIDE는 따라가지 않으므로 꼭대기로 올라가 신호를 끊어 달라고 부탁합니다 */
   beforeBreak: [
-    { text: "보이세요? 의미 없는 화면만 쌓이고 있어요.", gesture: "Talk" },
-    { text: "눈앞을 다 가렸어요. 더는 못 버틸 거예요.", gesture: "Talk" },
-    { text: "앞에 있는 화면을 깨 보세요. X를 길게 누르세요.", gesture: "Talk" },
+    { text: "보이세요? 화면마다 봇이 쏟아져 나와요.", gesture: "Talk" },
+    { text: "이 신호는 저 꼭대기 안테나에서 와요.", gesture: "Point", point: true },
+    { text: "계단을 올라 차단기에서 신호를 끊어 주세요.", gesture: "Point", point: true },
+    { text: "길이 막히면 앞의 화면을 깨 보세요. X를 길게요.", gesture: "Talk" },
   ],
   /** 화면을 깬 뒤 */
   afterBreak: [
@@ -55,7 +57,11 @@ export const GUIDE_LINES = {
     { text: "고마워요. 이제 화면 밖을 보세요.", gesture: "Wave" },
   ],
   /** 7c, 탈출 없이 스크롤로 도착 */
-  quiet: [{ text: "화면은 다 꺼졌어요. 꼭대기 붉은 불빛만 남았네요.", gesture: "Talk" }],
+  quiet: [
+    { text: "화면은 다 꺼졌어요. 꼭대기 붉은 불빛만 남았네요.", gesture: "Talk" },
+    { text: "신호는 아직 살아 있어요. 꼭대기로 올라가 주세요.", gesture: "Point", point: true },
+    { text: "안테나 밑 차단기에서 신호를 끊어 주세요.", gesture: "Point", point: true },
+  ],
 } as const satisfies Record<string, readonly GuideLine[]>;
 
 export type GuideTopic = keyof typeof GUIDE_LINES;

@@ -39,24 +39,6 @@ export const REFERENCES_TITLE = "출처·레퍼런스";
 
 export const REFERENCES: readonly Reference[] = [
   {
-    id: "grid-system",
-    title: "Grid System",
-    byline: "Tsukasa · YouTube 영상",
-    intro: [
-      "걸어 다니는 이 3D 세계의 시각과 격자(그리드) 구성에 영감을 준 영상입니다.",
-      "YouTube의 영상 제목은 「[Electronic] Grid System - DJMAX OST」, 올린 채널은 DJMAX Music Cafe입니다. 작곡가 이름(Tsukasa)은 영상의 공개 정보로는 확인하지 못했습니다.",
-    ],
-    link: { href: "https://www.youtube.com/watch?v=L0228qWCZ6g", label: "YouTube에서 보기" },
-    image: {
-      src: "https://i.ytimg.com/vi/L0228qWCZ6g/hqdefault.jpg",
-      alt: "YouTube 영상 「[Electronic] Grid System - DJMAX OST」의 썸네일",
-      width: 480,
-      height: 360,
-      kind: "youtube",
-      caption: "YouTube 영상 · DJMAX Music Cafe · 썸네일은 YouTube에서 그대로 받아 보여 줍니다.",
-    },
-  },
-  {
     id: "dadaikseon",
     title: "백남준, 〈다다익선〉(1988)",
     byline: "국립현대미술관 소장품",
@@ -84,6 +66,24 @@ export const REFERENCES: readonly Reference[] = [
     ],
     link: { href: "https://lineup.toei-anim.co.jp/ja/movie/digimon_diavolo/", label: "도에이 애니메이션 작품 소개" },
   },
+  {
+    id: "grid-system",
+    title: "Grid System",
+    byline: "Tsukasa · YouTube 영상",
+    intro: [
+      "걸어 다니는 이 3D 세계의 시각과 격자(그리드) 구성에 영감을 준 영상입니다.",
+      "YouTube의 영상 제목은 「[Electronic] Grid System - DJMAX OST」, 올린 채널은 DJMAX Music Cafe입니다. 작곡가 이름(Tsukasa)은 영상의 공개 정보로는 확인하지 못했습니다.",
+    ],
+    link: { href: "https://www.youtube.com/watch?v=L0228qWCZ6g", label: "YouTube에서 보기" },
+    image: {
+      src: "https://i.ytimg.com/vi/L0228qWCZ6g/hqdefault.jpg",
+      alt: "YouTube 영상 「[Electronic] Grid System - DJMAX OST」의 썸네일",
+      width: 480,
+      height: 360,
+      kind: "youtube",
+      caption: "YouTube 영상 · DJMAX Music Cafe · 썸네일은 YouTube에서 그대로 받아 보여 줍니다.",
+    },
+  }
 ];
 
 /** 판 맨 아래의 "AI 모델 사용"(Phase 17g). docs/model-use-cases.md를 한 줄씩 줄인 것이고 사용량 숫자는 적지 않습니다. */

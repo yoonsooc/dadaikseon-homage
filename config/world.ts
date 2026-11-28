@@ -239,6 +239,22 @@ export const TOUCH_HUD = {
 } as const;
 
 /**
+ * 터치 가로 밀기의 시점 회전(17 뒤, lib/touchLook). 마우스 드래그는 FOLLOW_CAMERA.dragSensitivity 그대로입니다.
+ * 1px당 회전량 = 배율 × 가로 시야각 ÷ 화면 폭. 배율 1이면 화면 가운데 물체가 손가락과 같은 거리만큼 움직입니다.
+ * 세로 휴대폰(390×844, 세로 시야각 50°)에서 천천히 밀면 약 0.0014rad/px(전의 0.005보다 약 3.5배 느림, 탑에서 멈추기 쉬움),
+ * 빠르게 튕기면 약 0.0038rad/px(화면 폭을 한 번 튕기면 약 85°)입니다.
+ * - slowGain·fastGain: 천천히(slowSpeed px/s 이하)·빠르게(fastSpeed 이상) 밀 때의 배율, 그 사이는 부드럽게 늘어남
+ * - speedTime: 빠르기를 고르게 하는 시간(s)
+ */
+export const TOUCH_LOOK = {
+  slowGain: 1.3,
+  fastGain: 3.5,
+  slowSpeed: 300,
+  fastSpeed: 1500,
+  speedTime: 0.08,
+} as const;
+
+/**
  * 어둠 속 캐릭터의 빛(Phase 17f): 장면이 아주 어두우면(7c의 꺼진 조명, 빛이 아주 적은 밤) 캐릭터 몸이 은은하게 빛나 둘레를 밝힙니다.
  * 장면의 밝기 몫(lib/glow의 lightLevel: (하늘빛 + 키 라이트) × eraLight.factor, 새벽(eraLight.dawn)이면 새벽의 세기로 섞은 것 ÷ reference)이
  * full 이하면 다 켜지고 none 이상이면 꺼지며, 그 사이는 부드럽게 섞습니다. 켜고 끄기는 rate(1/s)로 천천히(튀지 않음).

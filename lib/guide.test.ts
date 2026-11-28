@@ -53,15 +53,18 @@ test("대사: 모두 존댓말 초안의 짧은 줄이고 손짓이 있으며, �
   assert.match(last.text, /차단기/);
   assert.ok(GUIDE_LINES.antenna.every((l) => pointsAtCut(l)));
   assert.equal(pointsAtCut(GUIDE_LINES.beforeBreak[0]), false);
+  // GUIDE는 꼭대기까지 가지 않으므로 봇이 나올 때(7b)와 불이 꺼졌을 때(7c) 차단기를 가리키며 끊어 달라고 부탁함
+  assert.ok(GUIDE_LINES.beforeBreak.some((l) => pointsAtCut(l) && /차단기|꼭대기/.test(l.text)));
+  assert.ok(GUIDE_LINES.quiet.some((l) => pointsAtCut(l) && /차단기/.test(l.text)));
   assert.equal(pointsAtCut(null), false);
 });
 
-const SHOWN: MarkerContext = { pointed: true, noise: true, broke: true, escape: "idle", towerDown: false };
+const SHOWN: MarkerContext = { pointed: true, noise: true, escape: "idle", towerDown: false };
 
-test("차단기 표시(Phase 17f): 가리키는 줄을 들은 뒤 끊기 전까지만, 7b 앞으로 되감거나(깬 화면 없음) 탈출·무너진 뒤에는 꺼짐", () => {
+test("차단기 표시: 가리키는 줄을 들은 뒤 끊기 전까지만(깨기 전에도), 7b 앞으로 되감거나 탈출·무너진 뒤에는 꺼짐", () => {
   assert.equal(markerShown(SHOWN), true);
   assert.equal(markerShown({ ...SHOWN, pointed: false }), false);
-  assert.equal(markerShown({ ...SHOWN, broke: false }), false);
+  assert.equal(markerShown({ ...SHOWN, noise: false }), false, "7b 앞으로 되감으면 꺼짐");
   assert.equal(markerShown({ ...SHOWN, noise: false }), false);
   assert.equal(markerShown({ ...SHOWN, escape: "running" }), false);
   assert.equal(markerShown({ ...SHOWN, escape: "done" }), false);
