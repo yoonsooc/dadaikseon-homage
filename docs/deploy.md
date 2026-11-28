@@ -34,6 +34,7 @@ npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 �
 | --- | --- | --- |
 | `YOUTUBE_API_KEY` | 비밀 변수(Secret, 암호화) | YouTube Data API v3 키. Production에 넣고, 미리보기 배포에서도 실제 목록이 필요하면 Preview에도 넣습니다 |
 | `NODE_VERSION` | 일반 변수 | `22` |
+| `NEXT_PUBLIC_VIDEO_CHECK_URL` | 일반 변수(비밀 아님, Phase 17d) | 영상 확인 Worker의 주소(예: `https://dadaikseon-video-check.<계정>.workers.dev`). 비우면 붙여 넣기 기능이 꺼짐. 8절 |
 
 - 키는 **저장소에 넣지 않습니다.** `.env.local`은 `.gitignore`가 막고 있고, Pages에서는 프로젝트 설정의 변수·비밀 화면에서 넣습니다(메뉴 이름은 배포 전에 Cloudflare 문서로 확인).
 - 키는 빌드하는 동안 서버 쪽 코드(`lib/trends.ts`)만 읽고, 요청 헤더(`X-Goog-Api-Key`)로 보냅니다. `out/`에는 들어가지 않습니다(2026-11-21 빌드에서 `out/`과 `.next/` 전체에 키 문자열 0건).
@@ -150,7 +151,7 @@ jobs:
 | 휴대폰 | 실제 휴대폰에서 `/` | 터치 조작이 뜨고 불러오기가 끝남(휴대폰 등급: 해상도 배율 상한, LOD1, 작은 질감) |
 | 없는 주소 | `curl -sI https://<이름>.pages.dev/nope` | 상태 404, 본문은 404 페이지(`out/404.html`) |
 | 키 | 브라우저 개발자 도구에서 키 문자열 검색 | 없음 |
-| YouTube 정책 | 미래 시기에서 HUD 오른쪽 위, 줌인 재생, `/#privacy` | 로고와 "… 기준" 날짜, 플레이어 위에 아무것도 없음, 개인정보처리방침 판(연락처 `[연락처]`를 채웠는지) |
+| YouTube 정책 | 미래 시기에서 HUD 오른쪽 위, 줌인 재생, `/#privacy` | HUD에는 로고만(검색어·기준일은 개인정보처리방침 판에만), 플레이어 위에 아무것도 없음, 개인정보처리방침 판(연락처 `[연락처]`를 채웠는지) |
 | 썸네일 복사본 | `find out -name '*.jpg'` | 없음 |
 
 Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, 없으면 사이트 전체를 단일 페이지 앱으로 보고 `index.html`을 200으로 줍니다(배포 전에 Cloudflare 문서로 확인). 이 사이트는 `out/404.html`이 있으므로 앞의 경우입니다.
@@ -189,12 +190,42 @@ Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, �
 | `version` | 계약 판 번호(지금 1). 다르면 읽지 않음 |
 | `source` | 출처 꼬리표(로그용) |
 | `label` | 출처 이름. 날짜와 함께 "label · YYYY-MM-DD 기준"으로 개인정보처리방침 판에 보임 |
-| `shortLabel` | (선택, Phase 17b) HUD 한 줄에 쓰는 짧은 이름. 없으면 `label`. 선택 칸이라 판 번호는 그대로 1 |
+| `shortLabel` | (선택, Phase 17b) 짧은 이름. 지금은 HUD에 목록 이름을 적지 않으므로 쓰지 않음(검색어·기준일은 개인정보처리방침 판의 `label`). 선택 칸이라 판 번호는 그대로 1 |
 | `fetchedAt` | API에서 받은 시각(ISO 8601). 30일이 지나면 장면이 YouTube 화면을 띄우지 않음 |
-| `videos` | 탑·하늘 Trend 화면의 영상. **서버가 받은 차례 그대로**(클라이언트는 다시 줄 세우지 않음). `madeForKids`가 true인 영상은 빠지고, false인 영상만 재생 |
+| `videos` | 탑·하늘 Trend 화면의 영상. **서버가 받은 차례 그대로**(클라이언트는 다시 줄 세우지 않음). `madeForKids`가 조회된(true·false) 영상은 모두 재생(Phase 17c부터 아동용도 재생), null이면 재생하지 않음 |
 | `fixed` | 목록 밖 고정 영상(필드 TV 기본 영상 등)의 아동용 여부 |
 
-서버가 지킬 것(정책, 판단은 Phase 14e 보고서 참고): 키는 서버에만 두고, `videos.list`로 `status.madeForKids`를 함께 받고, 30일 안에 새로 받고, 클라이언트(API 프로젝트) 하나에 API 프로젝트 하나만 씁니다. 붙여 넣은 주소의 아동용 여부 조회도 이 서버가 맡을 수 있습니다(지금은 정적 사이트라 조회하지 못해 재생하지 않음).
+서버가 지킬 것(정책, 판단은 Phase 14e 보고서 참고): 키는 서버에만 두고, `videos.list`로 `status.madeForKids`를 함께 받고, 30일 안에 새로 받고, 클라이언트(API 프로젝트) 하나에 API 프로젝트 하나만 씁니다. 붙여 넣은 주소의 상태 조회는 Phase 17d부터 따로 된 작은 Worker(`workers/video-check`, 8절)가 맡습니다(그 전에는 정적 사이트라 조회하지 못해 재생하지 않음).
+
+## 8. 영상 확인 Worker(붙여 넣은 주소, Phase 17d)
+
+영상 목록은 그대로 **빌드 때 검색**이고(`/feed` 없음), Worker는 붙여 넣은 주소의 상태만 봅니다: `GET /video?id=<11자리>` → `{ videoId, madeForKids, embeddable, privacyStatus, checkedAt }`. 코드·검사·자세한 설명은 [workers/video-check/README.md](../workers/video-check/README.md), 설계 배경은 [feed-worker.md](feed-worker.md).
+
+### Worker 올리기(사용자 승인 뒤)
+
+wrangler는 **`workers/video-check/` 안에서만** 돌립니다(뿌리에서 돌리면 자동 설정이 저장소를 고침, `docs/troubleshoot/1128-wrangler-pages-autoconfig.md`).
+
+```bash
+cd examples/grid_system/workers/video-check
+npx wrangler@4 login                                  # 처음 한 번
+cp wrangler.example.jsonc wrangler.jsonc               # 처음 한 번. wrangler.jsonc는 git이 무시(계정별 KV id)
+npx wrangler@4 kv namespace create VIDEO_CACHE        # 나온 id를 wrangler.jsonc의 REPLACE_WITH_VIDEO_CACHE_KV_NAMESPACE_ID 자리에
+npx wrangler@4 deploy                                 # 주소 https://dadaikseon-video-check.<계정>.workers.dev 가 나옴
+( set +x; K="$(grep -E '^YOUTUBE_API_KEY=' ../../.env.local | cut -d= -f2-)"; printf '%s' "$K" | npx wrangler@4 secret put YOUTUBE_API_KEY )
+curl -s https://dadaikseon-video-check.<계정>.workers.dev/health   # {"ok":true}
+```
+
+키는 화면·기록에 내지 않고 표준 입력으로만 넣습니다. 빌드용 키와 같은 Google Cloud 프로젝트의 키를 씁니다(정책 III.D.1). 무료 플랜은 한도를 넘으면 요금 대신 오류이고, 사이트는 오류를 "확인할 수 없는 영상"으로 다룹니다. YouTube 할당량은 KV에 없는 영상 하나당 1단위, 하루 최대 2,000단위(`DAILY_LIMIT`)입니다.
+
+### 사이트에 주소 넣기
+
+`NEXT_PUBLIC_VIDEO_CHECK_URL`은 **빌드 때** 코드에 박히는 공개 설정입니다(비밀 아님). 바꾸면 다시 빌드해야 합니다.
+
+- **Pages(Git 연결)**: 프로젝트 설정의 빌드 환경 변수에 `NEXT_PUBLIC_VIDEO_CHECK_URL` = Worker 주소(일반 변수). 미리보기 배포에서도 쓰려면 Preview에도. Worker의 `ALLOWED_ORIGINS`가 `https://*.dadaikseon-homage.pages.dev`를 받으므로 미리보기 주소도 CORS가 열립니다.
+- **GitHub Actions(예약 재빌드, 4절)**: 저장소의 Actions **변수**(vars, 비밀 아님) `VIDEO_CHECK_URL`에 Worker 주소를 넣습니다. `.github/workflows/rebuild.yml`이 빌드 단계에서 `NEXT_PUBLIC_VIDEO_CHECK_URL: ${{ vars.VIDEO_CHECK_URL }}`로 넘깁니다. 변수가 없으면 빈 값이라 기능이 꺼진 채 빌드됩니다.
+- **로컬**: `NEXT_PUBLIC_VIDEO_CHECK_URL=https://… npm run build`. `http://`는 `localhost`·`127.0.0.1`만 받습니다(`lib/videoCheck`의 `normalizeCheckUrl`).
+
+빌드 뒤 확인: 줌인한 TV의 조작 띠에 `▶ 영상 주소로 화면 바꾸기`가 있고, 개인정보처리방침 판에 "붙여 넣은 영상의 ID는 … 영상 확인 서버(Cloudflare Worker)로 보냅니다"가 있습니다. 설정이 없으면 둘 다 없습니다.
 
 ## 대안: Workers Static Assets
 

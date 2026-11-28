@@ -4,6 +4,7 @@ import { keyRole } from "./input.ts";
 import { readOnboardingSeen, writeOnboardingSeen } from "./hudPrefs.ts";
 import {
   HUD_DEFAULTS,
+  HUD_MENU_KEY,
   HUD_STORAGE_KEY,
   HUD_TOGGLE_KEYS,
   parseHudPrefs,
@@ -69,6 +70,13 @@ test("단축키 I·K는 걷기·시점·점프·줌인 키와 겹치지 않음",
     // HudOverlay가 따로 쓰는 키(F: Full, Escape)도 아님
     assert.ok(!["KeyF", "Escape"].includes(code));
   }
+});
+
+test("TV 목록 M은 I·K·F·Escape·X와 걷기·시점·점프·줌인 키와 겹치지 않음(Phase 17c)", () => {
+  assert.equal(HUD_MENU_KEY, "KeyM");
+  assert.equal(keyRole(HUD_MENU_KEY), null);
+  assert.ok(!Object.hasOwn(HUD_TOGGLE_KEYS, HUD_MENU_KEY));
+  assert.ok(!["KeyF", "Escape", "KeyX"].includes(HUD_MENU_KEY));
 });
 
 test("깨기 X는 길게 누르는 키이고 HUD 단축키(I·K·F·Escape)와 겹치지 않음", () => {

@@ -50,7 +50,7 @@ test("고정 목록의 ID는 형식이 맞고 겹치지 않는다", () => {
   assert.equal(new Set(FALLBACK_TRENDS.map((item) => item.videoId)).size, FALLBACK_TRENDS.length);
 });
 
-test("아동용 영상은 빼고, 아동용 여부가 없으면 null로 적는다", () => {
+test("아동용 영상도 남기고(Phase 17c) 그 값을 적으며, 아동용 여부가 없으면 null로 적는다", () => {
   const payload = {
     items: [
       video("aaaaaaaaaaa", { status: { embeddable: true, privacyStatus: "public", madeForKids: true } }),
@@ -61,6 +61,7 @@ test("아동용 영상은 빼고, 아동용 여부가 없으면 null로 적는�
   assert.deepEqual(
     parseMostPopular(payload, 10).map((item) => [item.videoId, item.madeForKids]),
     [
+      ["aaaaaaaaaaa", true],
       ["bbbbbbbbbbb", null],
       ["ccccccccccc", false],
     ],

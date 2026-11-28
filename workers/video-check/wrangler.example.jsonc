@@ -1,0 +1,21 @@
+// 붙여 넣은 YouTube 영상의 상태를 확인하는 Worker(Phase 17d). wrangler는 이 폴더에서만 돌립니다(README.md).
+// 비밀 값(YOUTUBE_API_KEY)은 이 파일에 넣지 않고 `npx wrangler@4 secret put YOUTUBE_API_KEY`로 넣습니다.
+{
+  "$schema": "https://unpkg.com/wrangler@4/config-schema.json",
+  "name": "dadaikseon-video-check",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": true,
+  "kv_namespaces": [
+    {
+      "binding": "VIDEO_CACHE",
+      "id": "REPLACE_WITH_VIDEO_CACHE_KV_NAMESPACE_ID"
+    }
+  ],
+  "vars": {
+    // 하루(UTC)에 YouTube API를 부르는 횟수의 상한. 넘으면 {madeForKids:null, embeddable:null, limited:true}
+    "DAILY_LIMIT": "2000",
+    // 쉼표로 나눈 허용 출처. "*."는 하위 도메인 한 칸(Pages 미리보기 배포)
+    "ALLOWED_ORIGINS": "https://dadaikseon-homage.pages.dev,https://*.dadaikseon-homage.pages.dev,http://localhost:3211"
+  }
+}

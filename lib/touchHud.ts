@@ -8,21 +8,31 @@ export interface HudPlacementInput {
   pasteUrl: boolean;
 }
 
-/** HUD 항목이 놓이는 곳: 화면 띠(bar), 메뉴 안(menu), 없음(hidden) */
-export type HudSlot = "bar" | "menu" | "hidden";
+/**
+ * HUD 항목이 놓이는 곳: 화면 띠(bar), 보이는 버튼 없이 키로만(keyboard), 없음(hidden).
+ * Phase 17c에서 오른쪽 위의 Menu 버튼을 없애 "메뉴 안" 자리는 더 없습니다.
+ */
+export type HudSlot = "bar" | "keyboard" | "hidden";
 
 export interface HudPlacement {
   /** 사이트 이름: 데스크톱은 글자 전체, 터치는 작은 표식 */
   wordmark: "full" | "mark";
   /** 사이트 이름 아래의 한 줄 소개 */
   tagline: boolean;
-  /** 상태 정보 켜고 끄기(I) */
+  /** 상태 정보 켜고 끄기. 버튼 없이 I 키로만 엽니다(Phase 17c). */
   status: HudSlot;
   /** 키 안내 켜고 끄기(K). 터치 기기에는 키 안내가 없습니다. */
   keys: HudSlot;
-  /** 개인정보처리방침·YouTube 약관 링크 */
+  /** 개인정보처리방침·YouTube 약관 링크. YouTube 정책상 늘 보여야 하므로 어느 기기에서도 화면 띠(로고 아래 작은 글자)입니다(Phase 17c). */
   legal: HudSlot;
-  /** Feed URL 버튼 */
+  /**
+   * TV 빠른 목록(Monitors·TV TOWER). 보이는 버튼 없이 M 키와, 키보드로 포커스하면 나타나는 건너뛰기 버튼으로 엽니다(Phase 17c).
+   * 3D 조작 없이 TV에 닿는 길이라 DOM에는 늘 있습니다.
+   */
+  tvList: HudSlot;
+  /** 손짓 안내 다시 보기. 터치 기기에만 있는 안내라 터치에서는 화면 띠의 작은 "?" 버튼, 데스크톱에서는 없음(키 안내 K가 그 몫) */
+  help: HudSlot;
+  /** Feed URL 버튼(줌인한 TV의 조작 띠, "영상 주소로 화면 바꾸기", Phase 17d) */
   feedUrl: HudSlot;
   /** 시기 진행 막대: 데스크톱은 눈금 다섯에 글자 다섯, 터치는 가는 선에 지금 시기 글자만 */
   rail: "full" | "thin";
@@ -32,11 +42,15 @@ export interface HudPlacement {
   youtubeMark: "bar";
 }
 
-/** 기기에 따라 HUD 항목을 어디에 둘지. 터치 기기는 부차적인 것을 메뉴 하나에 모아 장면을 넓게 남깁니다. */
+/**
+ * 기기에 따라 HUD 항목을 어디에 둘지. Phase 17c부터 메뉴 버튼이 없어, 부차적인 것은 키로만 열거나(상태 정보 I, TV 목록 M)
+ * 터치 기기에서는 뺍니다. 약관·개인정보 링크는 두 기기 모두 화면 띠에 남습니다.
+ */
 export function hudPlacement({ touch, pasteUrl }: HudPlacementInput): HudPlacement {
-  const feedUrl: HudSlot = !pasteUrl ? "hidden" : touch ? "menu" : "bar";
-  if (!touch) return { wordmark: "full", tagline: true, status: "bar", keys: "bar", legal: "bar", feedUrl, rail: "full", youtubeMark: "bar" };
-  return { wordmark: "mark", tagline: false, status: "menu", keys: "hidden", legal: "menu", feedUrl, rail: "thin", youtubeMark: "bar" };
+  const feedUrl: HudSlot = pasteUrl ? "bar" : "hidden";
+  const shared = { status: "keyboard", legal: "bar", tvList: "keyboard", feedUrl, youtubeMark: "bar" } as const;
+  if (!touch) return { ...shared, wordmark: "full", tagline: true, keys: "bar", help: "hidden", rail: "full" };
+  return { ...shared, wordmark: "mark", tagline: false, keys: "hidden", help: "bar", rail: "thin" };
 }
 
 export interface IdleTuning {

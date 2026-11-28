@@ -1,0 +1,6 @@
+# wrangler가 만드는 것과 로컬 비밀 값(만들지 않지만 실수로 생겨도 올라가지 않게)
+.wrangler/
+.dev.vars*
+node_modules/
+# 계정별 값(KV namespace id)이 든 실제 설정은 올리지 않습니다. wrangler.example.jsonc를 복사해 씁니다
+wrangler.jsonc

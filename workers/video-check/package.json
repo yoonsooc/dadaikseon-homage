@@ -1,0 +1,9 @@
+{
+  "name": "dadaikseon-video-check",
+  "private": true,
+  "type": "module",
+  "description": "붙여 넣은 YouTube 영상의 상태(아동용·임베드 여부)를 확인하는 Cloudflare Worker(Phase 17d). 의존성 없음.",
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  }
+}

@@ -9,8 +9,11 @@ const VIDEO_ID = /^[\w-]{11}$/;
 /** videos.list 한 번에 넣을 수 있는 ID 수(API 상한) */
 export const VIDEOS_BATCH = 50;
 
-/** 캐시 파일의 판 번호. 모양을 바꾸면 올립니다(다른 판의 캐시는 쓰지 않고 새로 받음). */
-export const SEARCH_CACHE_VERSION = 1;
+/**
+ * 캐시 파일의 판 번호. 모양이나 거르는 규칙을 바꾸면 올립니다(다른 판의 캐시는 쓰지 않고 새로 받음).
+ * 2(Phase 17c): 아동용 영상을 더는 빼지 않으므로, 아동용을 뺀 채 저장된 1판 캐시를 버리고 다시 받습니다.
+ */
+export const SEARCH_CACHE_VERSION = 2;
 
 /** 화면과 개인정보처리방침 판에 적는 전체 출처 이름: "검색어 'A' · 'B'의 결과". 검색어를 그대로 적고 꼬리표를 달지 않습니다. */
 /**
@@ -75,8 +78,9 @@ interface ApiVideo {
 
 /**
  * 검색 결과 ID(받은 차례)를 videos.list 응답(여러 번 나눠 받은 것)과 맞춰 화면에 쓸 수 있는 영상만 남깁니다.
- * 임베드할 수 없거나(`embeddable` true가 아님) 공개가 아니거나 아동용(`madeForKids` true)이면 뺍니다. videos.list에 없는 ID(지워진 영상 등)도 뺍니다.
- * 아동용 여부가 없으면 null로 두고(플레이어를 띄우지 않음, lib/youtubePolicy), 차례는 바꾸지 않습니다.
+ * 임베드할 수 없거나(`embeddable` true가 아님) 공개가 아니면 뺍니다. videos.list에 없는 ID(지워진 영상 등)도 뺍니다.
+ * 아동용(`madeForKids` true)은 Phase 17c부터 빼지 않고 그 값을 적어 둡니다(조회는 정책 III.E.4.j로 계속 함, 재생은 lib/youtubePolicy).
+ * 아동용 여부가 없으면 null로 두고(조회하지 못한 영상이라 플레이어를 띄우지 않음), 차례는 바꾸지 않습니다.
  * 제목은 videos.list의 snippet에서 씁니다(search.list의 제목은 HTML 이스케이프가 되어 옵니다).
  */
 export function playableVideos(ids: readonly string[], payloads: readonly unknown[]): TrendVideo[] {
@@ -91,7 +95,6 @@ export function playableVideos(ids: readonly string[], payloads: readonly unknow
     const item = byId.get(videoId);
     if (!item || item.status?.embeddable !== true || item.status.privacyStatus !== "public") continue;
     const madeForKids = typeof item.status.madeForKids === "boolean" ? item.status.madeForKids : null;
-    if (madeForKids === true) continue;
     const title = item.snippet?.title;
     out.push({ videoId, title: typeof title === "string" && title.trim() !== "" ? title.trim() : videoId, madeForKids });
   }

@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGridStore, type GridState } from "@/lib/store";
 import { feedAgeDays, madeForKidsIndex, type VideoFeed } from "@/lib/videoFeed";
-import { mayShowThumbnail } from "@/lib/youtubePolicy";
+import { checkedMadeForKids, mayShowThumbnail, type VideoStatus } from "@/lib/youtubePolicy";
 
 // 장면이 YouTube 정책 판정(lib/youtubePolicy)을 읽는 자리(Phase 14e).
 // - 영상 목록(VideoFeed)의 아동용 여부는 페이지마다 고정이라 모듈 값으로 둡니다. drei <Html>의 화면 DOM은 따로 된 React 루트라
@@ -20,9 +20,27 @@ export function registerFeed(feed: Pick<VideoFeed, "videos" | "fixed" | "fetched
   fresh = (feedAgeDays(feed.fetchedAt, Date.now()) ?? 0) < FEED_MAX_AGE_DAYS;
 }
 
-/** 영상의 아동용 여부. 목록에 없는 영상(붙여 넣은 주소)은 null(모름) */
+/** 붙여 넣은 영상마다 영상 확인 서버가 알려 준 상태(Phase 17d). 이 방문 동안만 메모리에 두고 저장하지 않습니다. */
+const checked = new Map<string, VideoStatus>();
+
+/** 붙여 넣은 영상의 상태를 넣습니다(UrlInputModal이 assignVideo 전에 부름, 그래야 그 TV가 다시 그릴 때 읽음). */
+export function registerCheckedVideo(videoId: string, status: VideoStatus): void {
+  checked.set(videoId, status);
+}
+
+/** 붙여 넣은 영상의 확인 결과(묻지 않았으면 undefined) */
+export function checkedStatusOf(videoId: string): VideoStatus | undefined {
+  return checked.get(videoId);
+}
+
+/**
+ * 영상의 아동용 여부. 목록의 영상은 빌드 때 조회한 값, 붙여 넣은 영상은 서버가 조회했고 임베드할 수 있을 때만 그 값
+ * (lib/youtubePolicy의 checkedEmbedAllowed). 그 밖에는 null(모름)이라 playbackAllowed·embedAllowed가 막습니다.
+ */
 export function madeForKidsOf(videoId: string): boolean | null {
-  return kids.get(videoId) ?? null;
+  const listed = kids.get(videoId);
+  if (typeof listed === "boolean") return listed;
+  return checkedMadeForKids(checked.get(videoId));
 }
 
 export const selectThumbnailsShown = (state: Pick<GridState, "era" | "shift" | "escape">) =>

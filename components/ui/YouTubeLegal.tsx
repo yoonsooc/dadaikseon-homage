@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { madeForKidsOf, selectThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { checkedStatusOf, madeForKidsOf, selectThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
 import { FEATURES } from "@/config/features";
 import { FUTURE_START } from "@/lib/eraTower";
 import { useGridStore } from "@/lib/store";
@@ -20,7 +20,7 @@ import {
 
 // YouTube API 서비스 정책을 지키는 화면 요소(Phase 14e). 사이트는 한 장짜리라 새 주소를 만들지 않고 모두 `/` 위의 판으로 둡니다.
 // - YouTubeMark: YouTube 로고(공식 "developed with YouTube", 고치지 않고 크기만 맞춤). 누르면 YouTube로 갑니다.
-// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관" 링크와 목록의 날짜("… 기준")
+// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관" 링크(데스크톱·터치 모두, Phase 17c)
 // - FocusedYouTube: 줌인한 YouTube TV 옆(HUD 아래 띠)의 로고·제목·YouTube에서 보기
 // - YouTubeNotice: 처음 온 방문자에게 한 번 보이는 한 줄 고지(닫으면 localStorage에 기억)
 // - PrivacyPanel: 주소 끝이 #privacy이면 열리는 개인정보처리방침 판. 어디서든 <a href="#privacy">로 엽니다.
@@ -58,34 +58,38 @@ function selectYouTubeOnScreen(state: Parameters<typeof selectThumbnailsShown>[0
 
 /** HUD 머리말 아래의 출처 표시와 늘 보이는 링크 */
 export function LegalLinks({
-  feed,
   linksClassName = "",
   markHeight = 64,
+  extra,
 }: {
-  feed: FeedInfo;
-  /** 링크 줄의 class. null이면 링크를 그리지 않습니다(터치 기기에서는 메뉴에 있음, Phase 16b). 로고는 이 값과 상관없이 늘 그립니다. */
+  /** 링크 줄의 class. null이면 링크를 그리지 않습니다. 로고는 이 값과 상관없이 늘 그립니다. Phase 17c부터 두 기기 모두 링크를 그립니다. */
   linksClassName?: string | null;
   markHeight?: number;
+  /** 링크 줄 끝에 붙일 것(터치 기기의 손짓 안내 "?" 버튼, Phase 17c). 줄을 하나 더 만들지 않아 머리말이 길어지지 않습니다. */
+  extra?: ReactNode;
 }) {
   const onScreen = useGridStore(selectYouTubeOnScreen);
   return (
     <div className="hud-legal flex flex-col items-end gap-1">
       {onScreen && (
         <div className="flex items-center gap-2">
-          <span className="hud-legal-caption" title={feedCaption(feed)}>
-            {feedCaption(feed, true)}
-          </span>
+          {/* 목록 이름(검색어)과 기준일은 HUD에 적지 않고 개인정보처리방침 판에만 적습니다(사용자 결정, Phase 17b 뒤). 출처 로고는 정책상 그대로 둡니다. */}
           <YouTubeMark href="https://www.youtube.com/" height={markHeight} />
         </div>
       )}
-      {linksClassName !== null && (
-      <p className={`hud-legal-links pointer-events-auto ${linksClassName}`}>
-        <a href={PRIVACY_HASH}>개인정보처리방침</a>
-        <span aria-hidden="true"> · </span>
-        <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
-          YouTube 약관
-        </a>
-      </p>
+      {(linksClassName !== null || extra) && (
+        <div className="flex items-center gap-2">
+          {linksClassName !== null && (
+            <p className={`hud-legal-links pointer-events-auto ${linksClassName}`}>
+              <a href={PRIVACY_HASH}>개인정보처리방침</a>
+              <span aria-hidden="true"> · </span>
+              <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
+                YouTube 약관
+              </a>
+            </p>
+          )}
+          {extra}
+        </div>
       )}
     </div>
   );
@@ -99,11 +103,19 @@ export function FocusedYouTube({ titleOf }: { titleOf: (videoId: string) => stri
   if (!focusedId || !findTv(focusedId) || screen?.kind !== "youtube" || !shown) return null;
   const href = youtubeWatchUrl(screen.videoId);
   const embeddable = embedAllowed(madeForKidsOf(screen.videoId));
+  const pasted = checkedStatusOf(screen.videoId) !== undefined;
   return (
     <div className="hud-plate hud-yt-focus pointer-events-auto flex items-center gap-3 px-3 py-2 normal-case">
       <YouTubeMark href={href} height={60} />
       <span className="hud-yt-title">{titleOf(screen.videoId) ?? screen.videoId}</span>
-      {!embeddable && <span className="text-studio-300">아동용 여부를 확인하지 못한 영상이라 여기서는 재생하지 않습니다.</span>}
+      {/* 재생하지 않는 영상: 목록에서 아동용 여부를 모르는 영상은 14e 문구 그대로, 붙여 넣었는데 서버가 상태를 확인하지 못했거나
+          임베드할 수 없다고 한 영상은 "확인할 수 없는 영상이라 YouTube에서 보기"(Phase 17d) */}
+      {!embeddable &&
+        (pasted ? (
+          <span className="text-studio-300">확인할 수 없는 영상이라</span>
+        ) : (
+          <span className="text-studio-300">아동용 여부를 확인하지 못한 영상이라 여기서는 재생하지 않습니다.</span>
+        ))}
       <a className="hud-yt-link" href={href} target="_blank" rel="noopener noreferrer">
         YouTube에서 보기 ↗
       </a>
@@ -197,6 +209,10 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
             TV를 줌인해 영상을 켜면 YouTube 임베드 플레이어가 열리고, 플레이어가 열릴 때 YouTube(Google)가 기본 사용자 정보(IP 주소, 브라우저 정보,
             본 영상, 쿠키 등)를 수집하고 공유합니다. 플레이어는 개인정보 보호 강화 모드(youtube-nocookie.com)로 엽니다.
           </li>
+          {/* Phase 17c: 아동용 여부는 계속 조회하되(정책 III.E.4.j), 아동용으로 지정된 영상도 목록에 두고 재생합니다. */}
+          <li>
+            YouTube가 아동용으로 지정한 영상도 목록에 넣어 같은 방식으로 임베드해 재생합니다. 이 사이트 자체는 추적·분석·광고를 하지 않습니다.
+          </li>
           <li>화면의 썸네일 그림은 YouTube 서버(i.ytimg.com)에서 바로 받아 오므로, 그 요청도 YouTube에 전달됩니다.</li>
           <li>
             Google이 정보를 다루는 방식은{" "}
@@ -214,6 +230,12 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
             데이터 지우기로 언제든 지울 수 있습니다.
           </li>
           {FEATURES.pasteUrl && <li>붙여 넣은 YouTube 주소(Feed URL)는 이 페이지 안에서만 쓰고 저장하지 않습니다.</li>}
+          {FEATURES.pasteUrl && (
+            <li>
+              붙여 넣은 영상의 ID는 그 영상의 상태(아동용·임베드 가능 여부)를 조회하려고 이 사이트의 영상 확인 서버(Cloudflare Worker)로
+              보냅니다. 그 밖의 것은 보내지 않습니다.
+            </li>
+          )}
         </ul>
         <h3>목록과 갱신</h3>
         <p>YouTube에서 받은 목록은 날마다 다시 받고, 30일이 넘은 목록은 쓰지 않습니다. 화면의 날짜는 목록을 받은 날입니다.</p>
@@ -230,7 +252,8 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
           <a href={GOOGLE_PRIVACY_URL} target="_blank" rel="noopener noreferrer">
             Google Privacy Policy
           </a>
-          . This site keeps only display preferences in your browser&apos;s localStorage and has no accounts or analytics.
+          . Videos designated as made for kids are also embedded and played the same way. This site itself does no tracking, analytics or
+          advertising; it keeps only display preferences in your browser&apos;s localStorage and has no accounts.
         </p>
       </div>
     </section>

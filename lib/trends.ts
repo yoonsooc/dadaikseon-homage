@@ -83,7 +83,7 @@ async function shareAcrossBuildWorkers(load: () => Promise<VideoFeed>): Promise<
   return videos;
 }
 
-/** 키가 없거나 실패했을 때의 목록. 아동용 여부는 모르므로(null) 플레이어를 띄우지 않고 썸네일만 보입니다. */
+/** 키가 없거나 실패했을 때의 목록. 고정 영상 조회로 아동용 여부를 안 영상은 재생하고, 모르면(null) 플레이어를 띄우지 않고 썸네일만 보입니다. */
 function fallbackFeed(fixed: TrendVideo[] = fixedVideos(new Map())): VideoFeed {
   const known = new Map(fixed.map((item) => [item.videoId, item.madeForKids]));
   return {
@@ -91,7 +91,7 @@ function fallbackFeed(fixed: TrendVideo[] = fixedVideos(new Map())): VideoFeed {
     source: "fallback",
     label: TRENDS.fallbackLabel,
     fetchedAt: null,
-    videos: FALLBACK_TRENDS.map((item) => ({ ...item, madeForKids: known.get(item.videoId) ?? null })).filter((item) => item.madeForKids !== true),
+    videos: FALLBACK_TRENDS.map((item) => ({ ...item, madeForKids: known.get(item.videoId) ?? null })),
     fixed,
   };
 }
@@ -175,12 +175,12 @@ async function fetchFeed(key: string): Promise<VideoFeed> {
       const shown = lists[index].filter((video) => used.has(video.videoId) && videos[used.get(video.videoId)!] === video).length;
       console.info(
         `[trends] 검색어 '${query}'(${TRENDS.regionCode}, safeSearch ${found[index].safeSearch}) ${found[index].ids.length}편 중 ` +
-          `임베드 가능·아동용 아님 ${lists[index].length}편, 탑에 ${shown}편 사용`,
+          `임베드 가능·공개 ${lists[index].length}편(아동용 ${lists[index].filter((video) => video.madeForKids === true).length}편 포함), 탑에 ${shown}편 사용`,
       );
     });
     console.info(
-      `[trends] 탑에 모두 ${videos.length}편, videos.list ${payloads.length}번, ` +
-        `고정 영상 ${fixed.length}편 중 아동용 아님 확인 ${fixed.filter((item) => item.madeForKids === false).length}편`,
+      `[trends] 탑에 모두 ${videos.length}편(아동용 ${videos.filter((video) => video.madeForKids === true).length}편), videos.list ${payloads.length}번, ` +
+        `고정 영상 ${fixed.length}편 중 아동용 여부 확인 ${fixed.filter((item) => item.madeForKids !== null).length}편`,
     );
     return {
       version: FEED_VERSION,

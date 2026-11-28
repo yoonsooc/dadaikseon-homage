@@ -57,7 +57,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <BootScreen />
         {/* 3D 캔버스는 화면에 고정되어 뒤에 깔리고, 그 위로 페이지(시기별 구획, app/page.tsx)가 스크롤됩니다. */}
         <SceneLoader gradients={gradients} feed={feed} />
-        <HudOverlay trends={feed.videos} feed={{ label: feed.label, shortLabel: feed.shortLabel, fetchedAt: feed.fetchedAt }} />
+        <HudOverlay trends={feed.videos} />
         {/* 개인정보처리방침(Phase 14e). 새 주소 없이 이 페이지의 #privacy로 여는 판이고, HUD가 잠긴 동안에도 열립니다. */}
         <PrivacyPanel feed={{ label: feed.label, shortLabel: feed.shortLabel, fetchedAt: feed.fetchedAt }} />
         {/* 스크롤 위치를 시기 진행률로 바꿔 스토어에 쓰고, 줌인·인트로 동안 스크롤을 잠그고, 오른쪽 진행 표시를 그립니다. */}

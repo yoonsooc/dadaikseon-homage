@@ -17,6 +17,13 @@ export const HUD_STORAGE_KEY = "grid-system:hud";
 /** 켜고 끄는 단축키(event.code). 걷기·시점·점프·줌인(lib/input), ESC·F(HudOverlay)가 쓰지 않는 키입니다. */
 export const HUD_TOGGLE_KEYS: Readonly<Record<string, keyof HudPrefs>> = { KeyI: "status", KeyK: "keys" };
 
+/**
+ * TV 빠른 목록(Monitors·TV TOWER)을 여닫는 키(event.code, Phase 17c). 보이는 메뉴 버튼이 없어져 키보드·화면 낭독기 사용자가
+ * 3D 조작 없이 TV에 닿는 길입니다. 위의 두 키, 걷기·시점·점프·줌인·깨기(lib/input), ESC·F와 겹치지 않습니다(hudPrefs.test).
+ * 열린 상태는 저장하지 않습니다.
+ */
+export const HUD_MENU_KEY = "KeyM";
+
 type StorageLike = Pick<Storage, "getItem" | "setItem">;
 
 /** 저장된 글자 → 설정. 모르는 값·깨진 JSON은 기본값으로 채웁니다. */

@@ -15,7 +15,7 @@ interface ApiVideo {
 
 /**
  * 임베드가 막혔거나 공개 상태가 아니거나 연령 제한이 걸린 영상은 iframe에서 재생되지 않으므로 뺍니다.
- * 아동용 영상(`status.madeForKids` true)도 뺍니다(Phase 14e, 정책 III.E.4.j). 값이 없으면 null로 적고 플레이어를 띄우지 않습니다.
+ * 아동용 여부(`status.madeForKids`, 정책 III.E.4.j)는 적어 두기만 하고 빼지 않습니다(Phase 17c). 값이 없으면 null로 적고 플레이어를 띄우지 않습니다.
  * 같은 영상이 두 번 나오면 한 번만 쓰고, limit개까지만 돌려줍니다.
  */
 export function parseMostPopular(payload: unknown, limit: number): TrendVideo[] {
@@ -31,7 +31,6 @@ export function parseMostPopular(payload: unknown, limit: number): TrendVideo[] 
     if (item.status?.embeddable !== true || item.status.privacyStatus !== "public") continue;
     if (item.contentDetails?.contentRating?.ytRating === "ytAgeRestricted") continue;
     const madeForKids = typeof item.status.madeForKids === "boolean" ? item.status.madeForKids : null;
-    if (madeForKids === true) continue;
     seen.add(videoId);
     const title = item.snippet?.title;
     videos.push({ videoId, title: typeof title === "string" && title.trim() !== "" ? title.trim() : videoId, madeForKids });

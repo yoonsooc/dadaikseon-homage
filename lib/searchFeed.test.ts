@@ -42,7 +42,7 @@ test("videos.list는 50개씩 차례대로 나눈다", () => {
   assert.deepEqual(batches([]), []);
 });
 
-test("아동용·임베드 불가·비공개·videos.list에 없는 영상은 빼고 검색 차례를 지킨다", () => {
+test("임베드 불가·비공개·videos.list에 없는 영상은 빼고 아동용은 남기며(Phase 17c) 검색 차례를 지킨다", () => {
   const ids = [id(5), id(1), id(2), id(3), id(4), id(6), id(7)];
   const payloads = [
     { items: [status(id(1)), status(id(2), { madeForKids: true }), status(id(3), { embeddable: false })] },
@@ -51,6 +51,7 @@ test("아동용·임베드 불가·비공개·videos.list에 없는 영상은 �
   assert.deepEqual(playableVideos(ids, payloads), [
     { videoId: id(5), title: `title ${id(5)}`, madeForKids: false },
     { videoId: id(1), title: `title ${id(1)}`, madeForKids: false },
+    { videoId: id(2), title: `title ${id(2)}`, madeForKids: true },
     // 아동용 여부를 모르면 남기되 null(플레이어를 띄우지 않음)
     { videoId: id(6), title: `title ${id(6)}`, madeForKids: null },
   ]);

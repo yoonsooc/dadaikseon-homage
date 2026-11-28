@@ -19,13 +19,14 @@ const feed = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-test("계약에 맞는 JSON을 읽고 아동용·중복·형식 오류를 뺀다(차례는 그대로)", () => {
+test("계약에 맞는 JSON을 읽고 중복·형식 오류를 빼며 아동용은 남긴다(Phase 17c, 차례는 그대로)", () => {
   const parsed = parseFeed(feed(), 10);
   assert.ok(parsed);
   assert.deepEqual(
     parsed.videos.map((video) => [video.videoId, video.title, video.madeForKids]),
     [
       ["aaaaaaaaaaa", "A", false],
+      ["bbbbbbbbbbb", "B", true],
       ["ccccccccccc", "ccccccccccc", null],
       ["ddddddddddd", "D", null],
     ],
@@ -64,7 +65,7 @@ test("아동용 여부 찾기는 목록과 고정 영상을 함께 본다", () =
   assert.equal(index.get("aaaaaaaaaaa"), false);
   assert.equal(index.get("eeeeeeeeeee"), false);
   assert.equal(index.get("ccccccccccc"), null);
-  assert.equal(index.has("bbbbbbbbbbb"), false);
+  assert.equal(index.get("bbbbbbbbbbb"), true);
   assert.equal(index.has("zzzzzzzzzzz"), false);
 });
 

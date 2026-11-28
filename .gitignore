@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# 공개 값만 든 빌드 설정(영상 확인 Worker 주소)은 올립니다
+!.env.production
 
 # vercel
 .vercel
@@ -45,3 +47,12 @@ next-env.d.ts
 
 # 에셋 원본 빌드 결과(Blender가 다시 만듦, assets-src/README.md)
 assets-src/build/
+
+# Cloudflare(wrangler) 로컬 파일. 저장소 루트에서 wrangler를 실수로 돌려 자동 설정이 만든 파일도 올라가지 않게
+# (docs/troubleshoot/1128-wrangler-pages-autoconfig.md). Worker 설정은 workers/*/wrangler.example.jsonc만 올립니다
+/wrangler.jsonc
+/wrangler.toml
+/open-next.config.ts
+/.open-next/
+.wrangler/
+.dev.vars*

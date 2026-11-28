@@ -14,6 +14,8 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // three.js에서 복사해 둔 KTX2 전사기(빌드된 라이브러리, assets-src/README.md)
     "public/basis/**",
+    // Cloudflare Worker(Phase 17d): 사이트 빌드·린트와 따로. 검사는 npm test가 workers/*/test를 node --test로 돌림
+    "workers/**",
   ]),
 ]);
 

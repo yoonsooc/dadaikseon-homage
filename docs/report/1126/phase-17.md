@@ -135,3 +135,133 @@ WebGL2(`?renderer=webgl`), 말풍선이 뜬 뒤 같은 자리: 화면 DOM이 탑
 ### 17b 뒤: 검색어를 환경 변수로
 
 사용자 결정으로 검색어를 코드 없이 바꿀 수 있게 했습니다. 빌드 환경 변수 `VIDEO_QUERIES`("|"나 줄바꿈으로 나눔)가 있으면 그것을, 없거나 비면 `config/trends.ts`의 기본값을 씁니다(`lib/searchFeed`의 `searchQueries`: 공백 제거, 겹친 것 빼기, 최대 5개·80자, 테스트). 매일 재빌드 워크플로는 저장소의 Actions 변수 `vars.VIDEO_QUERIES`를 넘깁니다. 검색어가 바뀌면 로컬 12시간 캐시는 검색어가 달라 쓰지 않습니다. 테스트 446개.
+- HUD에서 목록 이름·기준일을 빼고 개인정보처리방침 판에만 적음(사용자 결정). HUD에는 출처 로고만 남김.
+
+## 17c. 메뉴 버튼 없애기, 7c 판 키우기, 아동용 영상 허용
+
+사용자 요청 셋: 오른쪽 위 `≡ Menu`를 없애고, 7c의 질문·원문·크레딧 판을 크게 하고 상자 대신 가장자리가 흐려지는 어두운 면으로 바꾸고, 빌드 목록의 아동용 영상을 빼지 않고 재생합니다(안 A).
+
+### 1. 메뉴 버튼 없애기
+
+| 메뉴에 있던 것 | 지금 |
+| --- | --- |
+| Monitors · TV TOWER(빠른 TV 목록) | **키보드 전용**. `M`으로 열고 닫음(`lib/hudPrefs`의 `HUD_MENU_KEY`). 목록 `nav`("TV 빠른 목록")는 늘 DOM에 있고, Tab으로 포커스하면 오른쪽 위에 나타나는 "TV 목록으로 건너뛰기 M" 버튼(`hud-skip`, 평소에는 1px로 숨김)으로도 엽니다. 열면 첫 항목(누를 수 없으면 닫기 버튼)으로 포커스가 가고, `M`·`ESC`·닫기 버튼으로 닫으면 연 곳으로 포커스가 돌아옵니다 |
+| Settings: 상태 정보 | 버튼 없이 `I`만. 데스크톱의 `Status` 버튼도 없앰. 터치 기기는 끌 버튼이 없으므로, 예전 메뉴로 켜 둔 저장값이 있어도 꺼진 채 시작합니다(저장값은 고치지 않음) |
+| Settings: 개인정보처리방침 · YouTube 약관 | 두 기기 모두 YouTube 로고 아래 작은 글자로 늘 보임(정책, 14e). 터치는 글자 12px, 누르는 높이 44px |
+| Settings: Feed URL | `FEATURES.pasteUrl`이 꺼져 있어 그대로 없음. 켜면 두 기기 모두 조작 띠 |
+| Help: 손짓 안내 다시 보기 | 터치 기기만 있던 것이라 터치에서 링크 줄 끝의 작은 `?`(44px). 데스크톱은 키 안내(`K`)가 그 몫이고, 키 안내에 `M` TV list · `I` Status 두 줄을 더함 |
+
+- `lib/touchHud`: 자리 종류를 `bar | menu | hidden`에서 `bar | keyboard | hidden`으로 바꾸고 `tvList`·`help` 항목을 더했습니다. 테스트는 일부러 고쳤습니다: "어느 항목도 메뉴 자리에 가지 않음", "상태 정보·TV 목록은 키로만, 약관 링크는 두 기기 모두 화면 띠".
+- `M`은 걷기·시점·점프·줌인·깨기(`lib/input`의 `keyRole`이 null), `I`·`K`, `F`·`Escape`와 겹치지 않습니다(`lib/hudPrefs.test.ts`에 새 테스트). 불러오기·인트로·미래 장면·탈출 결말 중에는 받지 않습니다(HUD의 `inert`와 같은 조건).
+- 쓰지 않게 된 CSS(`.hud-menu-links`, `.hud-touch-only`)는 지웠습니다.
+
+| 데스크톱 HUD(7a, 메뉴·Status 버튼 없음, 키 안내에 M·I) | 휴대폰 HUD(7c, 판 닫힘 ▲, 로고 자리 아래 약관 링크와 ?) |
+| --- | --- |
+| ![](../assets/1126-phase-17-c-desktop-hud.jpg) | ![](../assets/1126-phase-17-c-phone-hud-closed.jpg) |
+
+### 2. 7c 판 키우기
+
+- **크기**: 데스크톱은 `top: --hud-top + 0.75rem`, `bottom: --hud-bottom + 4.75rem`(켜기·끄기 버튼 위)로 세로를 거의 다 쓰고, 좌우는 오른쪽 진행 표시(0.75rem + 6.5rem)를 비운 `8rem`씩, 폭은 최대 72rem입니다. 넓은 화면(64rem 이상, 정밀 포인터)에서는 질문·원문 | 출처·크레딧 두 열입니다. 휴대폰은 위 띠 아래(`--hud-top + 4.25rem`, 화살표 버튼 아래)부터 터치 버튼 바로 위까지이고 오른쪽은 진행 표시 폭을 비웁니다.
+- **휴대폰 `--final-bottom` 재측정**: 16b에서 터치 버튼을 78%로 줄인 뒤에도 판 아래는 줄이기 전 높이에 맞춰 있어, 판 아래와 가장 높은 버튼(깨기) 사이가 64px 비어 있었습니다. 버튼 위 끝이 화면 아래로부터 291px(390×844)임을 재고 `안전 영역 + 18.5rem`으로 바꿔 21px 여유로 줄였습니다.
+- **모양**: 테두리 상자를 없애고, 판 자체가 어두운 면(`rgb(6 7 11 / 0.84)`)입니다. 가로 가장자리는 배경 그라디언트(데스크톱 3rem, 휴대폰 1rem)가, 세로 가장자리는 `mask-image`(2.5rem / 1.75rem)가 투명하게 흐리므로, 판 안에서 스크롤하는 글도 위·아래 끝에서 서서히 사라집니다. 글은 늘 흐림 폭보다 안쪽에 섭니다. 안의 세 묶음은 상자(테두리·배경·`backdrop-filter`)를 벗었습니다. 흰 하늘 위에서도 면이 약 rgb(46 46 49)라 본문 대비 약 11:1(계산값)입니다. 판은 7c에서만 보이고 그때 YouTube 화면은 이미 우리 gradient라 정책의 "어둡게" 금지에 걸리지 않습니다(이전 판과 같음).
+- **켜기·끄기 버튼**: 글자 대신 삼각형 하나(`▲` + U+FE0E로 그림 문자 방지)를 CSS가 돌립니다(닫힘 ▲, 열림 ▼). 이름은 `aria-label` "질문 보기"·"질문 닫기", `aria-expanded`는 그대로이고, 칸은 44×44px입니다. 동작 줄이기에서는 돌지 않고 바로 바뀝니다(`transition: none`, 측정 `0s`).
+- 처음 빌드 뒤 브라우저에서 두 열의 왼쪽 묶음이 칸 높이만큼 늘어나 원문 문단 사이가 크게 벌어진 것을 보고, `align-items: start`와 `grid-template-rows: auto 1fr`로 고쳤습니다.
+
+| 데스크톱 7c 판 | 휴대폰 7c 판 |
+| --- | --- |
+| ![](../assets/1126-phase-17-c-final-desktop.jpg) | ![](../assets/1126-phase-17-c-final-phone.jpg) |
+
+### 3. 아동용 영상 허용(안 A)
+
+- 아동용 **조회**는 그대로입니다(정책 III.E.4.j): 검색 결과와 고정 영상 모두 `videos.list part=status`로 `madeForKids`를 받습니다.
+- 빌드 목록에서 아동용을 빼지 않습니다: `lib/searchFeed`의 `playableVideos`, `lib/videoFeed`의 `parseFeed`, 고정 목록 대체(`lib/trends`의 `fallbackFeed`), 쓰지 않지만 남겨 둔 `lib/trendList`의 `parseMostPopular`. 빼는 것은 임베드 불가·비공개·조회되지 않는 영상뿐입니다.
+- 재생: `lib/youtubePolicy`의 `embedAllowed`가 `madeForKids === false`에서 `typeof madeForKids === "boolean"`(조회한 영상)으로 바뀌었습니다. 조회하지 못한 영상(`null`, 붙여 넣은 주소 포함)은 여전히 재생하지 않고, Feed URL은 꺼진 채입니다(`FEATURES.pasteUrl = false`, Worker로 조회하는 일은 다음 Phase).
+- 개인정보처리방침 판에 한 줄을 더했습니다: "YouTube가 아동용으로 지정한 영상도 목록에 넣어 같은 방식으로 임베드해 재생합니다. 이 사이트 자체는 추적·분석·광고를 하지 않습니다." 영어 문단에도 같은 뜻을 더했습니다.
+- 로컬 캐시 판 번호 `SEARCH_CACHE_VERSION`을 1 → 2로 올려, 아동용을 뺀 채 저장된 캐시를 버리고 다시 받게 했습니다. 빌드 로그도 "임베드 가능·공개 n편(아동용 m편 포함)"으로 바꿨습니다.
+- 테스트는 일부러 고쳤습니다(아동용을 남기고 `true`로 적음, `embedAllowed(true)`·`playbackAllowed({madeForKids: true})`가 true, `null`은 여전히 false). 다른 단언은 느슨하게 하지 않았습니다.
+- **결과**: 새로 받은 목록에서 아동용은 **0편**입니다. 검색어 셋이 50 · 47 · 50편 모두 임베드 가능·공개였고 그중 아동용 표시가 없었습니다(탑 48편, 고정 영상 14편도 모두 아동용 아님). 17b와 목록이 같으므로 이번 변경은 지금 목록에는 드러나지 않고, 앞으로 검색어가 바뀌거나 결과에 아동용이 섞일 때 효과가 있습니다.
+
+### 4. 확인한 것
+
+| 항목 | 결과 |
+| --- | --- |
+| 테스트 | 446 → 448(`touchHud` 1 늘고 `hudPrefs`의 `M` 1). tsc·eslint 통과 |
+| 빌드 | 3번. 1번째는 캐시 판이 바뀌어 API로 새로 받음(약 304단위). 2번째는 브라우저에서 찾은 두 가지(터치 기기에서 끌 수 없는 상태 정보, 링크 글자 10.9px → 12px)를 고친 뒤, 3번째는 두 열 판의 문단 벌어짐과 휴대폰 판 아래 64px 빈틈을 고친 뒤입니다. 2·3번째는 캐시를 써서 API를 부르지 않음 |
+| 키 | 마지막 빌드 뒤 `grep -rlF`로 `out/` 0, `.next/` 0, 캐시 파일 0 |
+| 입력 배율 | 휴대폰 흉내에서 (200, 300)을 보내면 페이지가 (160, 240)을 받아 0.8배. 화살표 버튼은 보낼 좌표를 0.8로 나눠 탭했고, 닫힘("질문 보기", `aria-expanded=false`, 화살표 돌지 않음)을 확인 |
+| 데스크톱 HUD | 보이는 Menu·Status 버튼 0개. Tab 한 번에 건너뛰기 버튼이 148×44px로 오른쪽 위에 나타나고 `--hud-top`은 그대로. `M` → 목록 열림·포커스가 목록 안, 다시 `M` → 닫힘·포커스가 건너뛰기 버튼으로, `ESC`로도 닫힘, `I`로 상태 정보 켜고 끄기 |
+| 데스크톱 7c(페이지 1800×1125 CSS px, 이 프로필의 80% 확대) | `--hud-top` 117px, 판 324~1476 × 129~900(1152×771, 안에서 스크롤 1322/771), 버튼 878~922 × 904~948, `--hud-bottom` 149px. 판과 겹치는 HUD(머리말·이름표·키 안내·한 줄 안내·조작 띠·진행 표시) **0개**. 판과 안 묶음의 테두리 0px |
+| 휴대폰 7c(390×844) | `--hud-top` 108px, 버튼 129~173 × 124~168, 판 4~294 × 176~532(290×356), 가장 높은 터치 버튼 위 끝 553(21px 여유), 진행 표시 왼쪽 310. 겹침 **0개**, 가로 스크롤 없음 |
+| 휴대폰 HUD(7a) | 로고 271~374 × 56~69 바로 아래에 약관 링크 119~322 × 73~117(두 링크 모두 높이 44px, 12px)과 `?` 44×44. 상태 정보를 켠 저장값으로 열어도 상태 정보가 보이지 않음 |
+| WebGL2 | `?renderer=webgl&era=1`: 렌더러 webgl2, 판 보임, 겹침 0, 오류 없음. 기본 렌더러(WebGPU)도 오류 없음 |
+| 정적 HTML | `out/index.html`에 건너뛰기 버튼과 아동용 문장이 있고, `≡ Menu`·"빠른 메뉴"는 없음 |
+
+### 5. 못 한 것과 약한 곳
+
+- 실제 화면 낭독기(VoiceOver 등)로 건너뛰기 버튼과 목록을 들어 보지 않았습니다. 포커스 이동과 `aria-*`만 DOM으로 봤습니다.
+- 아동용 영상이 목록에 없어(0편) 아동용 영상의 실제 재생은 보지 못했습니다. 판정은 테스트로만 봤습니다.
+- 터치의 `?`가 손짓 안내를 여는 것은 브라우저에서 누르지 않았습니다(그리기와 크기만 확인). 실제 휴대폰, iOS Safari의 `mask-image`와 U+FE0E 화살표 모양도 보지 않았습니다.
+- 브라우저 확인은 계획(한 번, 스크린샷 3~4장)보다 늘었습니다: 1번째 확인에서 `__glide`로 7c에 간 판이 보이지 않아(옛 검증 도우미의 구간 표가 지금 구획과 맞지 않는 것으로 봄) 다시 `?era=1`로 열었고, 고친 뒤 7c 두 장을 다시 찍었습니다. 보고서에 쓴 것은 4장이고, "휴대폰 HUD와 약관 링크"와 "판 닫힘"은 한 장(휴대폰 7c, 판 닫힘)에 함께 담았습니다. 로고가 함께 보이는 휴대폰 HUD는 7a에서 DOM 수치로만 봤습니다.
+- 데스크톱에서 `?`에 해당하는 손짓 안내는 없습니다(안내 세 장이 모두 손짓이라). 키 안내 `K`가 그 몫입니다.
+
+## 17d. 붙여 넣은 주소를 확인하는 Worker(`/video`만)와 사이트 연결
+
+### 결정(사용자)
+
+- 영상 목록은 **빌드 때 검색**으로 둡니다. `/feed`도 Cron도 만들지 않습니다.
+- Worker는 **붙여 넣은 주소를 확인하는 데만** 씁니다: `GET /video?id=<11자리>`. YouTube 키는 Worker 비밀 변수에만 둡니다.
+- 사이트는 Worker가 상태를 확인해 준 영상만 재생합니다.
+- **아동용 영상도 허용**합니다(17c의 선택 A). 정책 III.E.4.j가 요구하는 것은 상태를 **조회하는 것**이고 사이트는 추적을 하지 않으므로, 재생 조건은 "아동용 아님"이 아니라 "상태를 알고(true·false) 임베드할 수 있음"입니다.
+
+### 만든 것
+
+**Worker**(`workers/video-check/`, 이름 `dadaikseon-video-check`, 의존성 없음)
+
+| 파일 | 내용 |
+| --- | --- |
+| `src/index.js` | `handle(request, env, { fetchImpl, now })`와 `export default { fetch }`. `/video`, `/health`, OPTIONS, 그 밖 404, GET 말고 405 |
+| `src/logic.js` | 순수 계산: ID 검사, 출처 맞추기(`*.`는 하위 도메인 한 칸), 하루 수 키 `count:YYYY-MM-DD`(UTC), `DAILY_LIMIT` 읽기, 응답 모양(boolean이 아니면 null), API 주소(키 없음) |
+| `test/worker.test.mjs` | 15개. KV와 fetch를 메모리 가짜로 바꿔 끝까지 검사(실제 API 호출 없음) |
+| `wrangler.jsonc` | `compatibility_date` 2026-11-28, KV `VIDEO_CACHE`의 id는 `REPLACE_WITH_VIDEO_CACHE_KV_NAMESPACE_ID`(배포 때 채움), vars `DAILY_LIMIT` "2000"·`ALLOWED_ORIGINS`. 비밀 값 없음 |
+| `package.json` | `"type": "module"`과 `test` 스크립트뿐. 이 폴더를 wrangler의 프로젝트 뿌리로 묶음 |
+| `README.md` | 엔드포인트, 배포 순서, 비용·할당량 |
+| `.gitignore` | `.wrangler/`, `.dev.vars*` |
+
+`/video?id=`의 흐름: 형식이 틀리면 400 → KV `v:<id>`(7일)에 있으면 그것 → 하루 수가 상한 이상이면 200 `{madeForKids:null, embeddable:null, limited:true}` → `videos.list?part=status`(1단위, `X-Goog-Api-Key` 헤더) → KV에 7일 두고 응답. API 실패·키 없음은 502 null들(보관 안 함), 찾지 못한 영상은 200 `found:false`(KV 1시간, 같은 ID로 할당량을 거듭 쓰지 않게). 상태를 받은 응답만 `Cache-Control: public, max-age=600`. 목록 밖 출처의 브라우저 요청은 API를 부르기 전에 403이고, Origin이 없는 요청(curl)은 하루 상한이 막습니다. KV에는 원자적 증가가 없어 상한은 어림입니다(README에 적음).
+
+**사이트**
+
+- `config/features.ts`: `VIDEO_CHECK_URL = normalizeCheckUrl(process.env.NEXT_PUBLIC_VIDEO_CHECK_URL)`, `FEATURES.pasteUrl = VIDEO_CHECK_URL !== null`. https만, 로컬 확인용 `http://localhost`·`127.0.0.1`만 예외.
+- `lib/videoCheck.ts`(새로): 주소 정리, 묻는 주소, 응답 읽기(다른 ID의 답·boolean 아닌 값은 모름), `fetchVideoStatus`(ID만, `credentials: "omit"`, `referrerPolicy: "no-referrer"`, 5초, 실패는 모두 모름).
+- `lib/youtubePolicy.ts`: `VideoStatus`, `checkedEmbedAllowed`(embeddable === true이고 `embedAllowed(madeForKids)`), `checkedMadeForKids`. 14e의 `playbackAllowed`·`embedAllowed`는 그대로이고, 붙여 넣은 영상은 `youtubeGate`의 `madeForKidsOf`가 `checkedMadeForKids`를 거쳐 그 판정에 들어갑니다. 판정 자리는 여전히 `lib/youtubePolicy` 하나입니다.
+- `components/canvas/youtubeGate.ts`: `registerCheckedVideo`·`checkedStatusOf`(이 방문 동안 메모리에만). 목록 값이 boolean이면 그것, 아니면 확인 결과.
+- `components/ui/HudOverlay.tsx`: 16b까지 늘 보이던 `▶ Feed URL`을 **줌인한 TV의 조작 띠, 전원 옆**의 `▶ 영상 주소로 화면 바꾸기`로 옮김(`<button>`이라 키보드로 닿음, `aria-haspopup="dialog"`). 설정이 없으면 그리지 않음.
+- `components/ui/UrlInputModal.tsx`: 적용하면 "영상 상태를 확인하는 중…" → 결과를 넣고 → `assignVideo`(결과를 먼저 넣어야 다시 그리는 TV가 읽음). 확인하는 동안 적용 버튼을 막음. 안내 문구를 바꿈.
+- `components/ui/YouTubeLegal.tsx`: 붙여 넣은 영상이 재생되지 않으면 "확인할 수 없는 영상이라 YouTube에서 보기 ↗". 목록에서 아동용 여부를 모르는 영상(고정 목록의 null)은 14e 문구 그대로(설정이 없을 때 지금과 같게). 개인정보처리방침 판에 설정이 있을 때만 "붙여 넣은 영상의 ID는 … 영상 확인 서버(Cloudflare Worker)로 보냅니다. 그 밖의 것은 보내지 않습니다."
+- 빼 두기: `tsconfig.json`의 `exclude`에 `workers`, `eslint.config.mjs`의 `globalIgnores`에 `workers/**`. `package.json`의 `test`에 `"workers/*/test/*.test.mjs"`.
+- 배포 설정: `.github/workflows/rebuild.yml`의 빌드 단계에 `NEXT_PUBLIC_VIDEO_CHECK_URL: ${{ vars.VIDEO_CHECK_URL }}`. `env.example`에 빈 줄.
+- 문서: `docs/feed-worker.md`(1단계를 1′ `/video`만으로 바꾸고 사용자 결정), `docs/deploy.md`(환경 변수 표, 새 8절), `README.md`, `PRD.md`, `AGENTS.md`.
+
+### 확인한 것
+
+- `npx tsc --noEmit`, `npx eslint .` 통과. `npm test` **469개 통과**(17c까지 448 + Worker 15 + `lib/videoCheck` 5 + `lib/youtubePolicy` 1). 기존 테스트는 고치지 않았습니다.
+- `npm run build` 한 번(설정 없음, 목록은 로컬 캐시 48편, API 호출 없음). 키 문자열이 든 파일 수(`grep -rlF`, 값은 셸 변수로만): `out/` 0, `.next/` 0, `workers/` 0.
+- wrangler는 한 번도 돌리지 않았습니다(배포·KV·Worker 만들기 없음).
+- 브라우저(ego-browser) 한 번:
+  - **설정 없음**(빌드 결과, 3211): 줌인한 TV의 조작 띠가 `⏻ 전원 끄기`·`⛶ Full`·`나가기` 셋뿐이고 붙여 넣기 버튼이 없음, 개인정보처리방침에 Worker 문장이 없음.
+  - **설정 있음**(`NEXT_PUBLIC_VIDEO_CHECK_URL=http://localhost:8799`로 `next dev -p 3212`, 빌드를 한 번만 하기 위해 개발 서버. 8799에는 저장소의 Worker `handle`을 Node `http`로 띄우고 KV는 메모리, YouTube API는 가짜): 필드 TV `mon-left`에 줌인하자 조작 띠에 `▶ 영상 주소로 화면 바꾸기`가 전원 옆에 나옴. 임베드 가능 영상(가짜 API가 `embeddable: true`)을 붙여 넣으면 Worker에 GET 한 번(Origin `http://localhost:3212`), 화면이 그 영상이 되고 "확인할 수 없는" 문구가 없음(= 재생 허용 판정). 임베드 불가 영상을 붙여 넣으면 HUD에 "확인할 수 없는 영상이라 YouTube에서 보기 ↗". 개인정보처리방침 판에 Worker 문장이 있음. 브라우저 밖 curl로 CORS(`Access-Control-Allow-Origin`, `Vary: Origin`, `Cache-Control: public, max-age=600`)도 봄. 이 확인용 Worker에만 출처 `http://localhost:3212`를 더했습니다(`wrangler.jsonc`는 3211 그대로).
+
+![설정 없음: 줌인한 TV의 조작 띠에 붙여 넣기 버튼이 없음](../assets/1126-phase-17-d-unset-zoomed.jpg)
+
+### 확인하지 못한 것
+
+- **붙여 넣은 영상의 플레이어(iframe)가 실제로 뜨는 것은 브라우저에서 보지 못했습니다.** 자동화 창에서 카메라 비행(`__grid.flight.active`)이 끝나지 않아 줌인 화면 DOM이 생기지 않았고, 개발 서버 쪽 스크린샷 두 장은 빈 화면이라 버렸습니다(가려진 창의 프레임 스로틀로 봄). 허용 판정은 DOM 문구와 `lib/youtubePolicy.test.ts`의 `playbackAllowed(… checkedMadeForKids(…))`로만 봤습니다.
+- 실제 Cloudflare Workers 런타임, 실제 KV, 실제 YouTube 응답(`status.madeForKids`가 늘 오는지)은 배포 전이라 보지 못했습니다. Worker는 Node 26의 `Request`·`Response`로만 돌렸습니다.
+- wrangler 4가 이 폴더에서 자동 설정 없이 `deploy`하는지는 돌려 보지 않았습니다(`wrangler.jsonc`에 `main`이 있어 돌 까닭은 없다고 봄).
+- Cloudflare 무료 플랜 한도 숫자(README)는 지금 문서로 다시 보지 않았습니다. 배포 전에 확인할 것으로 적었습니다.
+
+### 어긋남과 남은 일
+
+- `docs/deploy.md` 7절의 `videos` 설명이 "`madeForKids`가 true인 영상은 빠지고, false인 영상만 재생"으로 17c(아동용도 재생)와 어긋나 있어 고쳤습니다.
+- 작업하는 동안 `config/era.ts`(크레딧 문장 다듬기)가 이 작업과 상관없이 바뀌었습니다(15:01). 손대지 않고 그대로 두었습니다.
+- 배포는 사용자 승인 뒤: `workers/video-check/README.md`의 순서(KV 만들기 → id 넣기 → `deploy` → `secret put` → `/health`) 다음, Pages·Actions 변수 `VIDEO_CHECK_URL`에 Worker 주소를 넣고 다시 빌드. 그 뒤 실제 영상으로 붙여 넣기 재생을 한 번 봅니다.

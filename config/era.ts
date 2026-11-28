@@ -281,10 +281,10 @@ export const ERA_CREDITS = {
   ],
   creditsTitle: "만든 것과 쓴 것",
   credits: [
-    "3D 모델(CRT 다섯 크기, LCD, 봇 「방울」, 2026 화면, 안테나, 캐릭터 「숨은 나」, 군중과 GUIDE)과 화면 그림(gradient, 시험 신호, 노이즈 장면, 탑 전체 그림 세 장)은 이 프로젝트에서 만들었습니다(Blender 스크립트와 코드).",
-    "일부 화면의 영상: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube에서 검색어 'AI generated video', 'AI 영상', '정치 뉴스'로 찾은 영상의 썸네일(사이트를 만들 때 검색한 결과를 받은 차례대로, 저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰고, 썸네일과 플레이어는 고치거나 덮지 않습니다.",
-    "바닥과 벽 질감(Phase 14b): Poly Haven의 concrete_floor_worn_001(https://polyhaven.com/a/concrete_floor_worn_001), blue_metal_plate(https://polyhaven.com/a/blue_metal_plate) 텍스처, 모두 CC0. 줄눈, 테라초, 미장, 미끄럼 방지 결은 코드로 만들었습니다.",
-    "라이브러리: three.js, React Three Fiber, drei(Poimandres), Rapier(Dimforge), @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer.",
-    "글꼴: Michroma, IBM Plex Mono(Google Fonts).",
+    "3D 모델은 이 프로젝트에서 만들었습니다. CRT 다섯 크기, LCD, 봇 「방울」, 2026 화면과 안테나, 캐릭터 「숨은 나」, 군중, GUIDE가 포함됩니다. gradient, 시험 신호, 노이즈 장면과 탑 전체 그림 세 장도 직접 그렸습니다(Blender 스크립트와 코드).",
+    "화면에 들어간 영상은 Blender Studio(Blender Foundation)의 오픈 무비와 YouTube 영상입니다. 오픈 무비는 작품별 크리에이티브 커먼즈 저작자 표시 조건을 따릅니다. YouTube 영상은 'AI generated video', 'AI 영상', '정치 뉴스' 검색 결과에서 가져온 썸네일과 임베드 플레이어로 표시하며, 저작권은 각 게시자에게 있습니다. 사이트 제작 시 검색 결과를 받은 순서대로 노출합니다. YouTube API Services를 사용하고 썸네일이나 플레이어를 수정하거나 덮지 않습니다.",
+    "바닥과 벽의 바탕 질감은 Poly Haven의 concrete_floor_worn_001(https://polyhaven.com/a/concrete_floor_worn_001)과 blue_metal_plate(https://polyhaven.com/a/blue_metal_plate)을 사용했습니다(CC0). 줄눈, 테라초, 미장과 미끄럼 방지 결은 코드로 만들었습니다(Phase 14b).",
+    "사용한 라이브러리: three.js, React Three Fiber, drei(Poimandres), Rapier(Dimforge), @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer.",
+    "글꼴: Michroma와 IBM Plex Mono(Google Fonts).",
   ],
 } as const;

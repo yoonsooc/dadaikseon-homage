@@ -27,6 +27,8 @@ jobs:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
           # 검색어를 코드 없이 바꾸려면 저장소의 Actions 변수(vars) VIDEO_QUERIES에 "검색어1|검색어2|검색어3"을 넣습니다. 없으면 config/trends.ts 기본값
           VIDEO_QUERIES: ${{ vars.VIDEO_QUERIES }}
+          # 붙여 넣은 주소를 확인하는 Worker의 공개 주소(비밀 아님, Phase 17d). 없으면 빈 값이라 붙여 넣기 기능이 꺼진 채 빌드(docs/deploy.md 8절)
+          NEXT_PUBLIC_VIDEO_CHECK_URL: ${{ vars.VIDEO_CHECK_URL }}
       - name: 빌드 결과에 키 문자열이 없는지 확인
         run: |
           if [ -n "$K" ] && grep -rqF "$K" out; then echo "API key found in out/"; exit 1; fi

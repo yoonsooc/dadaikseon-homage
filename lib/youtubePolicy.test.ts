@@ -4,6 +4,8 @@ import { NOISE_START, QUIET_START } from "./noise.ts";
 import {
   PLAYER_FIT_SLACK,
   PLAYER_MIN_PX,
+  checkedEmbedAllowed,
+  checkedMadeForKids,
   embedAllowed,
   mayShowThumbnail,
   playbackAllowed,
@@ -36,22 +38,51 @@ test("깨기·노이즈가 시작되는 경계는 7b의 시작이다", () => {
   assert.equal(mayShowThumbnail({ ...calm, progress: 0.5 }, 0.5), false);
 });
 
-test("아동용이 아님이 확인된 영상만 플레이어를 띄운다", () => {
+test("아동용 여부를 조회한 영상만 플레이어를 띄운다(아동용도 띄움, Phase 17c)", () => {
   assert.equal(embedAllowed(false), true);
-  assert.equal(embedAllowed(true), false);
+  assert.equal(embedAllowed(true), true);
   assert.equal(embedAllowed(null), false);
   assert.equal(embedAllowed(undefined), false);
 });
 
-test("플레이어는 줌인한 TV에서, 켠 영상이고, 효과가 없고, 크기가 되고, 아동용이 아닐 때만", () => {
+test("플레이어는 줌인한 TV에서, 켠 영상이고, 효과가 없고, 크기가 되고, 아동용 여부를 조회했을 때만", () => {
   const ok = { focused: true, streaming: true, thumbnails: true, madeForKids: false, fits: true };
   assert.equal(playbackAllowed(ok), true);
   for (const key of ["focused", "streaming", "thumbnails", "fits"] as const) {
     assert.equal(playbackAllowed({ ...ok, [key]: false }), false, key);
   }
-  assert.equal(playbackAllowed({ ...ok, madeForKids: true }), false);
+  // 아동용 영상도 재생(Phase 17c): 추적·분석·광고가 없고 youtube-nocookie.com
+  assert.equal(playbackAllowed({ ...ok, madeForKids: true }), true);
   // 붙여 넣은 주소(아동용 여부를 모름)는 띄우지 않음
   assert.equal(playbackAllowed({ ...ok, madeForKids: null }), false);
+});
+
+test("붙여 넣은 영상은 서버가 상태를 조회했고 임베드할 수 있을 때만 재생(Phase 17d)", () => {
+  // 아동용 여부가 true·false로 조회됐고 embeddable === true일 때만
+  assert.equal(checkedEmbedAllowed({ madeForKids: false, embeddable: true }), true);
+  assert.equal(checkedEmbedAllowed({ madeForKids: true, embeddable: true }), true);
+  // 임베드 불가, 모름(상한·실패·찾지 못함), 묻지 않음
+  for (const status of [
+    { madeForKids: false, embeddable: false },
+    { madeForKids: true, embeddable: false },
+    { madeForKids: false, embeddable: null },
+    { madeForKids: null, embeddable: true },
+    { madeForKids: null, embeddable: null },
+    null,
+    undefined,
+  ]) {
+    assert.equal(checkedEmbedAllowed(status), false, JSON.stringify(status));
+    assert.equal(checkedMadeForKids(status), null, JSON.stringify(status));
+  }
+  assert.equal(checkedMadeForKids({ madeForKids: true, embeddable: true }), true);
+  assert.equal(checkedMadeForKids({ madeForKids: false, embeddable: true }), false);
+  // 판정은 playbackAllowed 한 곳을 지남: 임베드 불가면 아동용 여부를 알아도 띄우지 않음
+  const ok = { focused: true, streaming: true, thumbnails: true, fits: true };
+  assert.equal(playbackAllowed({ ...ok, madeForKids: checkedMadeForKids({ madeForKids: false, embeddable: true }) }), true);
+  assert.equal(playbackAllowed({ ...ok, madeForKids: checkedMadeForKids({ madeForKids: false, embeddable: false }) }), false);
+  assert.equal(playbackAllowed({ ...ok, madeForKids: checkedMadeForKids({ madeForKids: null, embeddable: null }) }), false);
+  // 효과·크기 규칙(14e)은 붙여 넣은 영상에도 그대로
+  assert.equal(playbackAllowed({ ...ok, fits: false, madeForKids: checkedMadeForKids({ madeForKids: true, embeddable: true }) }), false);
 });
 
 test("플레이어 최소 크기 200×200과 경계의 여유", () => {

@@ -7,7 +7,7 @@ import { NPC } from "@/config/npc";
 import { ORIGINAL_TOWER } from "@/config/originalTower";
 import type { TrendVideo } from "@/config/trends";
 import { canFullscreen, focusedScreenElement, isScreenFullscreen } from "@/lib/fullscreen";
-import { HUD_TOGGLE_KEYS, readHudPrefs, writeHudPrefs, type HudPrefs } from "@/lib/hudPrefs";
+import { HUD_MENU_KEY, HUD_TOGGLE_KEYS, readHudPrefs, writeHudPrefs, type HudPrefs } from "@/lib/hudPrefs";
 import { isTyping } from "@/lib/input";
 import { FUTURE_START } from "@/lib/eraTower";
 import { describeReasons } from "@/lib/load";
@@ -19,12 +19,11 @@ import { useGridNavigation } from "@/lib/useGridNavigation";
 import { guideLine } from "@/lib/escape";
 import { ContextHint, LockBanner, Onboarding, useGuideWords, useTouch } from "./HudHelp";
 import { TouchControls } from "./TouchControls";
-import { FocusedYouTube, LegalLinks, YouTubeNotice, type FeedInfo } from "./YouTubeLegal";
+import { FocusedYouTube, LegalLinks, YouTubeNotice } from "./YouTubeLegal";
 import { usePlayerCover } from "@/components/canvas/youtubeGate";
 import { UrlInputModal } from "./UrlInputModal";
 import { FEATURES } from "@/config/features";
 import { hudPlacement, type HudPlacement, type HudSlot } from "@/lib/touchHud";
-import { PRIVACY_HASH, YOUTUBE_TERMS_URL } from "@/lib/youtubePolicy";
 
 const pad = (value: number) => String(value).padStart(2, "0");
 const signed = (value: number) => `${value < 0 ? "-" : "+"}${Math.abs(value).toFixed(1).padStart(4, "0")}`;
@@ -73,12 +72,11 @@ function slotClass(key: SlotKey, slot: HudSlot): string | null {
   const coarse = PLACE_COARSE[key] === slot;
   return fine && coarse ? "" : fine ? "hud-fine-only" : coarse ? "hud-coarse-only" : null;
 }
-const STATUS_BAR = slotClass("status", "bar");
-const STATUS_MENU = slotClass("status", "menu");
 const LEGAL_BAR = slotClass("legal", "bar");
-const LEGAL_MENU = slotClass("legal", "menu");
 const FEED_BAR = slotClass("feedUrl", "bar");
-const FEED_MENU = slotClass("feedUrl", "menu");
+const HELP_BAR = slotClass("help", "bar");
+// 상태 정보(I)와 TV 목록(M)은 두 기기 모두 키로만 엽니다(Phase 17c). 자리를 바꾸면 여기서 막아 HUD에 버튼을 다시 그리지 않게 합니다.
+const TV_LIST_KEYBOARD = slotClass("tvList", "keyboard") === "";
 const TAGLINE = PLACE_FINE.tagline && PLACE_COARSE.tagline ? "" : PLACE_FINE.tagline ? "hud-fine-only" : PLACE_COARSE.tagline ? "hud-coarse-only" : null;
 
 /** HUD가 화면 위·아래에서 차지하는 높이를 <html>의 --hud-top·--hud-bottom(px)에 적습니다. 자막이 이 값으로 HUD를 피해 섭니다(globals.css). */
@@ -109,15 +107,14 @@ function useHudInsets(top: RefObject<HTMLElement | null>, bottom: RefObject<HTML
 interface HudOverlayProps {
   /** 타워의 Trend 영상. 화면 상태를 적을 때 제목을 찾는 데 씁니다. */
   trends: TrendVideo[];
-  /** 영상 목록의 출처 이름과 받은 시각(출처 표시 "… 기준") */
-  feed: FeedInfo;
 }
 
 /**
- * 3D 장면 위에 얹는 2D HUD. 컨테이너는 포인터를 통과시키고 버튼과 메뉴만 받습니다.
- * 빠른 메뉴는 3D 조작 없이 TV에 닿는 경로이므로, 닫혀 있어도 DOM에는 항상 있습니다.
+ * 3D 장면 위에 얹는 2D HUD. 컨테이너는 포인터를 통과시키고 버튼과 링크만 받습니다.
+ * TV 빠른 목록은 3D 조작 없이 TV에 닿는 경로이므로, 닫혀 있어도 DOM에는 항상 있습니다. 보이는 버튼은 없고(Phase 17c)
+ * M 키와 키보드 포커스에서만 나타나는 건너뛰기 버튼으로 엽니다.
  */
-export function HudOverlay({ trends, feed }: HudOverlayProps) {
+export function HudOverlay({ trends }: HudOverlayProps) {
   const hoveredId = useGridStore((state) => state.hoveredId);
   const nearbyId = useGridStore((state) => state.nearbyId);
   const blockedId = useGridStore((state) => state.blockedId);
@@ -160,8 +157,9 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
   const bottomRef = useRef<HTMLElement>(null);
   useHudInsets(topRef, bottomRef);
   const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLElement>(null);
   const [urlModalOpen, setUrlModalOpen] = useState(false);
-  // 메뉴·Feed URL 대화상자·손짓 안내가 열려 있는 동안은 줌인한 YouTube 플레이어를 내립니다(판이 플레이어 앞에 오지 않게, Phase 14e).
+  // TV 목록·Feed URL 대화상자·손짓 안내가 열려 있는 동안은 줌인한 YouTube 플레이어를 내립니다(판이 플레이어 앞에 오지 않게, Phase 14e).
   usePlayerCover(menuOpen || urlModalOpen || onboardingOpen);
   const menuId = useId();
   /** 전체 화면이 마지막으로 풀린 시각. 같은 ESC가 줌인까지 풀어 버리지 않게 하는 데 씁니다. */
@@ -188,11 +186,15 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
           : "Zoom in at a screen";
   const targetScreen = useGridStore((state) => (target ? state.screens[target.id] : undefined));
   const focusedOff = useGridStore((state) => (focusedId ? state.screens[focusedId]?.kind === "off" : false));
-  // 걷는 동안 Feed URL을 누르면 바로 앞의 TV를, 없으면 대화상자에서 필드 TV를 고릅니다.
+  // Feed URL의 대상: Phase 17d부터 버튼이 줌인한 TV의 조작 띠에만 있어 늘 그 TV입니다(nearby·고르기는 대화상자가 따로 열릴 때를 위해 남김).
   const feedTarget = focused ?? nearby ?? null;
 
   useEffect(() => {
-    setHud(readHudPrefs(localStore));
+    const saved = readHudPrefs(localStore);
+    // 손가락 기기에는 상태 정보를 켜고 끌 버튼이 없습니다(Phase 17c, I 키만). 예전 메뉴로 켜 둔 값이 남아 끌 수 없게 되지 않도록
+    // 터치 기기에서는 처음에 늘 끈 채로 시작합니다(저장된 값은 고치지 않음). 키보드를 붙인 태블릿은 I로 켤 수 있습니다.
+    const coarse = typeof window.matchMedia === "function" && window.matchMedia("(pointer: coarse)").matches;
+    setHud(coarse ? { ...saved, status: false } : saved);
   }, [setHud]);
 
   /** 상태 정보(I)·키 안내(K) 켜고 끄기. 저장에 실패해도(저장소 차단) 이번 방문 동안은 화면에 그대로 반영됩니다. */
@@ -263,6 +265,12 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
         if (!useGridStore.getState().focusedId) return;
         event.preventDefault();
         toggleFull();
+      } else if (event.code === HUD_MENU_KEY && TV_LIST_KEYBOARD && !event.repeat && !isTyping(event.target)) {
+        // TV 빠른 목록(Phase 17c). HUD가 숨거나 막힌 동안(불러오기·인트로·미래 장면·탈출 결말)에는 받지 않습니다(HUD의 inert와 같음).
+        const state = useGridStore.getState();
+        if (state.stage !== "ready" || state.shift !== "idle" || state.escape === "running") return;
+        event.preventDefault();
+        setMenuOpen((open) => !open);
       } else if (Object.hasOwn(HUD_TOGGLE_KEYS, event.code) && !event.repeat && !isTyping(event.target)) {
         // HUD가 숨어 있는 동안(불러오기·인트로)에는 받지 않습니다.
         if (useGridStore.getState().stage !== "ready") return;
@@ -272,6 +280,21 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [menuOpen, stepBack, toggleFull, toggleHud]);
+
+  // TV 목록을 열면 첫 항목(누를 수 없으면 목록 자체)으로 포커스를 옮겨 키보드로 바로 고르게 합니다.
+  // 닫히면 포커스가 목록 안에 있었을 때만 연 곳으로 되돌립니다(숨은 목록에 포커스가 남아 길을 잃지 않게).
+  useEffect(() => {
+    if (!menuOpen) return;
+    const nav = menuRef.current;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const first = nav?.querySelector<HTMLButtonElement>("button:not(:disabled)");
+    (first ?? nav)?.focus({ preventScroll: true });
+    return () => {
+      const active = document.activeElement;
+      const lost = !active || active === document.body || (nav?.contains(active) ?? false);
+      if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [menuOpen]);
 
   return (
     <div
@@ -287,6 +310,20 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
       <header className={`flex flex-col items-end gap-2 text-right ${full === "pose" ? "invisible" : ""}`}>
         {/* 이 묶음의 아래 끝이 --hud-top입니다(터치 기기에서 자막이 그 아래에 섬). 열린 메뉴는 자막 위를 덮으므로 넣지 않습니다. */}
         <div ref={topRef} className="flex flex-col items-end gap-2">
+          {/* TV 목록 건너뛰기 버튼(Phase 17c): 평소에는 보이지 않고, Tab으로 포커스하면 나타납니다. 화면 낭독기와 키보드 사용자가
+              3D 조작 없이 TV에 닿는 길입니다(M 키와 같음). 자리를 차지하지 않도록 머리말 흐름 밖(absolute)에 섭니다. */}
+          {TV_LIST_KEYBOARD && (
+            <button
+              type="button"
+              className="hud-skip pointer-events-auto"
+              aria-expanded={menuOpen}
+              aria-controls={menuId}
+              aria-keyshortcuts="M"
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              {menuOpen ? "TV 목록 닫기" : "TV 목록으로 건너뛰기"} <kbd>M</kbd>
+            </button>
+          )}
           {/* 사이트 이름. 누르면 줌인을 풀고 페이지 맨 위(첫 시기)로 돌아갑니다. */}
           <button
             type="button"
@@ -310,36 +347,30 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
           {TAGLINE !== null && (
             <p className={`hud-rule font-mono text-[0.65rem] tracking-[0.28em] text-studio-100 uppercase ${TAGLINE}`}>{SITE.tagline}</p>
           )}
-          {/* YouTube 출처 표시(썸네일이 보이는 동안 로고와 목록 날짜)와 개인정보처리방침·YouTube 약관 링크(Phase 14e).
-              로고는 어느 기기에서도 이 띠에 남고, 터치 기기의 링크는 메뉴로 갑니다(Phase 16b). */}
-          <LegalLinks feed={feed} linksClassName={LEGAL_BAR} markHeight={touch ? 52 : 64} />
-          <div className="flex gap-2">
-            {/* 상태 정보 켜고 끄기(I). 기본은 끔이고 선택은 이 브라우저에 남습니다(lib/hudPrefs). 터치 기기에서는 메뉴 안에 있습니다. */}
-            {STATUS_BAR !== null && (
-            <button
-              type="button"
-              className={`hud-toggle ${STATUS_BAR}`}
-              aria-pressed={hud.status}
-              aria-keyshortcuts="I"
-              title={hud.status ? "상태 정보 숨기기 (I)" : "상태 정보 보기 (I)"}
-              onClick={(event) => {
-                if (event.detail > 0) event.currentTarget.blur();
-                toggleHud("status");
-              }}
-            >
-              Status <kbd>I</kbd>
-            </button>
-            )}
-            <button
-              type="button"
-              className="hud-toggle"
-              aria-expanded={menuOpen}
-              aria-controls={menuId}
-              onClick={() => setMenuOpen((open) => !open)}
-            >
-              {menuOpen ? "× Close" : "≡ Menu"}
-            </button>
-          </div>
+          {/* YouTube 출처 표시(썸네일이 보이는 동안 로고)와 개인정보처리방침·YouTube 약관 링크(Phase 14e).
+              로고와 링크 모두 어느 기기에서도 이 띠에 남습니다(Phase 17c: 메뉴가 없어져 터치 기기의 링크도 로고 아래 작은 글자). */}
+          {/* 손짓 안내 다시 보기(터치 기기만, Phase 17c): 메뉴 대신 링크 줄 끝의 작은 "?" 하나. 데스크톱은 키 안내(K)가 그 몫이고,
+              상태 정보는 버튼 없이 I 키로만 켜고 끕니다. */}
+          <LegalLinks
+            linksClassName={LEGAL_BAR}
+            markHeight={touch ? 52 : 64}
+            extra={
+              HELP_BAR !== null && (
+                <button
+                  type="button"
+                  className={`hud-toggle hud-help ${HELP_BAR}`}
+                  aria-label="손짓 안내 다시 보기"
+                  title="손짓 안내 다시 보기"
+                  onClick={(event) => {
+                    if (event.detail > 0) event.currentTarget.blur();
+                    setOnboardingOpen(true);
+                  }}
+                >
+                  <span aria-hidden="true">?</span>
+                </button>
+              )
+            }
+          />
           {/* 상태 정보: 칩을 나열하지 않고 판 하나에 두 줄로 묶습니다. 부하 초과는 이것을 숨겨도 배경(붉은 층)과 아래 알림으로 알립니다. */}
           {hud.status && (
             <ul className="hud-status" aria-label="시스템 상태">
@@ -395,7 +426,15 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
           </div>
         </div>
 
-        <nav id={menuId} hidden={!menuOpen} aria-label="빠른 메뉴" className="hud-plate hud-menu pointer-events-auto">
+        {/* TV 빠른 목록(Phase 17c: 키보드 전용). M 키나 건너뛰기 버튼으로 열고, M·ESC·닫기 버튼으로 닫습니다. */}
+        <nav
+          ref={menuRef}
+          id={menuId}
+          hidden={!menuOpen}
+          tabIndex={-1}
+          aria-label="TV 빠른 목록"
+          className="hud-plate hud-menu pointer-events-auto"
+        >
           <section>
             <h2>Monitors</h2>
             {!future && <p className="hud-menu-note">미래 시기(스크롤 끝)에서 열립니다</p>}
@@ -437,66 +476,9 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               </li>
             </ul>
           </section>
-          {/* 터치 기기에서 화면 띠 대신 메뉴에 모은 것(Phase 16b): 상태 정보, Feed URL(켜져 있을 때), 개인정보처리방침·YouTube 약관 */}
-          {(STATUS_MENU !== null || LEGAL_MENU !== null || FEED_MENU !== null) && (
-            <section className="hud-coarse-only">
-              <h2>Settings</h2>
-              <ul>
-                {STATUS_MENU !== null && (
-                  <li>
-                    <button type="button" className={`hud-menu-item ${STATUS_MENU}`} aria-pressed={hud.status} onClick={() => toggleHud("status")}>
-                      <span className="text-white">상태 정보 {hud.status ? "숨기기" : "보기"}</span>
-                      <span>Render · Load · 위치</span>
-                    </button>
-                  </li>
-                )}
-                {FEED_MENU !== null && (
-                  <li>
-                    <button
-                      type="button"
-                      className={`hud-menu-item ${FEED_MENU}`}
-                      disabled={locked}
-                      onClick={() => {
-                        setMenuOpen(false);
-                        setUrlModalOpen(true);
-                      }}
-                    >
-                      <span className="text-white">▶ Feed URL</span>
-                      <span>영상 주소로 화면 바꾸기</span>
-                    </button>
-                  </li>
-                )}
-                {LEGAL_MENU !== null && (
-                  <li className={`hud-menu-links ${LEGAL_MENU}`}>
-                    <a href={PRIVACY_HASH} onClick={() => setMenuOpen(false)}>
-                      개인정보처리방침
-                    </a>
-                    <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
-                      YouTube 약관 ↗
-                    </a>
-                  </li>
-                )}
-              </ul>
-            </section>
-          )}
-          <section className="hud-touch-only">
-            <h2>Help</h2>
-            <ul>
-              <li>
-                <button
-                  type="button"
-                  className="hud-menu-item"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setOnboardingOpen(true);
-                  }}
-                >
-                  <span className="text-white">손짓 안내 다시 보기</span>
-                  <span>걷기 · 둘러보기 · 시기</span>
-                </button>
-              </li>
-            </ul>
-          </section>
+          <button type="button" className="hud-menu-close" onClick={() => setMenuOpen(false)}>
+            닫기 <kbd>M</kbd> · <kbd>ESC</kbd>
+          </button>
         </nav>
       </header>
 
@@ -580,6 +562,15 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               <kbd>C</kbd>
               <span>{interactHint}</span>
             </li>
+            {/* 보이는 버튼이 없는 키(Phase 17c): TV 빠른 목록 M, 상태 정보 I. 키 안내가 그 도움말을 겸합니다. */}
+            <li title="TV 빠른 목록 열기·닫기 (3D 조작 없이 TV로)">
+              <kbd>M</kbd>
+              <span>TV list</span>
+            </li>
+            <li title="상태 정보 보기·숨기기">
+              <kbd>I</kbd>
+              <span>Status</span>
+            </li>
             {/* 깨기: 7b·7c에서 탑 화면 앞이나 안테나에서 X를 길게(깨기 0.9초, 끊기 1.5초: lib/escape의 holdSecondsFor). 대상이 없으면 흐리게 */}
             {future && (
               <li data-active={breakable && !occupied ? "true" : undefined} title="길게 눌러 깨기. 안테나에서는 신호 끊기">
@@ -604,15 +595,18 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               ⏻ {focusedOff ? "전원 켜기" : "전원 끄기"}
             </button>
           )}
-          {/* Feed URL: 붙여 넣은 영상은 Phase 14e부터 재생하지 않아(아동용 여부를 서버 없이 확인할 수 없음) FEATURES.pasteUrl로 끔(Phase 16b) */}
-          {FEED_BAR !== null && (
+          {/* 영상 주소로 화면 바꾸기(Feed URL): 줌인한 TV의 조작 띠에서 전원 옆(Phase 17d). 붙여 넣은 영상은 영상 확인 서버가 상태를
+              조회해야 재생할 수 있어, 서버 주소(NEXT_PUBLIC_VIDEO_CHECK_URL)가 있을 때만 FEATURES.pasteUrl이 켜집니다. 대화상자가 열리면
+              usePlayerCover가 플레이어를 내립니다. */}
+          {focused && FEED_BAR !== null && (
             <button
               type="button"
               className={`hud-plate hud-button px-3 py-2 ${FEED_BAR}`}
+              aria-haspopup="dialog"
               disabled={locked}
               onClick={() => setUrlModalOpen(true)}
             >
-              ▶ Feed URL
+              ▶ 영상 주소로 화면 바꾸기
             </button>
           )}
           {/* 키 안내 켜고 끄기(K). 걷는 동안 데스크톱에서만 보입니다(터치 기기에는 키 안내가 없음). */}

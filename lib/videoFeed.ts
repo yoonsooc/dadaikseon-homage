@@ -49,7 +49,7 @@ function readVideos(value: unknown, limit: number): TrendVideo[] {
 
 /**
  * 바깥에서 온 JSON을 계약에 맞는 목록으로 읽습니다. 판 번호가 다르거나 모양이 틀리면 null(부르는 쪽이 고정 목록을 씀).
- * 형식이 틀린 영상과 중복은 빼고, 아동용으로 표시된 영상(madeForKids true)은 Trend 화면에서 뺍니다.
+ * 형식이 틀린 영상과 중복은 뺍니다. 아동용으로 표시된 영상(madeForKids true)도 Phase 17c부터 그대로 두고 값만 읽습니다.
  * 남은 영상의 차례는 바꾸지 않습니다.
  */
 export function parseFeed(payload: unknown, limit: number): VideoFeed | null {
@@ -64,9 +64,7 @@ export function parseFeed(payload: unknown, limit: number): VideoFeed | null {
     label: feed.label.trim(),
     ...(shortLabel ? { shortLabel } : {}),
     fetchedAt,
-    videos: readVideos(feed.videos, Number.POSITIVE_INFINITY)
-      .filter((video) => video.madeForKids !== true)
-      .slice(0, limit),
+    videos: readVideos(feed.videos, limit),
     fixed: readVideos(feed.fixed, Number.POSITIVE_INFINITY),
   };
 }

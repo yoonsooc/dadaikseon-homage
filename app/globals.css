@@ -869,6 +869,77 @@ html[data-sky-tone="light"] .hud-rule {
   flex: none;
 }
 
+/* TV 빠른 목록 아래의 닫기(Phase 17c). 목록은 키보드로만 여므로 닫는 키를 함께 적습니다. */
+.hud-menu-close {
+  display: inline-flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.6rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.3);
+  color: #f4f4f5;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.hud-menu-close:hover,
+.hud-menu-close:focus-visible {
+  background: rgb(255 255 255 / 0.1);
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.hud-menu:focus {
+  outline: none;
+}
+
+/* TV 목록 건너뛰기 버튼(Phase 17c): 평소에는 화면 밖(낭독기·Tab만 닿음), 키보드 포커스를 받으면 오른쪽 위에 나타납니다.
+   머리말 흐름 밖(absolute)이라 나타나도 --hud-top이 바뀌지 않습니다. */
+.hud-skip {
+  position: absolute;
+  top: max(var(--hud-pad), env(safe-area-inset-top));
+  right: max(var(--hud-pad), env(safe-area-inset-right));
+  z-index: 3;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.hud-skip:focus,
+.hud-skip:focus-visible {
+  width: auto;
+  height: auto;
+  min-height: 2.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.5rem 0.9rem;
+  overflow: visible;
+  clip-path: none;
+  border: 1px solid rgb(255 255 255 / 0.7);
+  background: rgb(11 11 13 / 0.92);
+  color: #fff;
+  font-size: 0.75rem;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.hud-skip kbd {
+  font-family: var(--font-mono);
+  color: var(--color-studio-300);
+}
+
+/* 손짓 안내 다시 보기(터치 기기, Phase 17c): 링크 줄 끝의 작은 "?" */
+.hud-help {
+  justify-content: center;
+  padding-inline: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
 /* ---------- 터치 조작 ---------- */
 /* 거친 포인터(손가락)가 주 입력인 기기에서만 보입니다. 마우스가 주 입력인 터치 노트북에서는 보이지 않습니다. */
 .touch-controls {
@@ -899,7 +970,7 @@ html[data-sky-tone="light"] .hud-rule {
     min-height: 2.75rem;
   }
 
-  /* 항목이 커진 만큼 메뉴가 길어집니다. 메뉴가 아래쪽의 이름표와 조작 띠를 화면 밖으로 밀어내지 않게 높이를 더 줄입니다. */
+  /* 항목이 커진 만큼 목록이 길어집니다. 목록이 아래쪽의 이름표와 조작 띠를 화면 밖으로 밀어내지 않게 높이를 더 줄입니다. */
   .hud-menu {
     max-height: calc(100dvh - 21.5rem);
   }
@@ -1408,34 +1479,83 @@ html[data-era-caption] .era-section[data-last] {
   padding-bottom: 0;
 }
 
+/* Phase 17c: 판을 크게(데스크톱은 HUD 머리말 아래부터 켜기·끄기 버튼 위까지, 휴대폰은 위 띠 아래부터 터치 버튼 위까지) 키우고,
+   테두리 있는 상자 대신 가장자리가 투명하게 사라지는 어두운 면으로 바꿨습니다. 가로 가장자리는 배경 그라디언트가, 세로 가장자리는
+   마스크가 흐리게 하므로 스크롤하는 글도 위·아래 끝에서 서서히 사라집니다. 글은 늘 가장자리 흐림(--final-fade-*)보다 안쪽에 섭니다.
+   대비: 흰 하늘 위에서도 면이 약 rgb(46 46 49)라 본문 #f4f4f5 약 11:1. 판의 사각형이 곧 보이는 범위라 HUD와 겹침을 그대로 잽니다(14c 규칙).
+   데스크톱의 오른쪽은 시기 진행 표시(오른쪽 0.75rem + 폭 6.5rem)를 비웁니다. */
 html[data-era-caption] .era-final {
-  --final-top: calc(var(--hud-top, 7rem) + 1.25rem);
+  --final-top: calc(var(--hud-top, 7rem) + 0.75rem);
   --final-bottom: calc(var(--hud-bottom, 6rem) + 4.75rem);
+  --final-shade: rgb(6 7 11 / 0.84);
+  --final-fade-x: 3rem;
+  --final-fade-y: 2.5rem;
   position: fixed;
-  top: calc((var(--final-top) + 100svh - var(--final-bottom)) / 2);
-  right: max(1rem, env(safe-area-inset-right));
-  left: max(1rem, env(safe-area-inset-left));
+  top: var(--final-top);
+  right: 8rem;
+  bottom: var(--final-bottom);
+  left: 8rem;
   z-index: 1;
   display: grid;
-  gap: 0.75rem;
-  width: min(40rem, calc(100% - 2rem));
-  max-height: calc(100svh - var(--final-top) - var(--final-bottom));
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  /* 묶음이 칸 높이만큼 늘어나면 원문 문단 사이가 벌어지므로(원문은 grid) 늘이지 않습니다. */
+  align-items: start;
+  gap: 1.1rem 3rem;
+  width: min(72rem, calc(100% - 16rem));
   margin-inline: auto;
+  padding: var(--final-fade-y) calc(var(--final-fade-x) + 0.75rem);
   overflow-y: auto;
   overscroll-behavior-y: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.35) transparent;
-  translate: 0 -50%;
+  background: linear-gradient(
+    to right,
+    transparent,
+    var(--final-shade) var(--final-fade-x),
+    var(--final-shade) calc(100% - var(--final-fade-x)),
+    transparent
+  );
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--final-fade-y), #000 calc(100% - var(--final-fade-y)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--final-fade-y), #000 calc(100% - var(--final-fade-y)), transparent);
   transition:
     opacity 0.45s ease,
     visibility 0s linear 0s;
 }
 
-html[data-era-caption] .era-final .era-caption,
-html[data-era-caption] .era-section[data-last] .era-message,
-html[data-era-caption] .era-section[data-last] .era-credits {
+/* 판 안의 세 묶음(질문·원문·크레딧)은 상자를 벗고 면 위에 그대로 섭니다. */
+html[data-era-caption] .era-final .era-caption {
   width: 100%;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  backdrop-filter: none;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
+}
+
+html[data-era-caption] .era-section[data-last] .era-final .era-message {
+  font-size: 0.98rem;
+}
+
+/* 넓은 화면: 질문과 원문은 왼쪽, 출처·크레딧은 오른쪽 열(긴 줄 대신 두 열로 넓이를 씀) */
+@media (min-width: 64rem) and (not (pointer: coarse)) {
+  html[data-era-caption] .era-final {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    /* 오른쪽 크레딧이 두 줄에 걸쳐 남는 높이는 둘째 줄(원문)이 받습니다. 첫 줄(질문)과 원문 사이가 벌어지지 않게 합니다. */
+    grid-template-rows: auto 1fr;
+  }
+
+  html[data-era-caption] .era-final > .era-caption:not(.era-credits) {
+    grid-column: 1;
+  }
+
+  html[data-era-caption] .era-section[data-last] .era-final .era-credits {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    padding-top: 0;
+    border-top: 0;
+  }
 }
 
 html[data-era-caption] .era-section[data-last]:not([data-current]) .era-final,
@@ -1460,21 +1580,35 @@ html[data-era-caption] .era-section[data-last] .era-final .era-caption {
   display: none;
 }
 
+/* Phase 17c: 글자 대신 삼각형 화살표(닫힘 ▲, 열림 ▼). 이름("질문 보기"·"질문 닫기")은 aria-label이 맡고, 누르는 칸은 44px 정사각형입니다. */
 html[data-era-caption] .era-final-toggle {
   position: fixed;
   bottom: calc(var(--hud-bottom, 6rem) + 1.75rem);
   left: 50%;
   z-index: 1;
   display: inline-flex;
+  min-width: 2.75rem;
   min-height: 2.75rem;
-  padding-inline: 1rem;
-  font-size: 0.7rem;
+  align-items: center;
+  justify-content: center;
+  padding-inline: 0;
+  font-size: 0.95rem;
   translate: -50% 0;
   transition:
     opacity 0.45s ease,
     visibility 0s linear 0s,
     background-color 0.15s,
     border-color 0.15s;
+}
+
+.era-final-toggle-arrow {
+  display: inline-block;
+  line-height: 1;
+  transition: rotate 0.25s ease;
+}
+
+.era-final-toggle[aria-expanded="true"] .era-final-toggle-arrow {
+  rotate: 180deg;
 }
 
 html[data-era-caption] .era-section[data-last]:not([data-current]) .era-final-toggle,
@@ -1488,13 +1622,18 @@ html[data-era-zoom] .era-final-toggle {
 
 @media (pointer: coarse) {
   html[data-era-caption] .era-final {
-    --final-top: calc(var(--hud-top, 7rem) + 4.5rem);
-    /* 아래쪽 터치 조작의 가장 높은 버튼 위에서 끝남. 7b·7c에는 위·아래 시점 버튼 위에 깨기 버튼이 있어(Phase 13c) 그 위 끝이
-       --touch-bottom(안전 영역 + 7.25rem) + 8.2rem + 버튼 높이(약 4.95rem)입니다. 이전 값(17rem)은 깨기 버튼 전의 높이라 판 아래가
-       깨기 버튼에 덮였습니다(Phase 14c, 390×844에서 판 아래 51px). */
-    --final-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem + 8.2rem + 5rem + 0.75rem);
+    --final-top: calc(var(--hud-top, 7rem) + 4.25rem);
+    --final-fade-x: 1rem;
+    --final-fade-y: 1.75rem;
+    /* 아래쪽 터치 조작의 가장 높은 버튼(7b·7c의 깨기 버튼, Phase 13c) 바로 위에서 끝남. Phase 16b에서 버튼을 78%로 줄인 뒤
+       그 위 끝은 390×844에서 화면 아래로부터 291px(안전 영역 1rem 포함)이라, 1rem 여유를 두고 18.5rem 위에서 끝냅니다(Phase 17c 재측정).
+       이전 값(+ 7.25 + 8.2 + 5 + 0.75rem)은 줄이기 전 버튼 높이라 판 아래와 버튼 사이가 64px 비었습니다. */
+    --final-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 18.5rem);
+    /* 오른쪽은 시기 진행 표시(폭 4.5rem)를 비웁니다. 판의 세로 범위가 진행 표시와 겹치기 때문입니다. */
     right: calc(max(0.5rem, env(safe-area-inset-right)) + 5.5rem);
+    left: max(0.25rem, env(safe-area-inset-left));
     width: auto;
+    padding: var(--final-fade-y) calc(var(--final-fade-x) + 0.4rem);
   }
 
   html[data-era-caption] .era-final-toggle {
@@ -1514,6 +1653,11 @@ html[data-era-zoom] .era-final-toggle {
   html[data-era-caption] .era-final,
   html[data-era-caption] .era-final-toggle {
     transition-duration: 0.2s, 0s;
+  }
+
+  /* 화살표는 돌지 않고 바로 바뀝니다. */
+  .era-final-toggle-arrow {
+    transition: none;
   }
 }
 
@@ -2025,11 +2169,6 @@ html[data-shift-act="open"] .shift-chip {
   }
 }
 
-@media (min-width: 40rem) and (pointer: fine) {
-  .hud-touch-only {
-    display: none;
-  }
-}
 
 /* 봇 점령 잠금: 화면 위쪽 가운데의 노란 띠와 위 화살표("위로 밀어 이전 시기로") */
 .hud-lock-banner {
@@ -2373,23 +2512,20 @@ html[data-yt-player="on"] .guide-bubble,
   letter-spacing: 0.06em;
 }
 
-.hud-menu-links {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1rem;
-  padding: 0.2rem 0.1rem 0;
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  letter-spacing: 0.06em;
-}
+/* 터치 기기의 약관·개인정보 링크(Phase 17c): 메뉴 대신 YouTube 로고 아래 작은 글자로 늘 보이고, 손가락이 닿는 높이(44px)입니다. */
+@media (pointer: coarse) {
+  .hud-legal-links {
+    font-size: 0.75rem;
+    letter-spacing: 0.03em;
+    color: #f4f4f5;
+  }
 
-.hud-menu-links a {
-  display: inline-flex;
-  min-height: 2.75rem;
-  align-items: center;
-  color: #f4f4f5;
-  text-decoration: underline;
-  text-underline-offset: 2px;
+  .hud-legal-links a {
+    display: inline-flex;
+    min-height: 2.75rem;
+    align-items: center;
+    padding-inline: 0.2rem;
+  }
 }
 
 @media (pointer: coarse) {
@@ -2400,7 +2536,7 @@ html[data-yt-player="on"] .guide-bubble,
   }
 
   /* 조작 버튼: 78%로 줄이고(가장 작은 버튼도 56px), 반투명. 오른쪽 묶음은 화면 오른쪽 아래 모서리를 기준으로 함께 줄여 사이가 그대로입니다.
-     줄인 만큼 버튼 위 끝이 낮아지므로 7c 판의 --final-bottom(줄이기 전 높이)은 그대로 둬도 버튼과 겹치지 않습니다. */
+     7c 판의 --final-bottom은 줄인 뒤의 버튼 위 끝(Phase 17c 재측정)에 맞춰 있습니다. 이 배율을 키우면 그 값도 다시 잽니다. */
   .touch-controls > * {
     opacity: var(--touch-opacity, 1);
     transition: opacity 0.6s ease;

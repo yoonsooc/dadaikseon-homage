@@ -7,19 +7,27 @@ import { coverage, hintVisible, hudPlacement, touchControlsOpacity } from "./tou
 test("Feed URL은 기능을 끄면 어느 기기에서도 없고, 지금은 꺼져 있다", () => {
   assert.equal(FEATURES.pasteUrl, false);
   for (const touch of [false, true]) assert.equal(hudPlacement({ touch, pasteUrl: false }).feedUrl, "hidden");
-  assert.equal(hudPlacement({ touch: false, pasteUrl: true }).feedUrl, "bar");
-  assert.equal(hudPlacement({ touch: true, pasteUrl: true }).feedUrl, "menu");
+  // 메뉴가 없어진 뒤(Phase 17c)에는 켜면 두 기기 모두 화면 띠
+  for (const touch of [false, true]) assert.equal(hudPlacement({ touch, pasteUrl: true }).feedUrl, "bar");
 });
 
-test("데스크톱 HUD는 그대로이고, 터치 기기는 부차적인 것을 메뉴로 모은다", () => {
+test("메뉴 버튼이 없다: 어느 항목도 메뉴 자리에 가지 않는다(Phase 17c)", () => {
+  for (const touch of [false, true])
+    for (const pasteUrl of [false, true]) {
+      const place = hudPlacement({ touch, pasteUrl });
+      for (const slot of [place.status, place.keys, place.legal, place.feedUrl, place.tvList, place.help]) assert.ok(["bar", "keyboard", "hidden"].includes(slot), slot);
+    }
+});
+
+test("상태 정보와 TV 목록은 키로만 열고, 약관·개인정보 링크는 두 기기 모두 화면에 늘 보인다(Phase 17c)", () => {
   const desk = hudPlacement({ touch: false, pasteUrl: false });
-  assert.deepEqual([desk.wordmark, desk.tagline, desk.status, desk.keys, desk.legal, desk.rail], ["full", true, "bar", "bar", "bar", "full"]);
+  assert.deepEqual([desk.wordmark, desk.tagline, desk.status, desk.keys, desk.legal, desk.tvList, desk.help, desk.rail], ["full", true, "keyboard", "bar", "bar", "keyboard", "hidden", "full"]);
   const touch = hudPlacement({ touch: true, pasteUrl: false });
-  assert.deepEqual([touch.wordmark, touch.tagline, touch.status, touch.legal, touch.rail], ["mark", false, "menu", "menu", "thin"]);
+  assert.deepEqual([touch.wordmark, touch.tagline, touch.status, touch.legal, touch.tvList, touch.help, touch.rail], ["mark", false, "keyboard", "bar", "keyboard", "bar", "thin"]);
   assert.notEqual(touch.keys, "bar");
 });
 
-test("YouTube 로고는 어느 기기에서도 메뉴로 들어가지 않는다(정책)", () => {
+test("YouTube 로고는 어느 기기에서도 화면 띠에 있다(정책)", () => {
   for (const touch of [false, true]) for (const pasteUrl of [false, true]) assert.equal(hudPlacement({ touch, pasteUrl }).youtubeMark, "bar");
 });
 
