@@ -56,14 +56,14 @@
 
 | 구분 | 자료 | 라이선스·조건 | 확인 |
 | --- | --- | --- | --- |
-| 영상(고정 목록) | Blender Studio(Blender Foundation) 오픈 무비 12편: Big Buck Bunny, Spring, Tears of Steel, Sintel, Sprite Fright, Agent 327: Operation Barbershop, Cosmos Laundromat, Caminandes 3: Llamigos, Elephants Dream, Glass Half, Coffee Run, Charge(`config/trends.ts`의 `FALLBACK_TRENDS`) | 작품별 크리에이티브 커먼즈 저작자 표시(CC BY). YouTube 공식 플레이어로 임베드하며 영상 파일을 저장소에 두지 않음 | 작품별 CC BY 버전(3.0·4.0 등)은 **확인하지 못함**(Blender Studio 사이트가 자동 확인을 막음) |
-| 텍스처 | Poly Haven `concrete_floor_worn_001`, `blue_metal_plate`(https://polyhaven.com/a/concrete_floor_worn_001, https://polyhaven.com/a/blue_metal_plate) | CC0 | 저장소 기록(`assets-src/build-surfaces.mjs`, Phase 14 보고서) |
+| 영상(고정 목록) | Blender Studio(Blender Foundation) 오픈 무비 12편: Big Buck Bunny, Spring, Tears of Steel, Sintel, Sprite Fright, Agent 327: Operation Barbershop, Cosmos Laundromat, Caminandes 3: Llamigos, Elephants Dream, Glass Half, Coffee Run, Charge(`config/trends.ts`의 `FALLBACK_TRENDS`) | 작품별 크리에이티브 커먼즈 저작자 표시(CC BY). YouTube 공식 플레이어로 임베드하며 영상 파일을 저장소에 두지 않음 | 12편 모두 Blender 공식 YouTube 채널(Blender, Blender Studio)이 올린 영상임을 확인(2026-11-28, YouTube oEmbed). Wikipedia 기준 Elephants Dream·Big Buck Bunny·Sintel·Tears of Steel·Cosmos Laundromat은 CC BY, Spring은 CC 라이선스(자산 CC BY 4.0). 나머지 편과 편별 버전은 Blender Studio 작품 페이지 기준이며 자동 확인은 막혀 있었음. 영상은 저장소에 없고 공식 채널의 영상을 YouTube 플레이어로 재생만 함 |
+| 텍스처 | Poly Haven `concrete_floor_worn_001`, `blue_metal_plate`(https://polyhaven.com/a/concrete_floor_worn_001, https://polyhaven.com/a/blue_metal_plate) | CC0 | 저장소 기록(`assets-src/build-surfaces.mjs`) |
 | 글꼴 | Michroma, IBM Plex Mono(Google Fonts, `next/font/google`) | SIL Open Font License 1.1 | google/fonts 저장소의 `ofl/michroma/OFL.txt`, `ofl/ibmplexmono/OFL.txt`에서 확인 |
 | 라이브러리 | three.js 0.187.0, @react-three/fiber 9.8.2, @react-three/drei 10.7.9, Next.js 16.4.6, React·React DOM 19.3.0, Zustand 5.1.0, three-mesh-bvh 0.8.3, meshoptimizer 1.3.0, glTF Transform 4.5.1, Tailwind CSS 4.3.5, ktx2-encoder 0.6.0 | MIT | `node_modules/*/package.json`의 `license` |
 | 라이브러리 | Rapier(@dimforge/rapier3d-compat 0.12.0), sharp 0.35.5, TypeScript 5.9.3 | Apache-2.0 | `node_modules/*/package.json`의 `license` |
-| 라이브러리 | @react-three/rapier 2.2.0 | `package.json`에 `license` 칸이 없음 | **확인하지 못함** |
+| 라이브러리 | @react-three/rapier 2.2.0 | MIT | 저장소 LICENSE로 확인(github.com/pmndrs/react-three-rapier, Copyright (c) 2022 Poimandres). 엔진 @dimforge/rapier3d-compat는 Apache-2.0 |
 | 라이브러리 | GSAP 3.15.1 | GSAP Standard "no charge" License(https://gsap.com/standard-license) | `package.json`의 `license` |
-| 라이브러리 | Basis Universal 전사기(`public/basis/`, three.js가 배포하는 복사본) | 파일에 라이선스 머리글이 없음 | **확인하지 못함**(three.js 예제 폴더에서 복사한 것) |
+| 라이브러리 | Basis Universal 전사기(`public/basis/`, three.js가 배포하는 복사본) | Apache License 2.0 | three.js가 배포하는 사본과 바이트 단위로 같음을 확인했고, three.js `examples/jsm/libs/basis/README.md`가 Apache 2.0으로 밝힘 |
 | YouTube | 탑·하늘·필드 TV의 썸네일과 줌인 재생, "developed with YouTube" 로고 | YouTube API Services와 공식 임베드 플레이어(youtube-nocookie.com)로 표시. 썸네일·플레이어를 고치거나 덮지 않음. 영상과 썸네일의 권리는 각 게시자에게 있음. 로고는 YouTube 브랜딩 안내의 공식 그림을 고치지 않고 씀 | 저장소의 정책 판정(`lib/youtubePolicy.ts`)과 규칙(`AGENTS.md`) |
 | AI 도구 | 아래 목록 | 결과물은 사람이 고르고 고쳤으며, 자막의 사실은 출처와 다시 맞춰 봄 | `docs/model-use-cases.md` |
 

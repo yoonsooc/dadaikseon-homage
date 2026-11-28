@@ -1,6 +1,6 @@
 # 영상 확인 Worker(`dadaikseon-video-check`)
 
-붙여 넣은 YouTube 주소의 상태(아동용 여부·임베드 가능 여부)를 사이트 대신 조회하는 Cloudflare Worker입니다(Phase 17d). 사이트(`out/`, Cloudflare Pages)는 이 서버가 상태를 확인해 준 영상만 재생합니다. 영상 목록은 여기서 만들지 않습니다(사이트 빌드 때 검색, `docs/feed-worker.md`). 그래서 `/feed`가 없습니다.
+붙여 넣은 YouTube 주소의 상태(아동용 여부·임베드 가능 여부)를 사이트 대신 조회하는 Cloudflare Worker입니다. 사이트(`out/`, Cloudflare Pages)는 이 서버가 상태를 확인해 준 영상만 재생합니다. 영상 목록은 여기서 만들지 않습니다(사이트 빌드 때 검색, `docs/feed-worker.md`). 그래서 `/feed`가 없습니다.
 
 | 경로 | 응답 |
 | --- | --- |

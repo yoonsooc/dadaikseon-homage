@@ -24,8 +24,8 @@
 | `public/basis/` | Basis Universal 변환기(three.js 배포본) | Apache License 2.0 |
 | `public/brand/` | YouTube 공식 로고 | YouTube 브랜드 지침을 따름(이 저장소의 라이선스 대상 아님) |
 | 글꼴(Michroma, IBM Plex Mono) | Google Fonts에서 불러옴(저장소에 없음) | SIL Open Font License 1.1 |
-| npm 의존성(three.js, React Three Fiber, drei, Rapier, Next.js 등) | `package.json` | 각 패키지의 라이선스 |
-| 화면의 영상(Blender 오픈 무비, YouTube 영상) | 실행 중에 YouTube 공식 플레이어와 API로 불러옴(저장소에 없음) | 각 작품과 게시자의 권리·라이선스 |
+| npm 의존성(three.js, React Three Fiber, drei, @react-three/rapier, Next.js 등) | `package.json` | 각 패키지의 라이선스(대부분 MIT, Rapier 엔진은 Apache-2.0) |
+| 화면의 영상(Blender 오픈 무비, YouTube 영상) | 실행 중에 YouTube 공식 플레이어와 API로 불러옴(저장소에 없음). Blender 오픈 무비는 Blender 공식 YouTube 채널의 영상 | 각 작품과 게시자의 권리·라이선스(Blender 오픈 무비는 Blender Foundation의 크리에이티브 커먼즈 저작자 표시 계열) |
 
 ## 4. 원작과 레퍼런스
 

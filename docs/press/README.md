@@ -27,4 +27,4 @@
 3. 스크롤로 시기를 옮기며 찍습니다. 탈출 장면은 미래 탑 꼭대기의 차단기 앞에서 `X`를 1.5초 길게 눌러 시작합니다.
 4. 사진은 JPEG(장당 400KB 아래), 영상은 `ffmpeg -i <녹화> -vf "setpts=0.6*PTS,scale=1280:800,fps=30,format=yuv420p" -c:v libx264 -crf 23 -movflags +faststart -an scroll-eras.mp4`로 만들었습니다.
 
-이번 자료는 2026-11-28에 브라우저 자동화 스크립트(Phase 17g)로 찍었습니다. 과정은 `docs/report/1126/phase-17.md`의 17g 장에 있습니다.
+이번 자료는 2026-11-28에 브라우저 자동화 스크립트로 찍었습니다. 찍는 과정은 저장소의 작업 기록(`docs/report/`)에 있습니다.

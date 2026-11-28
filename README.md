@@ -100,7 +100,7 @@ VIDEO_QUERIES="AI generated video|AI 영상|쇼츠 자동 생성" npm run build
 
 최대 5개 검색어를 지정할 수 있습니다. API 키는 빌드 시점에만 사용되며 정적 산출물(`out/`)에 포함되지 않습니다. 키가 없거나 API 호출에 실패하면 대체 목록으로 빌드합니다.
 
-사이트는 YouTube API Services를 사용합니다. 이용 전 사이트 내 개인정보처리방침과 [YouTube 서비스 약관](https://www.youtube.com/t/terms)을 확인해 주세요. 개인정보처리방침은 사이트의 `/#privacy`에서, 출처·크레딧·레퍼런스는 `/#references`에서 열 수 있습니다(HUD 오른쪽 위의 링크, Phase 17e).
+사이트는 YouTube API Services를 사용합니다. 이용 전 사이트 내 개인정보처리방침과 [YouTube 서비스 약관](https://www.youtube.com/t/terms)을 확인해 주세요. 개인정보처리방침은 사이트의 `/#privacy`에서, 출처·크레딧·레퍼런스는 `/#references`에서 열 수 있습니다(HUD 오른쪽 위의 링크).
 
 ## 기술 구성
 
@@ -145,9 +145,9 @@ docs/                 배포, 문제 해결, 작업 기록
 | 문서 | 설명 |
 | --- | --- |
 | [PRD.md](./PRD.md) | 프로젝트 요구사항과 장면 사양 |
-| [AGENTS.md](./AGENTS.md) | 개발 에이전트용 아키텍처·검증 규칙 |
+| [AGENTS.md](./AGENTS.md) | 개발 규칙(아키텍처·검증) |
 | [docs/deploy.md](./docs/deploy.md) | 정적 배포, 환경 변수, 예약 빌드 설정 |
-| [docs/report/](./docs/report/) | Phase별 작업 기록과 구현 과정 |
+| [docs/report/](./docs/report/) | 작업 기록과 구현 과정 |
 | [docs/troubleshoot/](./docs/troubleshoot/) | 알려진 문제와 해결 기록 |
 | [assets-src/README.md](./assets-src/README.md) | 3D 모델 에셋 생성 방법 |
 | [workers/video-check/README.md](./workers/video-check/README.md) | YouTube 주소 확인 Worker 안내 |
