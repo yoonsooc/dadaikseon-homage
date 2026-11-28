@@ -127,12 +127,16 @@ export function initialScreens(
   return { defaults: initial, wake };
 }
 
-/** HUD에 적는 화면 상태 한 줄 */
-export function describeScreen(screen: ScreenState | undefined, trends: readonly TrendVideo[]): string {
+/**
+ * HUD에 적는 화면 상태 한 줄. youtubeShown이 false면(캡처 모드, 미래 세계가 아님, 효과 구간) YouTube 화면은 실제로 우리 그림으로
+ * 바뀌어 보이므로 영상 제목을 적지 않고 "Gradient"로 적습니다(제3자 영상 제목이 캡처에 남지 않게).
+ */
+export function describeScreen(screen: ScreenState | undefined, trends: readonly TrendVideo[], youtubeShown = true): string {
   switch (screen?.kind) {
     case "gradient":
       return `Gradient · ${screen.gradientId}`;
     case "youtube":
+      if (!youtubeShown) return "Gradient";
       return `YouTube · ${trends.find((trend) => trend.videoId === screen.videoId)?.title ?? screen.videoId}`;
     case "static":
       return "Static · no signal";

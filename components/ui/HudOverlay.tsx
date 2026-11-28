@@ -189,6 +189,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
           ? "Broken — 고장 난 화면"
           : "Zoom in at a screen";
   const targetScreen = useGridStore((state) => (target ? state.screens[target.id] : undefined));
+  // YouTube 썸네일이 실제로 보이는 때만 이름표에 영상 제목을 적음(캡처 모드·홀 시기·효과 구간에는 우리 그림이 보임)
+  const youtubeShown = useGridStore((state) => state.era.progress >= FUTURE_START && selectThumbnailsShown(state));
   const focusedOff = useGridStore((state) => (focusedId ? state.screens[focusedId]?.kind === "off" : false));
   // Feed URL의 대상: Phase 17d부터 버튼이 줌인한 TV의 조작 띠에만 있어 늘 그 TV입니다(nearby·고르기는 대화상자가 따로 열릴 때를 위해 남김).
   const feedTarget = focused ?? nearby ?? null;
@@ -512,7 +514,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               <span className="ml-3 text-studio-300">{target.label}</span>
               {targetScreen && (
                 <span className="ml-3 text-studio-300 normal-case" data-screen={targetScreen.kind}>
-                  [{describeScreen(targetScreen, trends)}]
+                  [{describeScreen(targetScreen, trends, youtubeShown)}]
                 </span>
               )}
             </>
