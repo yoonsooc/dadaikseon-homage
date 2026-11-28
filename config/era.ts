@@ -131,7 +131,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
     caption: {
       kicker: "2026",
       title: "다다익선에서 과유불급으로",
-      body: "1986년 인류 디지털 정보량의 수백만 배(2026년 연간 221ZB 이상)가 쏟아지는 현실에서, 백남준이 꿈꾸던 '많을수록 좋다'는 전제는 무너졌습니다.",
+      body: "1986년 인류 디지털 정보량의 1,000만 배 이상(2026년 연간 221ZB 이상)이 쏟아지는 현실에서, 백남준이 꿈꾸던 '많을수록 좋다'는 전제는 무너졌습니다.",
       quote: "무한 복제와 자동 생성의 시대에, 양적 풍요는 더 이상 질적 소통을 보장하지 않습니다.",
     },
   },
@@ -255,7 +255,7 @@ export const ERA_CREDITS = {
     },
     {
       name: "The Korea Times, 2019-09-15",
-      facts: "2019년 9월 3개년 보존·복원 계획, 브라운관 유지 결정",
+      facts: "2018년 2월 안전·화재 위험으로 가동 중단, 2019년 9월 3개년 보존·복원 계획 및 브라운관 유지 결정",
       url: "https://www.koreatimes.co.kr/lifestyle/arts-theater/20190915/paik-nam-junes-video-tower-to-keep-crt-monitors",
     },
     { name: "서울신문, 2022(인터뷰)", facts: "고장이 위쪽에 몰림(열), 모니터마다 고유 번호" },
@@ -271,7 +271,7 @@ export const ERA_CREDITS = {
     },
     {
       name: "IDC Global DataSphere",
-      facts: "전 세계 연간 디지털 데이터 생성량 2022년 약 97~101 ZB, 2026년 221 ZB 이상 전망",
+      facts: "전 세계 연간 디지털 데이터 생성량 2026년 221 ZB 이상 전망",
     },
   ] as readonly EraSource[],
   /** 비공식 오마주 알림 */
