@@ -56,3 +56,7 @@ assets-src/build/
 /.open-next/
 .wrangler/
 .dev.vars*
+
+# 파이썬 캐시(로컬 경로가 들어가므로 올리지 않음)
+__pycache__/
+*.pyc
