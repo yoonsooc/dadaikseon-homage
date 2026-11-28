@@ -9,7 +9,7 @@
 > 이 프로젝트는 비공식 오마주이며 국립현대미술관, 백남준 작가의 유족 또는 재단과 제휴·승인 관계가 없습니다.
 
 
-![비계와 장막 속의 복원](./docs/press/02-restoration.jpg)
+![비계와 장막 속의 복원](https://dadaikseon-homage.pages.dev/press/02-restoration.jpg)
 
 ---
 
@@ -177,7 +177,7 @@ docs/                 배포, 문제 해결, 작업 기록
 
 | | |
 | --- | --- |
-| ![1988, 처음 켜진 탑](./docs/press/01-1988-hall.jpg) | ![비계와 장막 속의 복원](./docs/press/02-restoration.jpg) |
-| ![홀이 무너지며 미래로 넘어가는 순간](./docs/press/03-future-transition.jpg) | ![받침대 위에 선 미래의 탑](./docs/press/04-future-tower.jpg) |
-| ![고장 난 화면과 봇, 꼭대기 차단기의 빛기둥](./docs/press/05-noise.jpg) | ![무너진 탑과 걸어 나오는 사람들, 새벽](./docs/press/06-escape-dawn.jpg) |
-| ![모든 화면이 꺼진 뒤의 질문](./docs/press/07-question.jpg) |  |
+| ![1988, 처음 켜진 탑](https://dadaikseon-homage.pages.dev/press/01-1988-hall.jpg) | ![비계와 장막 속의 복원](https://dadaikseon-homage.pages.dev/press/02-restoration.jpg) |
+| ![홀이 무너지며 미래로 넘어가는 순간](https://dadaikseon-homage.pages.dev/press/03-future-transition.jpg) | ![받침대 위에 선 미래의 탑](https://dadaikseon-homage.pages.dev/press/04-future-tower.jpg) |
+| ![고장 난 화면과 봇, 꼭대기 차단기의 빛기둥](https://dadaikseon-homage.pages.dev/press/05-noise.jpg) | ![무너진 탑과 걸어 나오는 사람들, 새벽](https://dadaikseon-homage.pages.dev/press/06-escape-dawn.jpg) |
+| ![모든 화면이 꺼진 뒤의 질문](https://dadaikseon-homage.pages.dev/press/07-question.jpg) |  |
