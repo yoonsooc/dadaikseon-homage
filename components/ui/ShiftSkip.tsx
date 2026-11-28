@@ -84,7 +84,7 @@ export function ShiftSkip() {
       {shift === "forward" && (
         <p className="shift-chip" aria-hidden="true">
           <span className="shift-chip-from">2022 ▶▶</span>
-          <span className="shift-chip-to">▶▶ FUTURE</span>
+          <span className="shift-chip-to">▶▶ 2026</span>
         </p>
       )}
       {cinematic && (
@@ -97,7 +97,7 @@ export function ShiftSkip() {
             else eraShift.skip = true;
           }}
         >
-          <span className="shift-skip-label">{escaping ? "신호를 끊는 중" : shift === "forward" ? "미래로 넘어가는 중" : "2022로 되감는 중"}</span>
+          <span className="shift-skip-label">{escaping ? "신호를 끊는 중" : shift === "forward" ? "2026으로 넘어가는 중" : "2022로 되감는 중"}</span>
           <span className="shift-skip-action">
             건너뛰기 <kbd>Esc</kbd>
           </span>

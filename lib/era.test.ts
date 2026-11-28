@@ -100,7 +100,7 @@ test("진행률 → 스크롤 위치(반대 방향)와 왕복", () => {
   assert.throws(() => scrollFromProgress(0.5, anchors.slice(1), maxScroll));
 });
 
-test("진행 표시의 눈금: 1988, 2003, 2018, 2022, 미래가 각 구간의 시작에", () => {
+test("진행 표시의 눈금: 1988, 2003, 2018, 2022, 2026이 각 구간의 시작에", () => {
   const markers = eraMarkers();
   assert.deepEqual(
     markers.map(({ label, progress }) => [label, progress]),
@@ -109,7 +109,7 @@ test("진행 표시의 눈금: 1988, 2003, 2018, 2022, 미래가 각 구간의 �
       ["2003", 0.18],
       ["2018", 0.23],
       ["2022", 0.56],
-      ["미래", 0.62],
+      ["2026", 0.62],
     ],
   );
   assert.equal(activeMarker(0.01, markers), null);
