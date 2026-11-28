@@ -265,7 +265,7 @@
 
 ## 6. 결정 기록의 위치
 
-- 요청서: [docs/PIVOT-1119.md](docs/PIVOT-1119.md)(사용자의 변경 요청서, 고치지 않음. 예전 이름 `UPDATE-1119.md`).
+- 요청서: [docs/report/1119/PIVOT-1119.md](docs/report/1119/PIVOT-1119.md)(사용자의 변경 요청서, 고치지 않음. 예전 이름 `UPDATE-1119.md`).
 - 한 장 구조와 시기 스크롤(업데이트 1126): [docs/report/1126/phase-9.md](docs/report/1126/phase-9.md). 원작 홀·탑·경사로와 시기 0~6, 모델 압축: [docs/report/1126/phase-11.md](docs/report/1126/phase-11.md). 미래로 넘어가는 장면(탑 변형, 홀 붕괴와 Rapier, 연출 카메라, 경사로 폭 4.5m): [docs/report/1126/phase-13a.md](docs/report/1126/phase-13a.md). 복원 네 단계(비계, 장막, 수리와 물리, 해체, LCD 266대): [docs/report/1126/phase-12.md](docs/report/1126/phase-12.md). 노이즈 세 장면과 질문, 출처·크레딧: [docs/report/1126/phase-13b.md](docs/report/1126/phase-13b.md). 깨기·봇 점령·탈출 결말·쓰러진 TV 오르기·NPC 안내·친절한 HUD·환경맵 반사: [docs/report/1126/phase-13c.md](docs/report/1126/phase-13c.md). 시나리오와 사실 근거는 볼트의 「다다익선 오마주 시나리오」, 「다다익선 레퍼런스」.
 - Phase별 과정과 결정: [docs/report/1119/](docs/report/1119/)의 `phase-1.md`~`phase-8.md`(불러오기 화면과 시작 연출은 `phase-7.md`, 빛 효과는 `phase-8.md`). 정적 내보내기 전환과 서버 배포로 되돌리는 법은 `phase-5.md` 18장, 하늘 설계는 16장.
 - 문제 기록: [docs/troubleshoot/](docs/troubleshoot/).

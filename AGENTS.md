@@ -92,7 +92,7 @@ npm run build     # 정적 내보내기, out/ 생성
 | `PRD.md` | 지금 사양 | 동작이 바뀌면 같이 갱신. 이전 사양은 git 기록 |
 | `README.md` | 처음 보는 사람용: 실행, 조작, 인자, 설정 | 설정값이나 인자가 바뀌면 갱신 |
 | `AGENTS.md` | 이 파일 | 규칙이 바뀌면 갱신 |
-| `docs/PIVOT-<MMDD>.md` | **사용자의 변경 요청서**(예전 이름 `UPDATE-<MMDD>.md`, 루트에서 옮김) | **고치지 않습니다.** 해석과 결정은 Phase 보고서에 |
+| `docs/report/<MMDD>/PIVOT-<MMDD>.md` | **사용자의 변경 요청서**(예전 이름 `UPDATE-<MMDD>.md`, 그 날짜의 보고서 폴더에 둠) | **고치지 않습니다.** 해석과 결정은 Phase 보고서에 |
 | `docs/report/<MMDD>/phase-N.md` | Phase 기록(만든 것, 결정, 확인한 것과 못 한 것, 남은 일) | 새 Phase마다 새 파일. 지난 Phase는 고치지 않고 이어 쓸 때만 장을 더함 |
 | `docs/report/assets/` | 보고서 이미지 | 이름은 `<MMDD>-phase-N-….jpg` |
 | `docs/troubleshoot/` | 문제와 원인, 해결 기록 | 파일명 앞에 날짜(`MMDD-…`) |
