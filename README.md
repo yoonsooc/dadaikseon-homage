@@ -10,6 +10,17 @@
 
 ---
 
+## 스크린샷
+
+| | |
+| --- | --- |
+| ![1988, 처음 켜진 탑](./docs/press/01-1988-hall.jpg)<br>1988 · 처음 켜진 탑 | ![비계와 장막 속의 복원](./docs/press/02-restoration.jpg)<br>복원 · 비계와 장막 |
+| ![홀이 무너지며 미래로 넘어가는 순간](./docs/press/03-future-transition.jpg)<br>미래로 넘어가는 순간 | ![받침대 위에 선 미래의 탑](./docs/press/04-future-tower.jpg)<br>미래(2026) · 받침대 위의 탑 |
+| ![고장 난 화면과 봇, 꼭대기 차단기의 빛기둥](./docs/press/05-noise.jpg)<br>노이즈 · 꼭대기 차단기의 빛기둥 | ![무너진 탑과 걸어 나오는 사람들, 새벽](./docs/press/06-escape-dawn.jpg)<br>탈출 · 새벽 |
+| ![모든 화면이 꺼진 뒤의 질문](./docs/press/07-question.jpg)<br>마지막 질문 | ![휴대폰 화면](./docs/press/08-phone.jpg)<br>휴대폰 |
+
+데모 영상: [docs/press/dadaikseon-demo.mp4](./docs/press/dadaikseon-demo.mp4) · 모든 이미지는 YouTube 화면을 끈 캡처 모드(`?youtube=off`)로 찍은 이 프로젝트의 렌더입니다.
+
 ## 작품의 흐름
 
 | 시기 | 장면 |

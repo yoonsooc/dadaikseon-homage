@@ -29,7 +29,7 @@ import { TOWER } from "@/config/tower";
 import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, stepEmerging, waiting, type EmergeFn, type Spawn } from "@/lib/crowd";
 import { emergeDelay, emergePose, emergeScale } from "@/lib/screenBots";
 import { pathOf } from "./errorPlan";
-import { botVanishAt, escapeDawn, perchDrops, perchFall, restingBox, shatterAt, stepOccupation, vanishScale, verticalHalf, type PerchItem } from "@/lib/escape";
+import { botVanishAt, escapeDawn, perchDrops, perchFall, perchStart, restingBox, shatterAt, stepOccupation, vanishScale, verticalHalf, type PerchItem } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
 import {
@@ -78,7 +78,8 @@ const GRAVITY = 9.81;
 /** 스팸 블록의 반 크기(세로 반 높이를 구할 때) */
 const HALF_BLOCK: Vec3 = [NOISE.spam.size[0] / 2, NOISE.spam.size[1] / 2, NOISE.spam.size[2] / 2];
 /** 내려앉힐 대상에서 빼는 표시(밑면이 늘 판 아래라 얹힌 것으로 보지 않음) */
-const KEEP = 1e3;
+/** 탈출 동안 블록마다 남기는 값: 처음 자세 x, y, z, 사원수 4, 내려앉을 높이, 떨어지기 시작하는 E */
+const PERCH_STRIDE = 9;
 
 
 // ---------- 노이즈 상태(우선순위 -1: 탑·하늘·필드 TV의 겹보다 먼저) ----------
@@ -400,7 +401,7 @@ function SpamRain() {
     birth: new Float32Array(BLOCK_CAP),
     drops: [] as BlockDrop[],
     heights: [] as number[],
-    /** 탈출(Phase 17h): 블록마다 [처음 높이, 내려앉을 높이]. 탈출이 시작된 첫 프레임에 그 자세에서 한 번 구함(되감기로 idle이면 비움) */
+    /** 탈출(Phase 17h, 17 뒤): 블록마다 PERCH_STRIDE개(처음 자세, 내려앉을 높이, 시작 E). 탈출이 시작된 첫 프레임에 그 자세에서 한 번 구함(되감기로 idle이면 비움) */
     perch: null as Float32Array | null,
   });
 
@@ -454,7 +455,9 @@ function SpamRain() {
       noisePhysics.blockPerch.fill(NaN);
     }
     const perch = data.perch;
-    const gather: PerchItem[] | null = escape !== "idle" && !perch ? Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, half: KEEP })) : null;
+    // 그리지 못한 칸(메시 전)은 받침이 되지 않는 아주 낮은 자리로 채워 둠
+    const gather: PerchItem[] | null = escape !== "idle" && !perch ? Array.from({ length: n }, () => ({ x: 0, y: -1e3, z: 0, half: 0 })) : null;
+    const pose = new Float32Array(gather ? n * 7 : 0);
     for (let i = 0; i < n; i++) {
       const p = i % PHRASES.length;
       const mesh = list[p];
@@ -474,9 +477,17 @@ function SpamRain() {
         v.set(drop.x, y, drop.z);
         q.setFromAxisAngle(up, drop.yaw);
       }
-      // 몸으로 아직 움직이는 블록(mode 1)은 물리가 받치므로 빼고(높이 그대로) 나머지를 모음
-      if (gather) gather[i] = { x: v.x, y: v.y, z: v.z, half: phys.mode[i] === 1 ? KEEP : verticalHalf([q.x, q.y, q.z, q.w], HALF_BLOCK) };
-      if (perch && phys.mode[i] !== 1) v.y = perchFall(perch[i * 2], perch[i * 2 + 1], escapeSignals.elapsed);
+      // 탈출 중에는 노이즈 시계와 물리의 쉼 판정이 멈춰, 떨어지던 블록(계산식 비·몸 mode 1)이 공중에 멈춤(17 뒤). 그래서 모든 블록을 첫 프레임의
+      // 자세로 모으고, 그 뒤로는 몸의 자세 대신 그 자세와 E만으로 그림(얹힌 것은 무너질 때, 탑 밖에서 떨어지던 것은 바로 받침까지 떨어짐)
+      if (gather) {
+        gather[i] = { x: v.x, y: v.y, z: v.z, half: verticalHalf([q.x, q.y, q.z, q.w], HALF_BLOCK) };
+        pose.set([v.x, v.y, v.z, q.x, q.y, q.z, q.w], i * 7);
+      }
+      if (perch && (i + 1) * PERCH_STRIDE <= perch.length) {
+        const o = i * PERCH_STRIDE;
+        v.set(perch[o], perchFall(perch[o + 1], perch[o + 7], escapeSignals.elapsed, ESCAPE, perch[o + 8]), perch[o + 2]);
+        q.set(perch[o + 3], perch[o + 4], perch[o + 5], perch[o + 6]);
+      }
       m.compose(v, q, size);
       mesh.setMatrixAt(slots[p], m);
       mesh.setColorAt(slots[p], BLOCK_TINTS[Math.floor(hash01(i * 11 + 2) * BLOCK_TINTS.length)]);
@@ -484,10 +495,11 @@ function SpamRain() {
     }
     if (gather) {
       const to = perchDrops(gather, TOWER_TIERS);
-      const table = new Float32Array(n * 2);
+      const table = new Float32Array(gather.length * PERCH_STRIDE);
       gather.forEach((item, i) => {
-        table[i * 2] = item.y;
-        table[i * 2 + 1] = to[i];
+        table.set(pose.subarray(i * 7, i * 7 + 7), i * PERCH_STRIDE);
+        table[i * PERCH_STRIDE + 7] = to[i];
+        table[i * PERCH_STRIDE + 8] = perchStart(item, TOWER_TIERS);
         noisePhysics.blockPerch[i] = to[i] < item.y ? to[i] : NaN;
       });
       data.perch = table;

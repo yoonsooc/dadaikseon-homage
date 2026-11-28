@@ -40,6 +40,7 @@ import {
   vanishScale,
   perchDrops,
   perchFall,
+  perchStart,
   plateHeightAt,
   verticalHalf,
   type HoldState,
@@ -48,6 +49,8 @@ import {
 import { quatAxisAngle, rotate } from "./quat.ts";
 import { antennaPoint, antennaYaw } from "./panels.ts";
 import { buildTower } from "./tower.ts";
+import { blockDrop, hash01, stackHeights } from "./noise.ts";
+import { NOISE } from "../config/noise.ts";
 
 const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] };
 const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
@@ -486,4 +489,78 @@ test("무너짐이 끝나면 블록·넘친 TV·더미 조각 어느 것도 바�
     const gap = piece.y - piece.half - supportUnder(pieces, i);
     assert.ok(gap <= TOL, `더미 조각 ${i}가 ${gap.toFixed(2)}m 떠 있음`);
   });
+});
+
+// 17 뒤: 탈출이 시작될 때 아직 떨어지던 블록(계산식 비·몸)이 노이즈 시계가 멈춰 공중에 남던 버그. 모든 상태의 블록을 넣고 무너짐 끝·7c까지 봄
+test("탈출 첫 자세가 어떤 상태든(떨어지던 비, 턱에 쉰 것, 몸으로 쉰 것, 큰 점프로 쌓인 것) 무너진 뒤 받침보다 떠 있지 않다", () => {
+  const TOL = 0.06;
+  const half = NOISE.spam.size[1] / 2;
+  const cellOf = (x: number, z: number) => `${Math.round(x / ESCAPE.cell)},${Math.round(z / ESCAPE.cell)}`;
+  // 가장 높은 받침: 주저앉은 판(밖은 받침·땅)과, 자기 밑면 아래에 있는 같은 칸·가까운(0.45m) 다른 물체의 윗면
+  const supportUnder = (list: readonly PerchItem[], i: number) => {
+    const me = list[i];
+    let top = plateHeightAt(Math.hypot(me.x, me.z), tiers);
+    list.forEach((other, j) => {
+      const close = cellOf(other.x, other.z) === cellOf(me.x, me.z) || Math.hypot(other.x - me.x, other.z - me.z) < 0.45;
+      if (j !== i && close && other.y + other.half <= me.y - me.half + TOL) top = Math.max(top, other.y + other.half);
+    });
+    return top;
+  };
+  const items: PerchItem[] = [];
+  const kinds: string[] = [];
+  const add = (kind: string, x: number, y: number, z: number, h = half) => {
+    items.push({ x, y, z, half: h });
+    kinds.push(kind);
+  };
+  // ① 큰 점프로 쌓인 블록(계산식, 땅에서 칸마다 쌓음): 탑 옆 땅과 첫 단 턱에 선 캐릭터 둘레
+  for (const [ax, az] of [[0, -10.5], [0, -8.3], [9, 2]]) {
+    const drops = Array.from({ length: 40 }, (_, i) => blockDrop(i, ax, az));
+    const heights = stackHeights(drops);
+    drops.forEach((drop, i) => add("쌓인 블록", drop.x, heights[i], drop.z));
+  }
+  // ② 떨어지던 계산식 비: 쉴 높이 + 0 ~ dropHeight 어디서든 멈춤(탑 위·탑 밖)
+  for (let i = 0; i < 60; i++) {
+    const a = hash01(i * 13 + 1) * Math.PI * 2;
+    const r = 2 + hash01(i * 17 + 2) * 12;
+    add("떨어지던 비", Math.sin(a) * r, half + hash01(i * 19 + 3) * NOISE.spam.dropHeight, Math.cos(a) * r);
+  }
+  // ③ 단마다 턱에 쉰 블록(몸 mode 2 · 첫 프레임 뒤에 쉬던 mode 1), 기운 블록, 그 위의 블록
+  tiers.forEach((tier, k) => {
+    const a = k * 0.9 + 0.3;
+    const r = tier.outerRadius - 0.25;
+    const tilt = 0.17;
+    add("턱에 쉰 블록", Math.sin(a) * r, tier.yMax + half, Math.cos(a) * r);
+    add("턱 위의 블록", Math.sin(a) * r, tier.yMax + half * 3, Math.cos(a) * r);
+    add("기운 블록", Math.sin(a + 1) * r, tier.yMax + tilt, Math.cos(a + 1) * r, tilt);
+    // ④ 몸으로 아직 떨어지던 블록(mode 1): 턱 위 공중
+    add("몸으로 떨어지던 블록", Math.sin(a + 2) * r, tier.yMax + 1.5 + k * 0.3, Math.cos(a + 2) * r);
+  });
+  const settled = perchDrops(items, tiers);
+  const [, collapseEnd] = ESCAPE.collapse;
+  const ends = [collapseEnd, ESCAPE.seconds, ESCAPE.seconds + 60];
+  for (const e of ends) {
+    const at = items.map((item, i) => ({ ...item, y: perchFall(item.y, settled[i], e, ESCAPE, perchStart(item, tiers)) }));
+    at.forEach((item, i) => {
+      const gap = item.y - item.half - supportUnder(at, i);
+      assert.ok(gap <= TOL, `E ${e}: ${kinds[i]} ${i}(r ${Math.hypot(item.x, item.z).toFixed(2)}, y ${item.y.toFixed(2)})가 받침보다 ${gap.toFixed(2)}m 떠 있음`);
+      assert.ok(item.y <= items[i].y + 1e-9, "내려앉기는 아래로만");
+    });
+  }
+  // E만의 함수: 높이는 E에 대해 늘지 않고, 같은 입력이면 같은 답(되감기·다시 보기)
+  items.forEach((item, i) => {
+    const start = perchStart(item, tiers);
+    let last = Infinity;
+    for (let e = 0; e <= ESCAPE.seconds; e += 0.1) {
+      const y = perchFall(item.y, settled[i], e, ESCAPE, start);
+      assert.ok(y <= last + 1e-9);
+      last = y;
+    }
+    // 탑이 받치던 것은 무너지기 전에는 제자리
+    if (start > 0) assert.equal(perchFall(item.y, settled[i], start - 0.01, ESCAPE, start), item.y);
+  });
+  assert.deepEqual(perchDrops(items, tiers), settled);
+  // 탑 밖에서 떨어지던 비는 무너짐을 기다리지 않음
+  const far = items.findIndex((item, i) => kinds[i] === "떨어지던 비" && perchStart(item, tiers) === 0 && settled[i] < item.y - 1);
+  assert.ok(far >= 0, "탑 밖의 떨어지던 비가 있음");
+  assert.equal(perchFall(items[far].y, settled[far], towerDownAt(), ESCAPE, 0), settled[far], "무너질 때쯤이면 이미 받침 위");
 });

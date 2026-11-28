@@ -413,34 +413,45 @@ export interface PerchItem {
 }
 
 /**
- * 탑이 무너진 뒤(towerDown) 탑의 단·턱에 얹혀 있던 7b의 스팸 블록·넘친 TV가 내려앉을 가운데 높이. 단의 충돌체가 빠져도 그 자세로 떠 있던 버그
- * (Phase 17h: 몸(Rapier)으로 떨어져 단 위에 쉰 블록이 무너진 뒤 9m 넘게 떠 있었음)를 고칩니다.
- * - 얹혀 있던 것: 축에서 맨 아래 단 반지름(+ margin) 안이고 밑면이 그 자리의 주저앉은 판(plateHeightAt)보다 tol 넘게 높은 것. 땅·받침 위의 것과
- *   땅에서 블록끼리 쌓인 것은 그대로입니다(탑 밖이라 단이 받치지 않음).
- * - 내려앉는 곳: 바로 아래(같은 x·z)의 판 위. 같은 칸(cell)에 먼저(밑면이 낮은 차례) 내려앉은 것이 있으면 그 위에 쌓습니다.
- * 반환은 물체마다 내려앉은 가운데 높이(얹혀 있지 않으면 받은 y 그대로). 받은 자세만의 함수라 되감기·다시 보기에도 같습니다.
+ * 탑이 무너진 뒤(towerDown) 7b의 스팸 블록·넘친 TV가 내려앉을 가운데 높이. 단의 충돌체가 빠져도 그 자세로 떠 있던 버그
+ * (Phase 17h: 몸(Rapier)으로 떨어져 단 위에 쉰 블록이 무너진 뒤 9m 넘게 떠 있었음)와, 탈출이 시작될 때 아직 떨어지던 블록(계산식 비·몸)이
+ * 노이즈 시계가 멈춰 공중에 남던 버그(17 뒤)를 고칩니다.
+ * - 모든 물체를 밑면이 낮은 차례로 놓습니다. 받침은 그 자리의 주저앉은 판(plateHeightAt, 탑 밖은 받침·땅)과, 앞에서 놓인 물체 가운데 같은 칸(cell)이거나
+ *   가운데가 near 안인 것의 윗면 중 높은 쪽입니다.
+ * - 밑면이 받침보다 tol 넘게 높으면 받침 위로 내려앉히고, 아니면(땅·받침·다른 물체 위에 쉬는 것, 받침보다 낮게 묻힌 것) 그대로 둡니다. 위로 올리지 않습니다.
+ * 반환은 물체마다 내려앉은 가운데 높이(떠 있지 않으면 받은 y 그대로). 받은 자세만의 함수라 되감기·다시 보기에도 같습니다.
  */
-export function perchDrops(items: readonly PerchItem[], tiers: readonly TierLike[], config = ESCAPE, margin = 0.6, tol = 0.05): number[] {
-  const reach = (tiers[0]?.outerRadius ?? 0) + margin;
+export function perchDrops(items: readonly PerchItem[], tiers: readonly TierLike[], config = ESCAPE, near = 0.45, tol = 0.05): number[] {
   const out = items.map((item) => item.y);
-  const perched = items
-    .map((item, index) => ({ item, index, r: Math.hypot(item.x, item.z) }))
-    .filter(({ item, r }) => r <= reach && item.y - item.half > plateHeightAt(r, tiers, config) + tol)
-    .sort((a, b) => a.item.y - a.item.half - (b.item.y - b.item.half) || a.index - b.index);
-  const columns = new Map<string, number>();
-  for (const { item, index, r } of perched) {
-    const key = `${Math.round(item.x / config.cell)},${Math.round(item.z / config.cell)}`;
-    const floor = Math.max(plateHeightAt(r, tiers, config), columns.get(key) ?? -Infinity);
-    out[index] = floor + item.half;
-    columns.set(key, floor + item.half * 2);
+  const order = items.map((item, index) => ({ item, index })).sort((a, b) => a.item.y - a.item.half - (b.item.y - b.item.half) || a.index - b.index);
+  const cellOf = (x: number, z: number) => `${Math.round(x / config.cell)},${Math.round(z / config.cell)}`;
+  const placed: Array<{ x: number; z: number; key: string; top: number }> = [];
+  for (const { item, index } of order) {
+    const key = cellOf(item.x, item.z);
+    const bottom = item.y - item.half;
+    let floor = plateHeightAt(Math.hypot(item.x, item.z), tiers, config);
+    for (const other of placed) {
+      if (other.top > bottom + tol) continue;
+      if (other.key === key || Math.hypot(other.x - item.x, other.z - item.z) < near) floor = Math.max(floor, other.top);
+    }
+    if (bottom > floor + tol) out[index] = floor + item.half;
+    placed.push({ x: item.x, z: item.z, key, top: out[index] + item.half });
   }
   return out;
 }
 
-/** 얹혀 있던 것의 E에서 높이: 탑이 무너지는 순간(towerDownAt)부터 자유 낙하해 내려앉은 높이(to)에서 멈춤. 떨어질 것이 없으면(to ≥ from) from */
-export function perchFall(from: number, to: number, e: number, config = ESCAPE): number {
+/**
+ * 내려앉기가 시작되는 E: 탑이 받치던 자리(축에서 맨 아래 단 반지름 + margin 안)는 탑이 무너지는 순간(towerDownAt), 탑 밖(받침이 바뀌지 않는 곳)은
+ * 탈출이 시작될 때(0)부터. 탑 밖에서 떨어지던 블록이 무너질 때까지 공중에 멈춰 있지 않게 합니다.
+ */
+export function perchStart(item: { x: number; z: number }, tiers: readonly TierLike[], config = ESCAPE, margin = 0.6): number {
+  return Math.hypot(item.x, item.z) <= (tiers[0]?.outerRadius ?? 0) + margin ? towerDownAt(config) : 0;
+}
+
+/** 내려앉는 것의 E에서 높이: start(기본 towerDownAt)부터 자유 낙하해 내려앉은 높이(to)에서 멈춤. 떨어질 것이 없으면(to ≥ from) from */
+export function perchFall(from: number, to: number, e: number, config = ESCAPE, start: number = towerDownAt(config)): number {
   if (to >= from) return from;
-  const t = Math.max(0, e - towerDownAt(config));
+  const t = Math.max(0, e - start);
   return Math.max(to, from - 0.5 * GRAVITY * t * t);
 }
 
