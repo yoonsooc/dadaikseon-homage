@@ -40,3 +40,7 @@
 5. 사진은 JPEG(장당 400KB 아래)로 저장합니다. 영상은 캡처 모드 주소를 맥의 화면 녹화(`Cmd + Shift + 5`)로 찍어 H.264 mp4로 바꿨습니다. (이전 판은 3D 캔버스 녹화를 구간마다 잘라 이은 것이었고, 그때 쓴 명령의 예는 아래와 같습니다.)
    `ffmpeg -i <녹화.webm> -vf "trim=0:27.6,setpts=(PTS-STARTPTS)/1.6,scale=1280:800,fps=30,format=yuv420p" -c:v libx264 -crf 24 -movflags +faststart -an <구간.mp4>`
    구간들과 마지막 정지 그림은 ffmpeg의 `concat` 필터로 한 파일로 잇습니다.
+
+## 사이트에서 제공하는 사본
+
+사진 8장은 `public/press/`에도 사본을 두어 `https://dadaikseon-homage.pages.dev/press/<파일 이름>`으로 열립니다. 저장소 README의 스크린샷은 이 주소를 씁니다. 사진을 다시 찍으면 `public/press/`에도 같은 파일을 복사합니다. 영상은 올리지 않습니다.
