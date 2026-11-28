@@ -52,6 +52,8 @@ export const noisePhysics = {
   /** 블록의 계산식 자세: [x, y, z, yaw]와 태어났는지(그리는 쪽이 씀, 물리가 고정 충돌체를 만들 때 읽음) */
   blockRest: new Float32Array(NOISE.spam.cap[NOISE_LEVEL] * 4),
   blockLanded: new Uint8Array(NOISE.spam.cap[NOISE_LEVEL]),
+  /** 탈출(Phase 17h): 탑의 단·턱에 얹혀 있던 블록이 무너진 뒤 내려앉는 가운데 높이(lib/escape의 perchDrops). 얹혀 있지 않으면 NaN. 물리가 그 블록의 고정 충돌체를 옮길 때 읽음 */
+  blockPerch: new Float32Array(NOISE.spam.cap[NOISE_LEVEL]).fill(NaN),
   /** 지금 물리 몸이 있는 봇 수(검증용) */
   botBodies: 0,
   /** 탈출 결말의 무너지는 탑 TV(번호 = TOWER_TVS의 인덱스). 캐릭터에게 가까운 몇 대(want)만 몸으로 떨어지고, 쉬면 그 자세(mode 2)를 적음 */

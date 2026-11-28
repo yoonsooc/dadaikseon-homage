@@ -1,7 +1,9 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { MathUtils, type Group, type Mesh } from "three";
-import { CHARACTER, FOLLOW_CAMERA, INTERACTION } from "@/config/world";
+import { Color, MathUtils, type Group, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type PointLight } from "three";
+import { CHARACTER, FOLLOW_CAMERA, INTERACTION, PLAYER_GLOW, SHADOW_BLOB } from "@/config/world";
+import { glowTarget, stepGlow } from "@/lib/glow";
+import { groundBelow, shadowBlob } from "@/lib/shadow";
 import { turnView } from "@/lib/camera";
 import { MAX_FRAME, advanceCharacter } from "@/lib/character";
 import { resolveMovers, type Mover } from "@/lib/bump";
@@ -10,7 +12,7 @@ import { BOT } from "@/lib/crowd";
 import { HOLD_IDLE, atAntenna, escapeGroundSpot, holdSecondsFor, stepHold } from "@/lib/escape";
 import { attachKeyboard, consume, readHold, readLook, readMove, resetInput } from "@/lib/input";
 import { pickInteractable, splitTarget } from "@/lib/interaction";
-import { NPC_ID } from "@/lib/npc";
+import { NPC_ID, sentinelLoad } from "@/lib/npc";
 import { isBroken } from "@/lib/screens";
 import { canControl, useGridStore } from "@/lib/store";
 import { TOWER_FLIGHTS, TOWER_TIERS, TOWER_TVS, findTv, type TvUnit } from "@/lib/tvs";
@@ -21,16 +23,20 @@ import { PlayerFigure } from "./playerModel";
 import { guideTopic } from "@/lib/guide";
 import { NOISE_START, QUIET_START } from "@/lib/noise";
 import { activeWorld, refreshFallen } from "./activeWorld";
+import { eraLight } from "./eraSignals";
 import { breakScreen, breakSignals, buzz, escapeSignals, moverSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
 import { standPoint } from "./field";
 import { followView, playerBody, viewInput } from "./playerBody";
 
-/** 안테나 밑동의 차단기(CutPoint)의 월드 자리(Phase 13d). 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). */
-export const CUT_POINT = (() => {
-  const [x, , z] = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
-  return { x, z };
+/** 안테나 밑동의 차단기(CutPoint)의 월드 자리(Phase 13d). 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). y는 차단기 상자의 높이(Phase 17f, 빛기둥·화살표) */
+export const CUT_TARGET = (() => {
+  const [x, y, z] = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
+  return { x, y, z };
 })();
+export const CUT_POINT = { x: CUT_TARGET.x, z: CUT_TARGET.z };
+/** 어둠 속 빛의 색(몸 재질의 emissive에도 같은 색) */
+const GLOW_COLOR = new Color(PLAYER_GLOW.color);
 
 /** 나눈 스텝이 하나씩 가져가는 점프 입력(키보드의 Space와 터치의 점프 버튼이 같은 대기열에 넣습니다) */
 const takeJump = () => consume("jump");
@@ -92,9 +98,19 @@ function escapeGroundAzimuth(): number {
 export function Player({ onInteract }: PlayerProps) {
   const figure = useRef<Group>(null);
   const shadow = useRef<Mesh>(null);
+  const shadowMaterial = useRef<MeshBasicMaterial>(null);
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
-  /** 마지막으로 발을 디딘 높이. 그림자를 그 높이에 둡니다. */
-  const footing = useRef(0);
+  /** 어둠 속 빛(Phase 17f): 늘 붙어 있는 PointLight와 지금 세기(0~1). 몸 재질의 emissive도 이 값을 따름 */
+  const glowLight = useRef<PointLight>(null);
+  const glow = useRef(0);
+  const glowBody = useCallback((materials: MeshStandardMaterial[]) => {
+    const value = glow.current * PLAYER_GLOW.emissive;
+    for (const material of materials) {
+      if (material.emissiveIntensity === value && material.emissive.equals(GLOW_COLOR)) continue;
+      material.emissive.copy(GLOW_COLOR);
+      material.emissiveIntensity = value;
+    }
+  }, []);
   const focusedId = useGridStore((state) => state.focusedId);
   const setNearby = useGridStore((state) => state.setNearby);
   const setBlocked = useGridStore((state) => state.setBlocked);
@@ -208,7 +224,8 @@ export function Player({ onInteract }: PlayerProps) {
             noise: activeWorld.mode === "future" && progress >= NOISE_START && progress < QUIET_START,
             quiet: activeWorld.mode === "future" && progress >= QUIET_START,
             escape: store.escape,
-            sentinel: store.npc.alert,
+            // 파수꾼 줄은 보이거나 재생되는 화면이 한도를 넘었을 때만(Phase 17h). 7c·탈출에서는 부하가 늘 calm이라 나오지 않음
+            sentinel: store.npc.alert && sentinelLoad(store.load).over,
             occupied: store.occupied,
             broke: store.broke,
             atAntenna: onTop,
@@ -225,7 +242,6 @@ export function Player({ onInteract }: PlayerProps) {
     motion.current.speed = walking ? Math.hypot(playerBody.vx, playerBody.vz) : 0;
     motion.current.airborne = !playerBody.grounded;
     motion.current.yaw = playerBody.yaw;
-    if (playerBody.grounded) footing.current = playerBody.y;
 
     const body = figure.current;
     if (body) {
@@ -235,24 +251,50 @@ export function Player({ onInteract }: PlayerProps) {
       body.scale.setScalar(walking ? MathUtils.damp(body.scale.x, 1, 8, delta) : 0.001);
       body.visible = body.scale.x > 0.02;
     }
+    // 발밑 그림자(Phase 17f, lib/shadow): 매 프레임 바로 아래의 가장 높은 설 면(캐릭터와 같은 충돌체·걷는 영역, 받침·턱·쓰러진 것 포함)에 붙고,
+    // 떠 있는 높이만큼 작고 옅어짐. 전에는 마지막으로 디딘 높이에 두어 떨어지는 동안 떠나온 턱 높이에 떠 있다가 내려앉을 때 따라왔음
     const blob = shadow.current;
     if (blob) {
-      const height = Math.max(0, playerBody.y - footing.current);
-      blob.position.set(playerBody.x, footing.current + 0.012, playerBody.z);
-      blob.scale.setScalar(1 / (1 + height * 0.9));
-      blob.visible = walking;
+      const ground = groundBelow(activeWorld.colliders, activeWorld.area, playerBody.x, playerBody.z, playerBody.y, CHARACTER.radius);
+      const look = shadowBlob(playerBody.y - ground);
+      blob.position.set(playerBody.x, ground + SHADOW_BLOB.lift, playerBody.z);
+      blob.scale.setScalar(look.scale);
+      if (shadowMaterial.current) shadowMaterial.current.opacity = look.opacity;
+      blob.visible = walking && look.opacity > 0.005;
+    }
+    // 어둠 속 빛(Phase 17f, lib/glow): 미래 세계에서 장면이 아주 어두우면(7c의 꺼진 조명) 몸이 빛나 둘레를 밝힘. 새벽이 밝아 오면 사라짐.
+    // PointLight는 늘 붙어 있고 세기만 바꿈(늦게 붙이면 재질이 모두 다시 컴파일됨)
+    const target = walking && activeWorld.mode === "future" ? glowTarget(eraLight.level) : 0;
+    glow.current = stepGlow(glow.current, target, Math.min(delta, 0.25));
+    const light = glowLight.current;
+    if (light) {
+      light.intensity = glow.current * PLAYER_GLOW.intensity;
+      light.position.set(
+        playerBody.x + Math.sin(playerBody.yaw) * PLAYER_GLOW.forward,
+        playerBody.y + PLAYER_GLOW.height,
+        playerBody.z + Math.cos(playerBody.yaw) * PLAYER_GLOW.forward,
+      );
     }
   }, -1);
 
   return (
     <>
       <group ref={figure}>
-        <PlayerFigure motion={motion} />
+        <PlayerFigure motion={motion} onMaterials={glowBody} />
       </group>
+      {/* 어둠 속 빛(Phase 17f): 처음부터 붙여 두고 세기 0. 그림자 없음 */}
+      <pointLight
+        ref={glowLight}
+        intensity={0}
+        distance={PLAYER_GLOW.distance}
+        decay={PLAYER_GLOW.decay}
+        color={PLAYER_GLOW.color}
+        castShadow={false}
+      />
       {/* 발밑 그림자. 그림자 맵 없이도 점프 높이와 착지 지점이 읽힙니다. */}
       <mesh ref={shadow} rotation-x={-Math.PI / 2}>
         <circleGeometry args={[CHARACTER.radius * 1.25, 24]} />
-        <meshBasicMaterial color="#000000" transparent opacity={0.32} depthWrite={false} />
+        <meshBasicMaterial ref={shadowMaterial} color="#000000" transparent opacity={SHADOW_BLOB.opacity} depthWrite={false} />
       </mesh>
     </>
   );

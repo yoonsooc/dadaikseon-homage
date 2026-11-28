@@ -402,6 +402,58 @@ export function rubblePose(plan: RubblePlan, e: number): RubblePose {
   };
 }
 
+// ---------- 탑에 얹혀 있던 것의 낙하(Phase 17h) ----------
+
+/** 탑이 무너질 때 다시 내려앉힐 물체: 가운데와 세로 반 높이(기울어진 것은 세로로 차지하는 반 높이) */
+export interface PerchItem {
+  x: number;
+  y: number;
+  z: number;
+  half: number;
+}
+
+/**
+ * 탑이 무너진 뒤(towerDown) 탑의 단·턱에 얹혀 있던 7b의 스팸 블록·넘친 TV가 내려앉을 가운데 높이. 단의 충돌체가 빠져도 그 자세로 떠 있던 버그
+ * (Phase 17h: 몸(Rapier)으로 떨어져 단 위에 쉰 블록이 무너진 뒤 9m 넘게 떠 있었음)를 고칩니다.
+ * - 얹혀 있던 것: 축에서 맨 아래 단 반지름(+ margin) 안이고 밑면이 그 자리의 주저앉은 판(plateHeightAt)보다 tol 넘게 높은 것. 땅·받침 위의 것과
+ *   땅에서 블록끼리 쌓인 것은 그대로입니다(탑 밖이라 단이 받치지 않음).
+ * - 내려앉는 곳: 바로 아래(같은 x·z)의 판 위. 같은 칸(cell)에 먼저(밑면이 낮은 차례) 내려앉은 것이 있으면 그 위에 쌓습니다.
+ * 반환은 물체마다 내려앉은 가운데 높이(얹혀 있지 않으면 받은 y 그대로). 받은 자세만의 함수라 되감기·다시 보기에도 같습니다.
+ */
+export function perchDrops(items: readonly PerchItem[], tiers: readonly TierLike[], config = ESCAPE, margin = 0.6, tol = 0.05): number[] {
+  const reach = (tiers[0]?.outerRadius ?? 0) + margin;
+  const out = items.map((item) => item.y);
+  const perched = items
+    .map((item, index) => ({ item, index, r: Math.hypot(item.x, item.z) }))
+    .filter(({ item, r }) => r <= reach && item.y - item.half > plateHeightAt(r, tiers, config) + tol)
+    .sort((a, b) => a.item.y - a.item.half - (b.item.y - b.item.half) || a.index - b.index);
+  const columns = new Map<string, number>();
+  for (const { item, index, r } of perched) {
+    const key = `${Math.round(item.x / config.cell)},${Math.round(item.z / config.cell)}`;
+    const floor = Math.max(plateHeightAt(r, tiers, config), columns.get(key) ?? -Infinity);
+    out[index] = floor + item.half;
+    columns.set(key, floor + item.half * 2);
+  }
+  return out;
+}
+
+/** 얹혀 있던 것의 E에서 높이: 탑이 무너지는 순간(towerDownAt)부터 자유 낙하해 내려앉은 높이(to)에서 멈춤. 떨어질 것이 없으면(to ≥ from) from */
+export function perchFall(from: number, to: number, e: number, config = ESCAPE): number {
+  if (to >= from) return from;
+  const t = Math.max(0, e - towerDownAt(config));
+  return Math.max(to, from - 0.5 * GRAVITY * t * t);
+}
+
+/** 사원수로 돈 상자(반 크기 half)가 세로로 차지하는 반 높이 */
+export function verticalHalf(q: Quat, half: Vec3): number {
+  const [x, y, z, w] = q;
+  // 회전 행렬의 둘째 줄(월드 y에 대한 로컬 축의 몫)
+  const r10 = 2 * (x * y + w * z);
+  const r11 = 1 - 2 * (x * x + z * z);
+  const r12 = 2 * (y * z - w * x);
+  return Math.abs(r10) * half[0] + Math.abs(r11) * half[1] + Math.abs(r12) * half[2];
+}
+
 /** 내려앉은 TV의 걷기 충돌체(요 상자) */
 export function rubbleCollider(plan: RubblePlan): Collider {
   const [x, y, z] = plan.rest.position;

@@ -133,7 +133,7 @@ jobs:
 
 ### 검색어 바꾸기(코드 없이)
 
-빌드 환경 변수 `VIDEO_QUERIES`에 검색어를 `|`로 나눠 넣으면(예: `AI generated video|AI 영상|정치 뉴스`) 그 검색어로 검색합니다. 없거나 비어 있으면 `config/trends.ts`의 `TRENDS.search.queries` 기본값을 씁니다(`lib/searchFeed`의 `searchQueries`: 앞뒤 공백 제거, 겹친 것 빼기, 최대 5개·한 검색어 80자). 검색어 하나에 할당량 100이 들므로 5개면 빌드 한 번에 약 504단위입니다.
+빌드 환경 변수 `VIDEO_QUERIES`에 검색어를 `|`로 나눠 넣으면(예: `AI generated video|AI 영상|쇼츠 자동 생성`) 그 검색어로 검색합니다. 없거나 비어 있으면 `config/trends.ts`의 `TRENDS.search.queries` 기본값을 씁니다(`lib/searchFeed`의 `searchQueries`: 앞뒤 공백 제거, 겹친 것 빼기, 최대 5개·한 검색어 80자). 검색어 하나에 할당량 100이 들므로 5개면 빌드 한 번에 약 504단위입니다.
 
 - GitHub Actions(매일 재빌드): 저장소 설정의 Actions **Variables**(비밀이 아니므로 Secrets가 아님)에 `VIDEO_QUERIES`를 넣습니다. 워크플로가 `vars.VIDEO_QUERIES`로 넘깁니다. 바꾼 뒤 다음 예약 실행이나 수동 실행(workflow_dispatch)부터 반영됩니다.
 - 로컬: `VIDEO_QUERIES="딥페이크|AI 뉴스" npm run build`. 검색어가 바뀌면 12시간 캐시는 쓰지 않고 새로 받습니다(캐시가 검색어 목록을 기억함).
@@ -177,7 +177,7 @@ Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, �
 {
   "version": 1,
   "source": "server:query",
-  "label": "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과",
+  "label": "검색어 'AI generated video' · 'AI 영상' · '쇼츠 자동 생성'의 결과",
   "shortLabel": "검색어 3개의 결과",
   "fetchedAt": "2026-11-28T03:00:00Z",
   "videos": [{ "videoId": "11자리ID", "title": "제목", "madeForKids": false }],

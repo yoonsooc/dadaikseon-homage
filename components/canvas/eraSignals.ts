@@ -7,8 +7,9 @@ import { SHIFT_IDLE, type ShiftState } from "@/lib/transition";
 /**
  * 장면 조명에 곱하는 시기별 세기(홀이 어두워지는 프롤로그·2018 등). 미래 세계에서는 1입니다.
  * dawn(0~1)은 탈출 결말의 새벽(Phase 13d-3, Noise가 매 프레임 씀): SceneRoot가 그 시각의 조명·안개를 config/escape의 ESCAPE.dawn 값으로 섞습니다.
+ * level은 장면의 밝기 몫(Phase 17f, lib/glow의 lightLevel: 낮 약 1, 7c 약 0.06~0.1)이고 SceneRoot의 조명이 매 프레임 씁니다. 캐릭터의 어둠 속 빛(Player)이 읽습니다.
  */
-export const eraLight = { factor: HALL_LIGHT.dark as number, dawn: 0 };
+export const eraLight = { factor: HALL_LIGHT.dark as number, dawn: 0, level: 1 };
 
 /**
  * 두 세계의 셰이더·파이프라인을 불러오는 동안 미리 만들었는지(EraWorld). 처음 미래로 넘어갈 때 약 1초 멈추던 것을 불러오기 화면 뒤로

@@ -226,10 +226,10 @@ if (wants("screen2026")) total += await finish(await screen2026Document(), "scre
 if (wants("antenna2026")) total += await finish(await io.read(join(SOURCE, "antenna2026.glb")), "antenna2026", { quantizePositions: false });
 // 사람 가족(Phase 13d-2, Fable의 human.py): 관절 노드 16개(Root > Pelvis > Torso > Head·팔 셋·다리 셋)의 단단한 노드 모형, 클립 Idle·Walk·Run·Stumble.
 // 군중(human_crowd)은 봇처럼 LOD1(_lod1)을 합치고 노멀 맵을 256으로 줄입니다(키 1m의 사람을 결말의 넓은 자리에서 봄).
-// 캐릭터 「숨은 나」(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
+// 사용자 캐릭터(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
 if (wants("human_crowd")) total += await finish(await botDocument("human_crowd"), "human_crowd", { quantizePositions: false, normalSize: 256 });
 if (wants("human_hidden")) total += await finish(await io.read(join(SOURCE, "human_hidden.glb")), "human_hidden", { quantizePositions: false, normalSize: 512 });
-// 스키닝 캐릭터(Phase 15b, Fable의 skinned.py): 「숨은 나」(hero_skinned)와 GUIDE(guide_skinned), 뼈 22개·영향 최대 3개의 SkinnedMesh 하나씩.
+// 스키닝 캐릭터(Phase 15b, Fable의 skinned.py): 사용자 캐릭터(hero_skinned)와 GUIDE(guide_skinned), 뼈 22개·영향 최대 3개의 SkinnedMesh 하나씩.
 // 위치를 양자화하지 않습니다(양자화의 배율이 메시 노드 변환에 들어가면 뼈의 역바인드 행렬과 어긋남). 양자화 대상은 NORMAL·TANGENT·TEXCOORD뿐이라
 // JOINTS_0·WEIGHTS_0은 원본 그대로 남습니다. 노멀 맵은 human_hidden처럼 512로 줄입니다.
 for (const name of ["hero_skinned", "guide_skinned"])

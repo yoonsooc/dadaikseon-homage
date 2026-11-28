@@ -21,7 +21,7 @@ import {
 import type { CharacterMotion } from "./Character";
 import { loadRigidGlb } from "./models";
 
-// 스키닝 사람 모형(Phase 15b): Fable의 hero_skinned(「숨은 나」)와 guide_skinned(GUIDE). 뼈 22개의 SkinnedMesh 하나, 재질 하나(MeshStandardMaterial).
+// 스키닝 사람 모형(Phase 15b): Fable의 hero_skinned(사용자 캐릭터)와 guide_skinned(GUIDE). 뼈 22개의 SkinnedMesh 하나, 재질 하나(MeshStandardMaterial).
 // 한 명씩이라 인스턴싱하지 않습니다(캐릭터와 GUIDE 둘뿐, 군중은 그대로 단단한 인스턴스).
 // AnimationMixer는 자세를 섞어 쓰는 데만 쓰고 시각은 여기서 정합니다(모든 action의 timeScale 0, 매 프레임 action.time을 씀):
 // - 걸음: lib/locomotion이 실제 수평 빠르기로 Idle·Walk·Run·Sprint의 몫을 정하고, 걸음 클립은 하나의 정규화 위상(timeScale = 빠르기 / 클립 빠르기로

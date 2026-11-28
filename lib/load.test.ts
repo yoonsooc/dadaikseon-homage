@@ -9,7 +9,10 @@ import {
   evaluateLoad,
   frameLimitMs,
   frameRatio,
+  liveStreamCount,
+  loadMuted,
   parseLoadForce,
+  sceneLoadForce,
   streamLimit,
   type LoadMemory,
   type LoadReading,
@@ -335,4 +338,46 @@ test("실제 부하 점수는 노이즈를 뺀 최댓값", () => {
   assert.equal(realLoadScore({ streams: 0.5, noise: 1.4 }), 0.5);
   assert.equal(realLoadScore({ noise: 1.4 }), 0);
   assert.equal(realLoadScore({ frame: 1.2, streams: 0.3 }), 1.2);
+});
+
+// Phase 17h: 화면이 켜져 있지 않은데(7c의 꺼진 화면, 탈출, 우리 그림, 캡처 모드) Overload가 뜨던 버그
+test("부하는 보이거나 재생되는 화면만 세고, 7c 질문·탈출 동안은 초과를 알리지 않는다", () => {
+  const seven: Record<string, number> = {};
+  for (let i = 0; i < LIMIT + 1; i++) seven[`tw-0-0-0${i}`] = i;
+  const hall = { progress: 0.5, escape: "idle" as const, youtubeShown: true };
+  const quiet = { progress: 0.95, escape: "idle" as const, youtubeShown: true };
+  // 썸네일이 그대로 보이는 홀·7a에서는 켠 화면이 모두 셈에 들어감
+  assert.equal(liveStreamCount(seven, hall), LIMIT + 1);
+  // 7c: 스토어에는 켜져 있어도 화면이 덮였으므로 0(youtubeShown이 잘못 true로 와도 0)
+  assert.equal(liveStreamCount(seven, quiet), 0);
+  assert.equal(loadMuted(quiet), true);
+  // 탈출 중·뒤, 효과 구간(우리 그림), 캡처 모드(youtubeShown false)도 0
+  assert.equal(liveStreamCount(seven, { ...hall, escape: "running" }), 0);
+  assert.equal(liveStreamCount(seven, { ...hall, escape: "done" }), 0);
+  assert.equal(liveStreamCount(seven, { ...hall, progress: 0.8, youtubeShown: false }), 0);
+  assert.equal(liveStreamCount(seven, { ...hall, youtubeShown: false }), 0);
+  // 7c에서 켠 화면 7개 + 느린 프레임 + 노이즈가 있어도, 강제 값이 calm이라 초과가 아님(주소 인자 ?load=over보다 앞)
+  assert.equal(sceneLoadForce("over", quiet), "calm");
+  assert.equal(sceneLoadForce(null, { progress: 0.8, escape: "running" }), "calm");
+  assert.equal(sceneLoadForce("over", hall), "over");
+  assert.equal(sceneLoadForce(null, hall), null);
+  let memory = INITIAL_LOAD_MEMORY;
+  for (let now = 0; now < 8000; now += 500) {
+    const result = evaluateLoad(memory, {
+      now,
+      streams: liveStreamCount(seven, quiet),
+      streamLimit: LIMIT,
+      frame: { p95Ms: 200, baselineMs: HZ60 },
+      pressure: "critical",
+      noise: 1.4,
+      force: sceneLoadForce(null, quiet),
+    });
+    memory = result.memory;
+    assert.equal(result.reading.over, false);
+    assert.deepEqual(result.reading.reasons, []);
+  }
+  // 같은 화면 수라도 보이는 곳(홀)에서는 스트림 사유로 초과
+  const shown = evaluateLoad(INITIAL_LOAD_MEMORY, { now: 0, streams: liveStreamCount(seven, hall), streamLimit: LIMIT, force: sceneLoadForce(null, hall) });
+  assert.equal(shown.reading.over, true);
+  assert.deepEqual(shown.reading.reasons, ["streams"]);
 });

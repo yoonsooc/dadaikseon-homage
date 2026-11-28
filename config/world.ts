@@ -37,7 +37,7 @@ export const CHARACTER = {
 } as const;
 
 /**
- * 캐릭터의 모습(Phase 14a): 「숨은 나」(public/models/human_hidden.glb, components/canvas/playerModel.tsx). 검정 바가지 머리, 흰 마스크, 갈색 누빔 재킷,
+ * 사용자 캐릭터의 모습(Phase 14a, public/models/human_hidden.glb, components/canvas/playerModel.tsx). 검정 바가지 머리, 흰 마스크, 갈색 누빔 재킷,
  * 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화. 모형의 서 있는 키는 0.999m(폭 0.32m, 깊이 0.21m, 발이 원점)라 scale 1이면 CHARACTER.height(1m)와
  * 맞고 충돌 원기둥(반지름 0.24m) 안에 듭니다. 걸음은 실제 수평 빠르기로 Idle → Walk(1.0m/s 클립, walkFrom부터) → Run(3.2m/s 클립, runFrom ~ runFull)을
  * 섞고(걷기 빠르기 3.2m/s에서는 Run이 제 빠르기), 공중에서는 airBlend초에 걸쳐 Run의 한 장(airTime초)에 멈춰 섭니다. 모형이 오기 전에는 기본 도형 모형(Character)입니다.
@@ -45,7 +45,7 @@ export const CHARACTER = {
 export const PLAYER_FIGURE = {
   /** Phase 15b부터 모형이 오기 전의 대신 모형(단단한 노드 모형). 그리는 모형은 skinnedUrl */
   url: "/models/human_hidden.glb",
-  /** 스키닝 「숨은 나」(Fable의 hero_skinned, 뼈 22개, 클립 Idle·Walk·Run·Sprint·Start·Stop·Land·Jump, 걸음은 LOCOMOTION) */
+  /** 스키닝 사용자 캐릭터(Fable의 hero_skinned, 뼈 22개, 클립 Idle·Walk·Run·Sprint·Start·Stop·Land·Jump, 걸음은 LOCOMOTION) */
   skinnedUrl: "/models/hero_skinned.glb",
   scale: 1,
   walkFrom: 0.15,
@@ -236,4 +236,40 @@ export const TOUCH_HUD = {
   idleOpacity: 0.3,
   hintMs: 4500,
   fov: { from: 1, to: 0.5, max: 50 },
+} as const;
+
+/**
+ * 어둠 속 캐릭터의 빛(Phase 17f): 장면이 아주 어두우면(7c의 꺼진 조명, 빛이 아주 적은 밤) 캐릭터 몸이 은은하게 빛나 둘레를 밝힙니다.
+ * 장면의 밝기 몫(lib/glow의 lightLevel: (하늘빛 + 키 라이트) × eraLight.factor, 새벽(eraLight.dawn)이면 새벽의 세기로 섞은 것 ÷ reference)이
+ * full 이하면 다 켜지고 none 이상이면 꺼지며, 그 사이는 부드럽게 섞습니다. 켜고 끄기는 rate(1/s)로 천천히(튀지 않음).
+ * 빛은 캐릭터 머리 위 height(m)의 PointLight(그림자 없음, 닿는 거리 distance m)이고, 몸 재질의 emissive를 emissive까지 올립니다.
+ * PointLight는 늘 붙여 두고 세기만 0 ↔ intensity로 바꿉니다(늦게 붙이면 장면의 재질이 모두 다시 컴파일되어 멈춤).
+ */
+export const PLAYER_GLOW = {
+  color: "#ffe6c7",
+  intensity: 3.2,
+  distance: 7,
+  decay: 1.3,
+  height: 1.15,
+  forward: 0.25,
+  emissive: 0.32,
+  /** 밝기 몫의 기준(낮 팔레트의 하늘빛 0.9 + 키 라이트 2.6) */
+  reference: 3.5,
+  full: 0.12,
+  none: 0.3,
+  rate: 2.2,
+} as const;
+
+/**
+ * 발밑 그림자(Phase 17f): 매 프레임 캐릭터 바로 아래의 가장 높은 설 면(lib/shadow의 groundBelow: 캐릭터와 같은 충돌체·걷는 영역)에 붙습니다.
+ * 땅에서 높이 h(m)만큼 떠 있으면 크기는 1 / (1 + h × shrink)(minScale 아래로는 줄지 않음), 짙기는 opacity × (1 − h / fade)로 옅어집니다.
+ * probe는 발 높이보다 이만큼 높은 면까지 아래로 봄(선 면의 수치 오차).
+ */
+export const SHADOW_BLOB = {
+  opacity: 0.32,
+  lift: 0.012,
+  shrink: 0.9,
+  minScale: 0.3,
+  fade: 7,
+  probe: 0.02,
 } as const;

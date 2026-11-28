@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { LOAD } from "../config/load.ts";
 import { NPC } from "../config/npc.ts";
 import { INITIAL_LOAD_MEMORY, evaluateLoad, type LoadForce } from "./load.ts";
-import { INITIAL_NPC_STATE, NPC_TIMING, npcLoad, oldestStreams, stepNpc, type NpcEffect, type NpcState } from "./npc.ts";
+import { INITIAL_NPC_STATE, NPC_TIMING, npcLoad, oldestStreams, sentinelLoad, stepNpc, type NpcEffect, type NpcState } from "./npc.ts";
 
 const TICK = 100;
 
@@ -237,4 +237,23 @@ test("NPC는 노이즈만의 초과를 보지 않음: 스트림을 끄거나 사
   assert.deepEqual(npcLoad({ over: true, score: 1.33, reasons: ["streams", "noise"], realScore: 1 }), { over: true, score: 1 });
   // realScore가 없던 예전 상태는 score 그대로
   assert.deepEqual(npcLoad({ over: true, score: 1.1, reasons: ["frame"] }), { over: true, score: 1.1 });
+});
+
+test("GUIDE의 파수꾼은 보이거나 재생되는 화면이 한도를 넘었을 때만 나선다(Phase 17h)", () => {
+  // 스트림 사유가 있어야 나섬(히스테리시스 동안 남은 사유 포함). 점수는 노이즈를 뺀 실제 부하
+  assert.deepEqual(sentinelLoad({ over: true, score: 1.17, reasons: ["streams"], realScore: 1.17 }), { over: true, score: 1.17 });
+  assert.deepEqual(sentinelLoad({ over: true, score: 1.33, reasons: ["streams", "noise"], realScore: 1 }), { over: true, score: 1 });
+  // 프레임·pressure·힙·강제만의 초과와 노이즈만의 초과에서는 끌 화면이 없으므로 나서지 않음
+  for (const reasons of [["frame"], ["pressure"], ["heap"], ["forced"], ["noise"], ["frame", "noise"]]) {
+    assert.equal(sentinelLoad({ over: true, score: 1.2, reasons, realScore: 1.2 }).over, false, reasons.join(","));
+  }
+  // 7c: 부하가 calm이라 over false → GUIDE는 경고하지 않고 화면도 끄지 않음(스토어에는 켜진 화면 7개가 남아 있어도)
+  const quiet = sentinelLoad({ over: false, score: 0, reasons: [], realScore: 0 });
+  let state = INITIAL_NPC_STATE;
+  for (let now = 0; now < 10000; now += 100) {
+    const step = stepNpc(state, { now, over: quiet.over, score: quiet.score, mode: "walk", focusedId: null, streamSince: {} });
+    assert.equal(step.effects.length, 0);
+    state = step.state;
+  }
+  assert.equal(state.phase, "idle");
 });

@@ -25,6 +25,36 @@ export function mayShowThumbnail(effects: ThumbnailEffects, noiseStart: number =
   return effects.progress < noiseStart && effects.shift === "idle" && effects.escape === "idle";
 }
 
+/** 캡처 모드를 켜는 주소 인자 이름과 값(Phase 17g): `?youtube=off` */
+export const YOUTUBE_CAPTURE_PARAM = "youtube";
+const CAPTURE_OFF_VALUES = new Set(["off", "0", "false", "no"]);
+
+/**
+ * 홍보용 캡처 모드인지(Phase 17g). 주소 인자 `youtube=off`(0·false·no도)이면 true입니다. 이때는 YouTube 썸네일·플레이어·로고·
+ * YouTube 고지를 하나도 띄우지 않고, 모든 YouTube 화면을 효과 구간과 같은 우리 gradient 판(substituteTile)으로 바꿉니다.
+ * 홍보용 스크린숏·영상이 다른 게시자의 썸네일을 YouTube 밖으로 옮기지 않게 하려는 것입니다. 주소 인자는 클라이언트에서만 읽습니다.
+ */
+export function youtubeCaptureOff(search: string): boolean {
+  const value = new URLSearchParams(search).get(YOUTUBE_CAPTURE_PARAM);
+  return value !== null && CAPTURE_OFF_VALUES.has(value.trim().toLowerCase());
+}
+
+export interface YouTubeVisibility {
+  /** 캡처 모드(youtubeCaptureOff) */
+  captureOff: boolean;
+  /** 목록이 30일 안에 받은 것인지(정책 III.E.4) */
+  fresh: boolean;
+  effects: ThumbnailEffects;
+}
+
+/**
+ * 지금 YouTube 썸네일·플레이어(와 그 로고·제목 띠)를 화면에 띄워도 되는지: 캡처 모드가 아니고, 목록이 기한 안이고,
+ * 효과가 걸리지 않는 동안(mayShowThumbnail)만. 장면의 모든 YouTube 화면과 HUD의 로고가 이 답 하나를 따릅니다(components/canvas/youtubeGate).
+ */
+export function youtubeVisible(input: YouTubeVisibility, noiseStart: number = NOISE_START): boolean {
+  return !input.captureOff && input.fresh && mayShowThumbnail(input.effects, noiseStart);
+}
+
 /**
  * 플레이어(iframe)를 띄워도 되는 영상인지: 아동용 여부를 빌드 때 조회한 영상(true·false)만. 조회하지 못한 영상(null·undefined,
  * 붙여 넣은 주소 포함)은 띄우지 않습니다. 아동용(true)도 띄웁니다(Phase 17c): 사이트가 추적·분석·광고를 하지 않고 youtube-nocookie.com으로 넣기 때문입니다.

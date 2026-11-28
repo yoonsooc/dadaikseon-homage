@@ -1,12 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
-import { GUIDE_LEAD, GUIDE_LINES } from "../config/guide.ts";
-import { TOWER } from "../config/tower.ts";
-import { CHARACTER } from "../config/world.ts";
-import { advanceTalk, guideTopic, leadRoute, leadStep, routeAt, routeLengths, routeProject, speechMs, type GuideContext } from "./guide.ts";
-import { separation, type Collider } from "./character.ts";
-import { buildTower, flightEntrance, plinthHeightAt, stairColliders, towerPlinth } from "./tower.ts";
+import { GUIDE_LINES, GUIDE_MARK } from "../config/guide.ts";
+import { advanceTalk, beamLevel, edgeArrow, guideTopic, markerShown, pointsAtCut, speechMs, type GuideContext, type MarkerContext } from "./guide.ts";
 
 const BASE: GuideContext = { future: true, noise: false, quiet: false, escape: "idle", sentinel: false, occupied: false, broke: false, atAntenna: false };
 
@@ -43,130 +38,77 @@ test("C마다 한 줄씩 넘어가고 마지막 줄은 되풀이, 묶음마다 �
   assert.equal(advanceTalk({}, null).line, null);
 });
 
-test("대사: 모두 존댓말 초안의 짧은 줄이고 손짓이 있으며, 앞장서기는 깬 뒤의 '따라오세요' 하나", () => {
+test("대사: 모두 존댓말 초안의 짧은 줄이고 손짓이 있으며, 앞장서는 줄은 없고(Phase 17f) 깬 뒤의 마지막 줄이 차단기를 가리킴", () => {
   const all = Object.values(GUIDE_LINES).flat();
   for (const line of all) {
     assert.ok(line.text.length > 0 && line.text.length <= 30, line.text);
     assert.ok(["Wave", "Point", "Talk", "Beckon"].includes(line.gesture));
+    assert.ok(!("lead" in line), `앞장서기 줄이 남음: ${line.text}`);
+    assert.doesNotMatch(line.text, /따라오세요/);
+    // 가리키는 줄은 손짓도 가리키기
+    if (pointsAtCut(line)) assert.equal(line.gesture, "Point", line.text);
   }
-  const leads = all.filter((l) => "lead" in l && l.lead);
-  assert.equal(leads.length, 1);
-  assert.match(leads[0].text, /따라오세요/);
-  assert.ok(GUIDE_LINES.afterBreak.some((l) => "lead" in l && l.lead));
+  const last = GUIDE_LINES.afterBreak.at(-1)!;
+  assert.ok(pointsAtCut(last));
+  assert.match(last.text, /차단기/);
+  assert.ok(GUIDE_LINES.antenna.every((l) => pointsAtCut(l)));
+  assert.equal(pointsAtCut(GUIDE_LINES.beforeBreak[0]), false);
+  assert.equal(pointsAtCut(null), false);
 });
 
-const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] };
-const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
-const { tiers, flights } = buildTower(TOWER, CHASSIS, SCREEN);
-const PLINTH = towerPlinth(TOWER, tiers);
-const ENTRANCE = flightEntrance(flights[0], tiers, CHARACTER);
-const TOP = tiers.at(-1)!;
-const CUT = { x: Math.sin(flights.at(-1)!.steps.at(-1)!.yaw) * (TOWER.antenna.radius + 0.6), z: Math.cos(flights.at(-1)!.steps.at(-1)!.yaw) * (TOWER.antenna.radius + 0.6) };
-const BODY = { radius: CHARACTER.radius, spire: TOWER.antenna.radius };
-const ground = (r: number) => plinthHeightAt(PLINTH, r);
-const ROUTE = leadRoute({ x: 0, z: 20 }, flights, tiers, CUT, ENTRANCE, ground, GUIDE_LEAD, BODY);
-const LENGTHS = routeLengths(ROUTE);
+const SHOWN: MarkerContext = { pointed: true, noise: true, broke: true, escape: "idle", towerDown: false };
 
-test("앞장서는 길: 땅에서 시작해 계단 어귀 → 디딤돌 → 꼭대기 턱의 차단기 옆에서 끝나고, 오르기만 함", () => {
-  assert.equal(ROUTE[0].y, 0);
-  assert.equal(ROUTE.at(-1)!.y, TOP.yMax);
-  const end = ROUTE.at(-1)!;
-  const toCut = Math.hypot(end.x - CUT.x, end.z - CUT.z);
-  assert.ok(toCut > 0.5 && toCut < GUIDE_LEAD.besideCut + 0.1, `차단기 옆 ${toCut}`);
-  for (let i = 1; i < ROUTE.length; i++) assert.ok(ROUTE[i].y >= ROUTE[i - 1].y - 1e-9, `마디 ${i}는 내려가지 않음`);
-  const steps = flights.reduce((n, f) => n + f.steps.length, 0);
-  assert.ok(ROUTE.length >= steps + 2);
+test("차단기 표시(Phase 17f): 가리키는 줄을 들은 뒤 끊기 전까지만, 7b 앞으로 되감거나(깬 화면 없음) 탈출·무너진 뒤에는 꺼짐", () => {
+  assert.equal(markerShown(SHOWN), true);
+  assert.equal(markerShown({ ...SHOWN, pointed: false }), false);
+  assert.equal(markerShown({ ...SHOWN, broke: false }), false);
+  assert.equal(markerShown({ ...SHOWN, noise: false }), false);
+  assert.equal(markerShown({ ...SHOWN, escape: "running" }), false);
+  assert.equal(markerShown({ ...SHOWN, escape: "done" }), false);
+  assert.equal(markerShown({ ...SHOWN, towerDown: true }), false);
 });
 
-test("앞장서는 길: 턱 위의 원호는 위 단의 겉면 바깥, 이 단의 겉면 안(떠 있거나 벽 속을 걷지 않음)", () => {
-  for (const p of ROUTE) {
-    const r = Math.hypot(p.x, p.z);
-    const tier = tiers.findIndex((t) => Math.abs(t.yMax - p.y) < 1e-6);
-    if (tier < 0 || tier === tiers.length - 1) continue;
-    // 디딤돌 위(윗면에 선 자리와, 그 자리에서 턱 높이로 오른 자리)는 턱이 아님
-    if (flights.some((f) => f.steps.some((s) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x, p.z) - s.yaw), Math.cos(Math.atan2(p.x, p.z) - s.yaw))) < 1e-6 && r > s.radius - s.halfDepth))) continue;
-    assert.ok(r > tiers[tier + 1].outerRadius, `단 ${tier}: r ${r.toFixed(2)} > ${tiers[tier + 1].outerRadius}`);
-    assert.ok(r < tiers[tier].outerRadius + 1e-6, `단 ${tier}: r ${r.toFixed(2)} < ${tiers[tier].outerRadius}`);
+test("빛기둥 밝기: 0~1 안, 3Hz 이하의 느린 숨(한 주기 뒤 같음), 동작 줄이기면 멈춘 base", () => {
+  assert.ok(GUIDE_MARK.pulseHz > 0 && GUIDE_MARK.pulseHz <= 3);
+  const period = 1 / GUIDE_MARK.pulseHz;
+  let lo = 1;
+  let hi = 0;
+  for (let t = 0; t < 3; t += 0.01) {
+    const v = beamLevel(t, false);
+    assert.ok(v >= 0 && v <= 1);
+    assert.ok(Math.abs(v - beamLevel(t + period, false)) < 1e-9);
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
   }
+  assert.ok(hi - lo > 0.2 && lo > 0.1, "빛기둥이 숨 쉬지만 꺼지지는 않음");
+  for (const t of [0, 0.3, 1.7]) assert.equal(beamLevel(t, true), GUIDE_MARK.base);
+  // 설정이 3Hz를 넘어도 3Hz로 묶임
+  const fast = { base: 0.5, swing: 0.4, pulseHz: 20 };
+  assert.ok(Math.abs(beamLevel(0.1, false, fast) - beamLevel(0.1 + 1 / 3, false, fast)) < 1e-9);
 });
 
-// 플레이어와 같은 충돌체(lib/tower의 towerColliders): 단의 원기둥·안테나·디딤돌 상자·받침의 단
-const TIER_SOLIDS: Collider[] = [
-  ...tiers.map((t): Collider => ({ kind: "cylinder", x: 0, z: 0, radius: t.outerRadius, yMin: t.yMin, yMax: t.yMax })),
-  { kind: "cylinder", x: 0, z: 0, radius: TOWER.antenna.radius, yMin: TOP.yMax, yMax: TOP.yMax + TOWER.antenna.height },
-];
-const STEP_SOLIDS = stairColliders(flights);
-const PLINTH_SOLIDS: Collider[] = PLINTH.map((p) => ({ kind: "cylinder", x: 0, z: 0, radius: p.radius, yMin: 0, yMax: p.yMax, step: true }));
-const contains = (c: Collider, x: number, z: number) => separation(c, x, z, 1e-4) !== null;
-
-/** 길의 점 하나를 몸(원기둥)으로 검사: 단의 원기둥·안테나에서 clearance/2 넘게 떨어지고, 발이 어느 고체(단·디딤돌·받침) 속에도 없고, 설 면 위 1m 안 */
-function checkBody(p: { x: number; y: number; z: number }, label: string) {
-  const feet = p.y;
-  const head = p.y + CHARACTER.height;
-  for (const c of TIER_SOLIDS) {
-    if (feet >= c.yMax - 1e-6 || head <= c.yMin) continue;
-    const r = Math.hypot(p.x, p.z);
-    const need = (c.kind === "cylinder" ? c.radius : 0) + CHARACTER.radius + GUIDE_LEAD.clearance / 2;
-    assert.ok(r >= need, `${label}: 탑 원기둥(${c.yMin.toFixed(2)}~${c.yMax.toFixed(2)}) 속 r ${r.toFixed(3)} < ${need.toFixed(3)} (y ${p.y.toFixed(2)})`);
-  }
-  let support = 0;
-  for (const c of [...TIER_SOLIDS, ...STEP_SOLIDS, ...PLINTH_SOLIDS]) {
-    // 설 면은 몸의 발바닥(반지름) 아래 어디든(디딤돌 사이 4cm 틈을 건너는 자리), 고체 속 검사는 몸 가운데
-    if (c.yMax <= feet + 1e-6 && separation(c, p.x, p.z, CHARACTER.radius)) support = Math.max(support, c.yMax);
-    if (!contains(c, p.x, p.z)) continue;
-    assert.ok(feet >= c.yMax - 1e-6 || head <= c.yMin, `${label}: 발(${feet.toFixed(2)})이 고체(${c.kind} ${c.yMin.toFixed(2)}~${c.yMax.toFixed(2)}) 속`);
-  }
-  assert.ok(feet - support <= 1 + 1e-6, `${label}: 설 면(${support.toFixed(2)})보다 ${(feet - support).toFixed(2)}m 위에 떠 있음`);
-}
-
-test("앞장서는 길(Phase 17a): 어디서 시작해도 모든 점이 탑의 원기둥 밖(여유 포함)이고 설 면 위 — 탑을 뚫고 지나가지 않음", () => {
-  const starts = [
-    { x: 0, z: 20 },
-    { x: 0, z: -10.2 }, // NPC.home: 어귀의 반대쪽 받침 위
-    ...Array.from({ length: 8 }, (_, k) => ({ x: Math.sin((k * Math.PI) / 4) * 14, z: Math.cos((k * Math.PI) / 4) * 14 })),
-    { x: Math.sin(2.5) * 9.4, z: Math.cos(2.5) * 9.4 }, // 맨 아래 단 바로 곁(받침 위)
-  ];
-  for (const from of starts) {
-    const route = leadRoute(from, flights, tiers, CUT, ENTRANCE, ground, GUIDE_LEAD, BODY);
-    const lengths = routeLengths(route);
-    const total = lengths.at(-1)!;
-    for (let s = 0; s <= total; s += 0.05) checkBody(routeAt(route, lengths, s), `시작 (${from.x.toFixed(1)}, ${from.z.toFixed(1)}) s ${s.toFixed(2)}`);
-    checkBody(route.at(-1)!, "끝");
-    assert.equal(route.at(-1)!.y, TOP.yMax);
-  }
-});
-
-test("길 위 자리 찾기: 길 위의 점은 제 길이로 돌아옴", () => {
-  const total = LENGTHS.at(-1)!;
-  for (let s = 0; s <= total; s += total / 37) {
-    const p = routeAt(ROUTE, LENGTHS, s);
-    assert.ok(Math.abs(routeProject(ROUTE, LENGTHS, p) - s) < 0.05, `s ${s}`);
-  }
-});
-
-test("앞장서기: 캐릭터보다 ahead 앞까지만 가고, 캐릭터가 서면 기다리며, 멀어지면 기다리고, 길 끝에서 멈춤", () => {
-  const total = LENGTHS.at(-1)!;
-  let lead = { s: 0, walking: false };
-  // 캐릭터가 서 있음: ahead까지 가서 기다림
-  for (let i = 0; i < 300; i++) lead = leadStep(lead, { playerS: 0, distance: 1, total, dt: 1 / 60 });
-  assert.ok(Math.abs(lead.s - GUIDE_LEAD.ahead) < 1e-6);
-  const waiting = leadStep(lead, { playerS: 0, distance: 1, total, dt: 1 / 60 });
-  assert.equal(waiting.waiting, true);
-  // 캐릭터가 조금(resume 아래) 움직여도 바로 걷지 않음
-  assert.equal(leadStep(lead, { playerS: GUIDE_LEAD.resume / 2, distance: 1, total, dt: 1 / 60 }).walking, false);
-  // 따라오면 다시 걷고 빠르기 상한을 넘지 않음
-  const moved = leadStep(lead, { playerS: 2, distance: 1, total, dt: 1 / 60 });
-  assert.equal(moved.walking, true);
-  assert.ok(moved.s - lead.s <= GUIDE_LEAD.speed / 60 + 1e-9);
-  // 뒤처짐(gap 밖): 기다림
-  assert.equal(leadStep(lead, { playerS: 10, distance: GUIDE_LEAD.gap + 1, total, dt: 1 / 60 }).walking, false);
-  // 끝까지
-  let end = { s: total - 0.01, walking: true };
-  const done = leadStep(end, { playerS: total, distance: 1, total, dt: 1 });
-  assert.equal(done.arrived, true);
-  assert.ok(Math.abs(done.s - total) < 0.05);
-  end = done;
-  assert.equal(leadStep(end, { playerS: total, distance: 1, total, dt: 1 }).walking, false);
+test("화면 끝 화살표: 화면 안이면 띄우지 않고, 밖이면 margin 안쪽 테두리에서 그쪽을 가리키며, 카메라 뒤면 반대쪽", () => {
+  const W = 1280;
+  const H = 720;
+  const M = GUIDE_MARK.arrow.margin;
+  assert.equal(edgeArrow(0.2, 0.3, false, W, H, M).onScreen, true);
+  const right = edgeArrow(3, 0, false, W, H, M);
+  assert.equal(right.onScreen, false);
+  assert.ok(Math.abs(right.x - (W - M)) < 1e-6 && Math.abs(right.y - H / 2) < 1e-6);
+  assert.ok(Math.abs(right.angle) < 1e-9);
+  // 위(ndc y +)는 화면에서 위(y 작음), 각 −π/2
+  const up = edgeArrow(0, 5, false, W, H, M);
+  assert.ok(Math.abs(up.y - M) < 1e-6 && Math.abs(up.angle + Math.PI / 2) < 1e-9);
+  // 구석: 테두리 안
+  const corner = edgeArrow(-4, -4, false, W, H, M);
+  assert.ok(corner.x >= M - 1e-6 && corner.x <= W - M + 1e-6 && corner.y >= M - 1e-6 && corner.y <= H - M + 1e-6);
+  // 카메라 뒤: 오른쪽으로 투영되어도 왼쪽을 가리키고, 화면 가운데 근처여도 화면 밖으로 봄
+  const behind = edgeArrow(0.3, 0, true, W, H, M);
+  assert.equal(behind.onScreen, false);
+  assert.ok(behind.x < W / 2 && Math.abs(Math.abs(behind.angle) - Math.PI) < 1e-9);
+  const straightBehind = edgeArrow(0, 0, true, W, H, M);
+  assert.equal(straightBehind.onScreen, false);
+  assert.ok(Math.abs(straightBehind.y - (H - M)) < 1e-6);
 });
 
 test("말풍선은 긴 줄일수록 오래(최소 floor) 떠 있다", () => {

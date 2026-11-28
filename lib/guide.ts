@@ -1,9 +1,10 @@
-// GUIDE(안내 NPC)의 말과 앞장서기(Phase 15b). 순수 계산이라 node --test로 검증합니다.
+// GUIDE(안내 NPC)의 말과 차단기 가리키기(Phase 15b, 17f). 순수 계산이라 node --test로 검증합니다.
 // - guideTopic: 지금 상황(시기·부하·깨기·안테나·점령·탈출) → 대사 묶음(config/guide.ts의 GUIDE_LINES)
 // - advanceTalk: C를 누를 때마다 그 묶음의 다음 줄(마지막 줄은 되풀이). 묶음마다 어디까지 말했는지 기억합니다.
-// - leadRoute·routeProject·leadStep: "따라오세요" 뒤 탑 계단 → 꼭대기 차단기 옆까지의 길과, 캐릭터보다 조금 앞서 걷다 기다리는 규칙
+// - markerShown·beamLevel·edgeArrow(Phase 17f): GUIDE는 앞장서 걷지 않고 제자리에서 차단기를 가리킵니다. 그 뒤 차단기 위의 빛기둥과
+//   화면 끝 화살표를 띄울지, 빛기둥의 밝기, 화면 밖 차단기를 가리키는 화살표의 자리·각입니다(Phase 15b의 앞장서는 길은 17f에서 뺌).
 
-import { GUIDE_BUBBLE, GUIDE_LEAD, GUIDE_LINES, type GuideLine, type GuideTopic } from "../config/guide.ts";
+import { GUIDE_BUBBLE, GUIDE_LINES, GUIDE_MARK, type GuideLine, type GuideTopic } from "../config/guide.ts";
 
 export interface GuideContext {
   /** 미래 세계(7a 이상)인지, 7b 노이즈 중인지, 7c(조용해진 뒤)인지 */
@@ -63,266 +64,66 @@ export function speechMs(text: string | null, floor: number, config = GUIDE_BUBB
   return Math.max(floor, config.baseMs + text.length * config.msPerChar);
 }
 
-// ---------- 앞장서기 ----------
+// ---------- 차단기 가리키기(Phase 17f) ----------
 
-export interface RoutePoint {
+/** 이 줄이 차단기를 가리키는 줄인지(config/guide의 point) */
+export function pointsAtCut(line: GuideLine | null | undefined): boolean {
+  return Boolean(line && "point" in line && line.point);
+}
+
+export interface MarkerContext {
+  /** 가리키는 줄을 들었는지(스토어 guidePoint) */
+  pointed: boolean;
+  /** 미래 세계의 7b·7c(노이즈가 시작된 뒤)인지 */
+  noise: boolean;
+  broke: boolean;
+  escape: "idle" | "running" | "done";
+  /** 탑이 무너졌는지(차단기가 없음) */
+  towerDown: boolean;
+}
+
+/** 빛기둥·화살표를 띄울지: 가리키는 줄을 들은 뒤, 깬 화면이 있고(7b 앞으로 되감으면 없어짐) 끊기 전(탈출 전)까지 */
+export function markerShown(context: MarkerContext): boolean {
+  return context.pointed && context.noise && context.broke && context.escape === "idle" && !context.towerDown;
+}
+
+/** 빛기둥의 밝기(0~1): base 둘레로 pulseHz(3Hz 이하)의 느린 사인. 동작 줄이기면 base 그대로 */
+export function beamLevel(seconds: number, reduced: boolean, config: { base: number; swing: number; pulseHz: number } = GUIDE_MARK): number {
+  if (reduced) return config.base;
+  const hz = Math.min(config.pulseHz, 3);
+  return Math.min(1, Math.max(0, config.base + config.swing * Math.sin(2 * Math.PI * hz * seconds)));
+}
+
+export interface EdgeArrow {
+  /** 대상이 화면 안(가장자리 margin 안쪽)이면 true: 화살표를 띄우지 않음 */
+  onScreen: boolean;
+  /** 화살표의 화면 자리(px, 왼쪽 위 원점) */
   x: number;
   y: number;
-  z: number;
-}
-
-interface StepLike {
-  yaw: number;
-  radius: number;
-  yMax: number;
-  /** 디딤돌 상자의 반 깊이(축 방향, m). 몸을 탑 겉면 밖·디딤돌 윗면 안에 세울 때 씁니다 */
-  halfDepth: number;
-  /** 디딤돌 상자의 반 폭(접선 방향, m). 턱 위에서 디딤돌 옆에 서서 오를 때 그 옆면에서 떨어지는 거리 */
-  halfWidth: number;
-}
-
-interface FlightLike {
-  tier: number;
-  direction: 1 | -1;
-  base: number;
-  top: number;
-  steps: readonly StepLike[];
-}
-
-interface TierLike {
-  outerRadius: number;
-  yMax: number;
-}
-
-/** 길이 비켜 가야 하는 몸: 앞장서는 몸의 반지름(m)과 꼭대기 안테나 충돌 원기둥의 반지름(m) */
-export interface LeadBody {
-  radius: number;
-  spire: number;
-}
-
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
-const at = (angle: number, radius: number, y: number): RoutePoint => ({ x: Math.sin(angle) * radius, y, z: Math.cos(angle) * radius });
-
-/**
- * 축 둘레의 원호를 걸을 꼭짓점 반지름: 꼭짓점 사이 곧은 마디의 가운데(반지름 × cos(반 각))도 lo 밖에 있도록 하고, hi 안에서 그 둘의 가운데.
- * 자리가 lo보다 좁으면 lo(벽 속보다 턱 끝에 걸치는 쪽)를 씁니다.
- */
-function arcRadius(lo: number, hi: number, arcStep: number): number {
-  const inner = lo / Math.cos(arcStep / 2);
-  return hi > inner ? (inner + hi) / 2 : inner;
-}
-
-/** 축 둘레 반지름 radius·높이 y에서 각 a0 → a1(부호 있는 차이 delta)을 arcStep 이하로 나눈 점들(a0은 빼고 a1은 넣음) */
-function arc(a0: number, delta: number, radius: number, y: number, arcStep: number): RoutePoint[] {
-  const n = Math.max(1, Math.ceil(Math.abs(delta) / arcStep));
-  return Array.from({ length: n }, (_, i) => at(a0 + (delta * (i + 1)) / n, radius, y));
-}
-
-/** 오르는 방향(direction)으로 a0 → a1의 각 차이. 반 바퀴 넘게 돌아야 하면 가까운 쪽 */
-function turnToward(a0: number, a1: number, direction: 1 | -1): number {
-  const short = wrap(a1 - a0);
-  if (Math.sign(short) === direction || short === 0) return short;
-  const long = short + direction * 2 * Math.PI;
-  return Math.abs(long) <= 1.5 * Math.PI ? long : short;
+  /** 화살표가 가리키는 각(라디안, 화면의 오른쪽 0, 아래 +): CSS rotate에 그대로 */
+  angle: number;
 }
 
 /**
- * 땅 위 곧은 길 a → b(a는 빼고 b는 넣음). 받침의 단 높이(ground)가 바뀌는 곳마다 바뀌기 직전 자리(sample 간격)를 마디로 넣어,
- * settle이 거기서 디딤 턱처럼 오르내리게 합니다.
+ * 화면 밖 대상을 가리키는 화살표(Phase 17f). ndc는 카메라로 투영한 정규화 좌표(-1~1, 위 +), behind는 대상이 카메라 뒤인지(w < 0).
+ * 뒤에 있으면 투영이 뒤집히므로 방향을 반대로 하고 늘 화면 밖으로 봅니다. 화살표는 화면 가운데에서 그 방향으로 나가 margin px 안쪽 테두리에 닿는 자리입니다.
  */
-function groundLine(a: RoutePoint, b: { x: number; z: number }, ground: (radius: number) => number, sample: number): RoutePoint[] {
-  const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / sample));
-  const out: RoutePoint[] = [];
-  let last = { x: a.x, y: a.y, z: a.z };
-  for (let i = 1; i <= n; i++) {
-    const x = a.x + ((b.x - a.x) * i) / n;
-    const z = a.z + ((b.z - a.z) * i) / n;
-    const y = ground(Math.hypot(x, z));
-    if (Math.abs(y - last.y) > 1e-6 && i > 1) out.push(last);
-    last = { x, y, z };
+export function edgeArrow(ndcX: number, ndcY: number, behind: boolean, width: number, height: number, margin: number): EdgeArrow {
+  const halfW = width / 2;
+  const halfH = height / 2;
+  let dx = ndcX * halfW;
+  let dy = -ndcY * halfH;
+  if (behind) {
+    dx = -dx;
+    dy = -dy;
+    // 바로 뒤(가운데)면 아래쪽을 가리킴
+    if (Math.hypot(dx, dy) < 1e-6) dy = 1;
   }
-  out.push(last);
-  return out;
-}
-
-/**
- * 오르내림을 디딤 턱처럼: 마디 a → b에서 높이가 오르면 a 자리에서 먼저 오른 뒤 옆으로(오른 높이에서 b로),
- * 내려가면 b 자리까지 옆으로 간 뒤 내려섭니다. 그래서 길 위 어느 점도 그 아래 설 면(턱·디딤돌·받침)보다 낮지 않습니다.
- */
-function settle(route: readonly RoutePoint[]): RoutePoint[] {
-  const out: RoutePoint[] = [];
-  for (const p of route) {
-    const prev = out.at(-1);
-    if (prev && Math.hypot(p.x - prev.x, p.z - prev.z) > 1e-6) {
-      if (p.y > prev.y + 1e-6) out.push({ x: prev.x, y: p.y, z: prev.z });
-      else if (p.y < prev.y - 1e-6) out.push({ x: p.x, y: prev.y, z: p.z });
-    }
-    if (!prev || Math.hypot(p.x - prev.x, p.y - prev.y, p.z - prev.z) > 1e-6) out.push(p);
-  }
-  return out;
-}
-
-/**
- * 앞장서 걷는 길(Phase 15b, 17a에서 탑을 뚫지 않게 고침): 시작 자리(땅) → 맨 아래 단과 첫 계단 디딤돌 바깥의 원호로 탑을 돌아 → 첫 계단 어귀 →
- * 구간마다 디딤돌 윗면 → 그 단의 턱 위를 원호로 다음 구간 어귀 → … → 꼭대기 턱에서 차단기(cut) 옆(besideCut만큼 떨어져).
- * 몸(body.radius)이 늘 단의 원기둥·안테나에서 clearance 넘게 떨어지게 둡니다:
- * - 디딤돌: 그 단의 겉면 밖과 디딤돌 바깥 끝 사이 가운데. 턱 위: 바로 위 단(꼭대기면 안테나)의 겉면 밖과 이 단의 겉면 안 사이 가운데.
- * - 원호는 꼭짓점 사이 곧은 마디가 안쪽으로 파고들어도 벽에 닿지 않게 꼭짓점을 조금 바깥에 둡니다(arcRadius).
- * - 오르내림은 settle로 디딤 턱처럼(먼저 오르고 옆으로). ground(r)는 그 반지름의 땅 높이(받침의 단)입니다.
- */
-export function leadRoute(
-  from: { x: number; z: number },
-  flights: readonly FlightLike[],
-  tiers: readonly TierLike[],
-  cut: { x: number; z: number },
-  entrance: { x: number; z: number },
-  ground: (radius: number) => number,
-  config = GUIDE_LEAD,
-  body: LeadBody = { radius: 0.24, spire: 0.6 },
-): RoutePoint[] {
-  const pad = body.radius + config.clearance;
-  const start: RoutePoint = { x: from.x, y: ground(Math.hypot(from.x, from.z)), z: from.z };
-  const route: RoutePoint[] = [start];
-  // 땅: 맨 아래 단과 첫 구간 디딤돌의 바깥(ring)으로 나가거나 들어와, 그 반지름의 원호로 어귀의 방위까지 돈 뒤 어귀로 들어감
-  const first = flights[0];
-  const base = tiers[0]?.outerRadius ?? 0;
-  const stepOut = Math.max(0, ...(first?.steps ?? []).map((s) => s.radius + s.halfDepth));
-  const ring = Math.max(base, stepOut) + pad;
-  const ringR = ring / Math.cos(config.arcStep / 2);
-  const a0 = Math.atan2(from.x, from.z);
-  const a1 = Math.atan2(entrance.x, entrance.z);
-  const fromR = Math.hypot(from.x, from.z);
-  // 처음부터 원호보다 바깥이고 어귀까지 곧게 가도 탑에 닿지 않으면 곧게
-  const straightClear = (() => {
-    const ex = entrance.x - from.x;
-    const ez = entrance.z - from.z;
-    const k = Math.max(0, Math.min(1, -(from.x * ex + from.z * ez) / Math.max(1e-9, ex * ex + ez * ez)));
-    return Math.hypot(from.x + ex * k, from.z + ez * k) >= ring - 1e-6;
-  })();
-  const sample = 0.05;
-  let cursor = start;
-  const walk = (to: { x: number; z: number }) => {
-    const next = groundLine(cursor, to, ground, sample);
-    route.push(...next);
-    cursor = route.at(-1)!;
-  };
-  if (!straightClear || fromR < ring) {
-    const delta = wrap(a1 - a0);
-    walk(at(a0, ringR, 0));
-    for (const p of arc(a0, delta, ringR, 0, config.arcStep)) walk(p);
-  }
-  walk(entrance);
-
-  let angle = a1;
-  flights.forEach((flight, f) => {
-    const own = tiers[flight.tier];
-    // 디딤돌 사이를 곧게 건너는 마디가 안쪽으로 파고드는 몫(가장 벌어진 두 디딤돌의 반 각)
-    const spread = flight.steps.reduce((m, step, i) => (i === 0 ? m : Math.max(m, Math.abs(wrap(step.yaw - flight.steps[i - 1].yaw)))), 0);
-    for (const step of flight.steps) {
-      // 디딤돌 윗면: 이 단의 겉면 밖(pad, 곧은 마디의 파고듦 포함)과 디딤돌 바깥 끝(clearance만큼 안) 사이
-      const lo = ((own?.outerRadius ?? 0) + pad) / Math.cos(spread / 2);
-      const hi = step.radius + step.halfDepth - config.clearance;
-      route.push(at(step.yaw, hi > lo ? (lo + hi) / 2 : lo, step.yMax));
-      angle = step.yaw;
-    }
-    // 올라선 턱: 이 단(flight.tier)의 턱 위. 바로 위 단(꼭대기면 안테나)의 겉면 밖과 이 단의 겉면 안 사이
-    const upper = tiers[flight.tier + 1];
-    const inner = (upper ? upper.outerRadius : body.spire) + pad;
-    const ledge = arcRadius(inner, (own?.outerRadius ?? inner) - config.clearance, config.arcStep);
-    route.push(at(angle, ledge, flight.top));
-    const next = flights[f + 1];
-    if (next?.steps[0]) {
-      // 다음 구간 첫 디딤돌의 바로 앞(그 옆면에서 몸이 pad 넘게 떨어진 각, 적어도 0.35rad)에서 디딤돌 위로 오름
-      const goal = next.steps[0].yaw - next.direction * Math.max(0.35, (next.steps[0].halfWidth + pad) / ledge);
-      route.push(...arc(angle, turnToward(angle, goal, next.direction), ledge, flight.top, config.arcStep));
-      angle = goal;
-      return;
-    }
-    // 꼭대기: 턱 위의 원호로 차단기 앞까지 돌고, 차단기에서 besideCut만큼 떨어진 옆(오르던 방향 쪽)에 섬
-    const cutA = Math.atan2(cut.x, cut.z);
-    const cutR = Math.hypot(cut.x, cut.z);
-    const cos = (ledge * ledge + cutR * cutR - config.besideCut * config.besideCut) / Math.max(1e-9, 2 * ledge * cutR);
-    const side = cutA + flight.direction * (Math.abs(cos) <= 1 ? Math.acos(cos) : config.besideCut / Math.max(ledge, 0.5));
-    route.push(...arc(angle, turnToward(angle, side, flight.direction), ledge, flight.top, config.arcStep));
-  });
-  return settle(route);
-}
-
-/** 길의 마디마다 처음부터의 길이(m, 수평 + 높이) */
-export function routeLengths(route: readonly RoutePoint[]): number[] {
-  const out = [0];
-  for (let i = 1; i < route.length; i++) {
-    const a = route[i - 1];
-    const b = route[i];
-    out.push(out[i - 1] + Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
-  }
-  return out;
-}
-
-/** 길 위 길이 s의 점 */
-export function routeAt(route: readonly RoutePoint[], lengths: readonly number[], s: number): RoutePoint & { yaw: number } {
-  const total = lengths.at(-1) ?? 0;
-  const t = Math.max(0, Math.min(total, s));
-  let i = 1;
-  while (i < route.length - 1 && lengths[i] < t) i++;
-  const a = route[i - 1] ?? route[0];
-  const b = route[i] ?? a;
-  const span = (lengths[i] ?? 0) - (lengths[i - 1] ?? 0);
-  const k = span > 1e-9 ? (t - lengths[i - 1]) / span : 0;
-  // 오르내림(제자리에서 위아래) 마디는 방향이 없으므로 다음(없으면 앞) 옆으로 가는 마디의 방향을 봄
-  let j = i;
-  while (j < route.length - 1 && Math.hypot(route[j].x - route[j - 1].x, route[j].z - route[j - 1].z) < 1e-6) j++;
-  while (j > 1 && Math.hypot(route[j].x - route[j - 1].x, route[j].z - route[j - 1].z) < 1e-6) j--;
-  const u = route[j - 1] ?? a;
-  const w = route[j] ?? b;
-  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: Math.atan2(w.x - u.x, w.z - u.z) };
-}
-
-/** 캐릭터가 길 위 어디쯤인지(가장 가까운 마디 위의 점의 길이 s). 높이 차이는 두 배로 쳐서 다른 턱의 길에 붙지 않게 합니다 */
-export function routeProject(route: readonly RoutePoint[], lengths: readonly number[], p: RoutePoint): number {
-  let best = 0;
-  let bestD = Infinity;
-  for (let i = 1; i < route.length; i++) {
-    const a = route[i - 1];
-    const b = route[i];
-    const ex = b.x - a.x;
-    const ez = b.z - a.z;
-    const flat = ex * ex + ez * ez;
-    const rise = b.y - a.y;
-    // 제자리 오르내림 마디(Phase 17a)는 높이로 자리를 찾음
-    const k = Math.max(0, Math.min(1, flat > 1e-9 ? ((p.x - a.x) * ex + (p.z - a.z) * ez) / flat : Math.abs(rise) > 1e-9 ? (p.y - a.y) / rise : 0));
-    const qx = a.x + ex * k;
-    const qy = a.y + rise * k;
-    const qz = a.z + ez * k;
-    const d = Math.hypot(p.x - qx, 2 * (p.y - qy), p.z - qz);
-    if (d < bestD) {
-      bestD = d;
-      best = lengths[i - 1] + k * (lengths[i] - lengths[i - 1]);
-    }
-  }
-  return best;
-}
-
-export interface LeadState {
-  /** GUIDE가 길 위에 있는 자리(길이 m)와 걷는 중인지 */
-  s: number;
-  walking: boolean;
-}
-
-/**
- * 한 프레임의 앞장서기: 캐릭터의 자리(길이 playerS)보다 ahead 앞을 목표로 걷되, 목표보다 앞서 있거나 캐릭터가 gap(곧은 거리)보다 멀면 기다림.
- * 기다리다 다시 걷는 것은 목표가 resume만큼 앞서야(깜빡임 없게). 길 끝(차단기 옆)에서 멈춥니다.
- */
-export function leadStep(
-  state: LeadState,
-  input: { playerS: number; distance: number; total: number; dt: number },
-  config = GUIDE_LEAD,
-): LeadState & { arrived: boolean; waiting: boolean } {
-  const goal = Math.min(input.total, input.playerS + config.ahead);
-  const far = input.distance > config.gap;
-  const lead = goal - state.s;
-  const go = !far && (state.walking ? lead > 0.02 : lead > config.resume);
-  const s = go ? Math.min(goal, state.s + config.speed * input.dt) : state.s;
-  const arrived = s >= input.total - 0.05;
-  return { s, walking: go && !arrived, arrived, waiting: !go && !arrived };
+  const limitX = Math.max(1, halfW - margin);
+  const limitY = Math.max(1, halfH - margin);
+  const inside = !behind && Math.abs(dx) <= limitX && Math.abs(dy) <= limitY;
+  const angle = Math.atan2(dy, dx);
+  if (inside) return { onScreen: true, x: halfW + dx, y: halfH + dy, angle };
+  const scale = Math.min(limitX / Math.max(Math.abs(dx), 1e-6), limitY / Math.max(Math.abs(dy), 1e-6));
+  return { onScreen: false, x: halfW + dx * scale, y: halfH + dy * scale, angle };
 }

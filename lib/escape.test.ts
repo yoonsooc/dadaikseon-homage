@@ -38,7 +38,12 @@ import {
   tierSink,
   towerDownAt,
   vanishScale,
+  perchDrops,
+  perchFall,
+  plateHeightAt,
+  verticalHalf,
   type HoldState,
+  type PerchItem,
 } from "./escape.ts";
 import { quatAxisAngle, rotate } from "./quat.ts";
 import { antennaPoint, antennaYaw } from "./panels.ts";
@@ -427,4 +432,58 @@ test("더미의 화면: 바뀌는 순간은 탑의 금 간 화면 그대로(0)�
     assert.ok(v >= last - 1e-12, "되돌아가지 않음(깜빡임 없음)");
     last = v;
   }
+});
+
+// Phase 17h: 탑이 다 무너진 뒤 단·턱에 얹혀 있던 블록·넘친 TV가 공중에 떠 있던 버그
+test("무너짐이 끝나면 블록·넘친 TV·더미 조각 어느 것도 바로 아래 받침보다 높이 떠 있지 않다", () => {
+  const TOL = 0.06;
+  const cellOf = (x: number, z: number) => `${Math.round(x / ESCAPE.cell)},${Math.round(z / ESCAPE.cell)}`;
+  // 받침: 주저앉은 판(밖은 받침·땅)과, 같은 칸에서 자기보다 낮은 다른 물체의 윗면
+  const supportUnder = (list: readonly PerchItem[], i: number) => {
+    const me = list[i];
+    let top = plateHeightAt(Math.hypot(me.x, me.z), tiers);
+    list.forEach((other, j) => {
+      if (j !== i && cellOf(other.x, other.z) === cellOf(me.x, me.z) && other.y + other.half <= me.y - me.half + TOL) top = Math.max(top, other.y + other.half);
+    });
+    return top;
+  };
+  const block = 0.13;
+  const tv = 0.3;
+  const items: PerchItem[] = [];
+  // 단마다 턱 위에 쉰 블록(몸으로 떨어져 단 위에 쉰 것, 브라우저에서 잰 자리 r 5~8m·높이 3.5~12m와 같은 꼴)과 그 위에 하나 더, 턱의 넘친 TV
+  tiers.forEach((tier, k) => {
+    const a = k * 0.7;
+    const r = tier.outerRadius - 0.3;
+    items.push({ x: Math.sin(a) * r, y: tier.yMax + block, z: Math.cos(a) * r, half: block });
+    items.push({ x: Math.sin(a) * r, y: tier.yMax + block * 3, z: Math.cos(a) * r, half: block });
+    items.push({ x: Math.sin(a + 2) * r, y: tier.yMax + tv, z: Math.cos(a + 2) * r, half: tv });
+  });
+  // 땅(받침 밖)에 쌓인 블록 셋과 받침 위의 넘친 TV: 그대로여야 함
+  const ground = items.length;
+  for (let n = 0; n < 3; n++) items.push({ x: 14, y: block * (2 * n + 1), z: 0, half: block });
+  items.push({ x: 0, y: plateHeightAt(10, tiers) + tv, z: -10, half: tv });
+  const settled = perchDrops(items, tiers);
+  const after = items.map((item, i) => ({ ...item, y: settled[i] }));
+  after.forEach((item, i) => {
+    const gap = item.y - item.half - supportUnder(after, i);
+    assert.ok(gap <= TOL, `물체 ${i}(r ${Math.hypot(item.x, item.z).toFixed(2)}, y ${item.y.toFixed(2)})가 받침보다 ${gap.toFixed(2)}m 떠 있음`);
+    assert.ok(item.y <= items[i].y + 1e-9, "내려앉기는 아래로만");
+  });
+  for (let i = ground; i < items.length; i++) assert.equal(settled[i], items[i].y, "땅·받침 위의 것은 그대로");
+  // 높이는 E만의 함수: 무너지기 전에는 제자리, 무너짐이 끝나면 내려앉은 자리. 같은 입력이면 같은 답(되감기·다시 보기)
+  const [, collapseEnd] = ESCAPE.collapse;
+  after.forEach((item, i) => {
+    assert.equal(perchFall(items[i].y, item.y, 0), items[i].y);
+    assert.equal(perchFall(items[i].y, item.y, collapseEnd), item.y);
+  });
+  assert.deepEqual(perchDrops(items, tiers), settled);
+  // 세로 반 높이: 눕지 않은 블록은 그대로, 옆으로 누운(z축 90°) TV는 너비의 반
+  assert.ok(Math.abs(verticalHalf(quatAxisAngle([0, 1, 0], 0.7), [0.39, 0.13, 0.15]) - 0.13) < 1e-9);
+  assert.ok(Math.abs(verticalHalf(quatAxisAngle([0, 0, 1], Math.PI / 2), [0.5, 0.3, 0.2]) - 0.5) < 1e-9);
+  // 더미 조각(계산식 쉬는 자세): 밑면이 판·땅이거나, 같은 칸에서 먼저 내려앉은 조각의 윗면 위
+  const pieces: PerchItem[] = PLANS.map((plan) => ({ x: plan.rest.position[0], y: plan.rest.position[1], z: plan.rest.position[2], half: plan.half[1] }));
+  pieces.forEach((piece, i) => {
+    const gap = piece.y - piece.half - supportUnder(pieces, i);
+    assert.ok(gap <= TOL, `더미 조각 ${i}가 ${gap.toFixed(2)}m 떠 있음`);
+  });
 });

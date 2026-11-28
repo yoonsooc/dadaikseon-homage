@@ -1,6 +1,6 @@
 # 영상 목록 서버 설계(초안)
 
-출품 때 탑·하늘의 영상 화면을 "인기 급상승" 대신 검색어로 고른 영상(AI 생성 영상, 이른바 AI Slop, 정치 관련 영상)으로 채우기 위한 설계입니다. 사이트(`out/`, Cloudflare Pages)는 지금처럼 정적으로 두고, 목록을 만드는 일만 바꿉니다. 목록의 모양은 이미 정해져 있습니다(`lib/videoFeed.ts`의 `VideoFeed`, `docs/deploy.md` 7절).
+출품 때 탑·하늘의 영상 화면을 "인기 급상승" 대신 검색어로 고른 영상(AI 생성 영상, 이른바 AI Slop, 쇼츠 자동 생성 관련 영상. Phase 17g 전에는 정치 관련 영상)으로 채우기 위한 설계입니다. 사이트(`out/`, Cloudflare Pages)는 지금처럼 정적으로 두고, 목록을 만드는 일만 바꿉니다. 목록의 모양은 이미 정해져 있습니다(`lib/videoFeed.ts`의 `VideoFeed`, `docs/deploy.md` 7절).
 
 ## 1. 단계: 가장 간단한 것부터
 
@@ -14,7 +14,7 @@
 
 **사용자 결정(Phase 17d, 2026-11-28)**: 영상 목록은 **빌드 때 검색으로 둡니다**(`/feed` 없음, Cron 없음). Worker는 **붙여 넣은 주소를 확인하는 데만** 씁니다(`GET /video?id=<11자리>`, 키는 Worker 비밀 변수). 사이트는 Worker가 상태를 확인해 준 영상만 재생합니다. **아동용 영상도 허용**합니다(17c의 선택 A): 정책(Developer Policies III.E.4.j)이 요구하는 것은 상태를 **조회하는 것**이고 사이트는 추적을 하지 않으므로, 재생 조건은 "아동용이 아님"이 아니라 "상태를 알고(아동용 여부가 true·false) 임베드할 수 있음"입니다(`lib/youtubePolicy`의 `checkedEmbedAllowed`). 구현과 배포 순서는 `workers/video-check/README.md`와 `docs/deploy.md` 8절, 과정은 `docs/report/1126/phase-17.md`의 17d. 아래 3절의 `/feed`·Cron 설계는 기록으로 남깁니다.
 
-**0단계 구현(2026-11-28, Phase 17b)**: 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'(이 차례), 조건은 3절 "검색어와 표시 이름" 그대로(`safeSearch=strict`, 결과가 10편 아래인 검색어만 `moderate`로 다시. 첫 빌드에서는 세 검색어 모두 strict로 50·47·50편). 값은 `config/trends.ts`의 `TRENDS.search`, 순수 계산은 `lib/searchFeed.ts`, 호출과 캐시는 `lib/trends.ts`. 표시 이름은 3절 표의 검색어별 이름을 하나로 합친 "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과"(HUD는 짧게 "검색어 3개의 결과", `VideoFeed.shortLabel`). 탑의 Trend 화면이 50대라 검색어마다 앞 16편까지 씁니다. 빌드당 약 304단위, 로컬 12시간 캐시, CI는 늘 새로 받음(`docs/deploy.md` 4절). 과정은 `docs/report/1126/phase-17.md`의 17b.
+**0단계 구현(2026-11-28, Phase 17b)**: 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'(이 차례), 조건은 3절 "검색어와 표시 이름" 그대로(`safeSearch=strict`, 결과가 10편 아래인 검색어만 `moderate`로 다시. 첫 빌드에서는 세 검색어 모두 strict로 50·47·50편). 값은 `config/trends.ts`의 `TRENDS.search`, 순수 계산은 `lib/searchFeed.ts`, 호출과 캐시는 `lib/trends.ts`. 표시 이름은 3절 표의 검색어별 이름을 하나로 합친 "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과"(HUD는 짧게 "검색어 3개의 결과", `VideoFeed.shortLabel`). 탑의 Trend 화면이 50대라 검색어마다 앞 16편까지 씁니다. 빌드당 약 304단위, 로컬 12시간 캐시, CI는 늘 새로 받음(`docs/deploy.md` 4절). 과정은 `docs/report/1126/phase-17.md`의 17b. Phase 17g에서 세 번째 검색어를 '쇼츠 자동 생성'으로 바꿨습니다(`config/trends.ts`, 17g 장).
 
 검색어는 빌드 환경 변수 `VIDEO_QUERIES`("|"로 나눔)로 코드 없이 바꿀 수 있습니다(`docs/deploy.md`의 "검색어 바꾸기").
 
@@ -47,7 +47,7 @@ Cron(6시간마다) ──▶ search.list × 검색어 수 ──▶ videos.list
 | --- | --- |
 | `AI generated video` | 검색어 'AI generated video'의 결과 |
 | `AI 영상` | 검색어 'AI 영상'의 결과 |
-| `정치 뉴스` | 검색어 '정치 뉴스'의 결과 |
+| `쇼츠 자동 생성` | 검색어 '쇼츠 자동 생성'의 결과(Phase 17g에서 '정치 뉴스'를 바꿈) |
 
 - 화면에는 **검색어를 그대로** 적습니다. 특정 게시자의 영상을 "AI Slop"이나 한쪽 정치색으로 부르는 꼬리표는 달지 않습니다(명예 문제, 정책 III.E.4.h의 파생 데이터. 판단).
 - 검색 조건: `type=video`, `videoEmbeddable=true`, `safeSearch=strict`, `regionCode=KR`, `relevanceLanguage=ko`, `maxResults=50`. 받은 차례를 바꾸지 않습니다(정책 III.C.5). 여러 검색어의 결과는 검색어 차례대로 이어 붙입니다.

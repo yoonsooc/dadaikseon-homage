@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGridStore, type GridState } from "@/lib/store";
 import { feedAgeDays, madeForKidsIndex, type VideoFeed } from "@/lib/videoFeed";
-import { checkedMadeForKids, mayShowThumbnail, type VideoStatus } from "@/lib/youtubePolicy";
+import { checkedMadeForKids, youtubeCaptureOff, youtubeVisible, type VideoStatus } from "@/lib/youtubePolicy";
 
 // 장면이 YouTube 정책 판정(lib/youtubePolicy)을 읽는 자리(Phase 14e).
 // - 영상 목록(VideoFeed)의 아동용 여부는 페이지마다 고정이라 모듈 값으로 둡니다. drei <Html>의 화면 DOM은 따로 된 React 루트라
@@ -43,8 +43,28 @@ export function madeForKidsOf(videoId: string): boolean | null {
   return checkedMadeForKids(checked.get(videoId));
 }
 
+// 홍보용 캡처 모드(`?youtube=off`, Phase 17g). 주소 인자는 페이지마다 고정이라 처음 물을 때 한 번 읽어 둡니다.
+// 서버 HTML(window 없음)에서는 꺼진 것(false)으로 둡니다.
+let captureOff: boolean | undefined;
+
+/** 캡처 모드인지(lib/youtubePolicy의 youtubeCaptureOff). 켜져 있으면 YouTube 썸네일·플레이어·로고·고지를 하나도 띄우지 않습니다. */
+export function youtubeOff(): boolean {
+  if (captureOff === undefined) {
+    if (typeof window === "undefined") return false;
+    captureOff = youtubeCaptureOff(window.location.search);
+  }
+  return captureOff;
+}
+
+const noSubscribe = () => () => {};
+
+/** 캡처 모드인지(React). 서버 HTML과 첫 하이드레이션은 false이고 그다음 그리기에서 주소 인자를 따릅니다. */
+export function useYouTubeOff(): boolean {
+  return useSyncExternalStore(noSubscribe, youtubeOff, () => false);
+}
+
 export const selectThumbnailsShown = (state: Pick<GridState, "era" | "shift" | "escape">) =>
-  fresh && mayShowThumbnail({ progress: state.era.progress, shift: state.shift, escape: state.escape });
+  youtubeVisible({ captureOff: youtubeOff(), fresh, effects: { progress: state.era.progress, shift: state.shift, escape: state.escape } });
 
 // 플레이어 앞을 덮는 판(개인정보처리방침, Feed URL 대화상자, 빠른 메뉴)이 열려 있는 수. 열려 있는 동안은 플레이어를 내리고 썸네일만 둡니다(RMF).
 let covers = 0;

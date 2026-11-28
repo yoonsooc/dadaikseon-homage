@@ -5,7 +5,7 @@ import type { GuideGesture, GuideTopic } from "@/config/guide";
 import type { BootMarks, BootStep } from "./boot";
 import type { EscapePhase } from "./escape";
 import { eraAt } from "./era";
-import { advanceTalk, speechMs, type TalkProgress } from "./guide";
+import { advanceTalk, pointsAtCut, speechMs, type TalkProgress } from "./guide";
 import { HUD_DEFAULTS, type HudPrefs } from "./hudPrefs";
 import type { IntroStage } from "./intro";
 import { INITIAL_LOAD_STATE, type LoadForce, type LoadState } from "./load";
@@ -100,11 +100,11 @@ export interface GridState {
    * GUIDE가 마지막으로 한 말(Phase 15b): 대사 묶음·줄 번호·글·손짓과 시작 시각(performance.now()). 말풍선·HUD 한 줄·손짓이 읽습니다.
    * 줄이 없는 상황(홀 시기)이면 null이고 말풍선은 말줄임표입니다.
    */
-  guideSay: { topic: GuideTopic; index: number; text: string; gesture: GuideGesture; at: number } | null;
+  guideSay: { topic: GuideTopic; index: number; text: string; gesture: GuideGesture; at: number; point: boolean } | null;
   /** 묶음마다 다음에 말할 줄 번호(lib/guide의 advanceTalk) */
   guideProgress: TalkProgress;
-  /** "따라오세요"를 들은 뒤 GUIDE가 앞장서는 중인지(깬 화면이 없어지거나 탈출이 시작되면 Npc가 끔) */
-  guideLead: boolean;
+  /** GUIDE가 차단기를 가리키는 줄(config/guide의 point)을 말했는지(Phase 17f). 켜져 있는 동안 차단기의 빛기둥·화면 끝 화살표가 뜨고, 깬 화면이 없어지거나 탈출이 시작되면 GuideMarker가 끔 */
+  guidePoint: boolean;
   /**
    * TV 조작 잠금이 끝나는 시각(Date.now(), ms). 0이면 잠겨 있지 않습니다.
    * 잠긴 동안에는 줌인·Full·전원 켜기·영상 지정이 막히고, 이동·점프·시점과 전원 끄기, NPC에게 말 걸기는 그대로입니다.
@@ -154,9 +154,9 @@ export interface GridState {
   setLoad: (load: Omit<LoadState, "overSince">) => void;
   forceLoad: (force: LoadForce | null) => void;
   setNpc: (npc: { alert: boolean; at: string | null }) => void;
-  /** NPC에게 말을 겁니다(C). 지금 상황의 대사 묶음에서 다음 줄을 말하고(없으면 말줄임표), 앞장서는 줄이면 guideLead를 켭니다. */
+  /** NPC에게 말을 겁니다(C). 지금 상황의 대사 묶음에서 다음 줄을 말하고(없으면 말줄임표), 차단기를 가리키는 줄이면 guidePoint를 켭니다. */
   talkToNpc: (topic: GuideTopic | null) => void;
-  setGuideLead: (lead: boolean) => void;
+  setGuidePoint: (point: boolean) => void;
   /** 지금부터 ms 동안 TV 조작을 잠급니다. 시간이 지나면 스스로 풀립니다. */
   lockTv: (ms: number) => void;
   setStage: (stage: IntroStage) => void;
@@ -204,7 +204,7 @@ export const useGridStore = create<GridState>((set, get) => ({
   npcTalking: false,
   guideSay: null,
   guideProgress: {},
-  guideLead: false,
+  guidePoint: false,
   lockedUntil: 0,
   stage: "boot",
   introPlanned: false,
@@ -296,13 +296,13 @@ export const useGridStore = create<GridState>((set, get) => ({
     set((state) => ({
       npcTalking: true,
       guideProgress: step.progress,
-      guideSay: line && step.topic ? { topic: step.topic, index: step.index, text: line.text, gesture: line.gesture, at: performance.now() } : null,
-      guideLead: state.guideLead || Boolean(line && "lead" in line && line.lead),
+      guideSay: line && step.topic ? { topic: step.topic, index: step.index, text: line.text, gesture: line.gesture, at: performance.now(), point: pointsAtCut(line) } : null,
+      guidePoint: state.guidePoint || pointsAtCut(line),
     }));
     clearTimeout(speechTimer);
     speechTimer = setTimeout(() => set({ npcTalking: false }), speechMs(line?.text ?? null, NPC.speechMs));
   },
-  setGuideLead: (guideLead) => set((state) => (state.guideLead === guideLead ? state : { guideLead })),
+  setGuidePoint: (guidePoint) => set((state) => (state.guidePoint === guidePoint ? state : { guidePoint })),
   lockTv: (ms) => {
     set({ lockedUntil: Date.now() + ms });
     clearTimeout(lockTimer);

@@ -25,7 +25,7 @@ export const TRENDS = {
    */
   search: {
     /** 기본 검색어. 빌드 환경 변수 VIDEO_QUERIES("|"로 나눔)가 있으면 그것을 씁니다(lib/searchFeed의 searchQueries) */
-    queries: ["AI generated video", "AI 영상", "정치 뉴스"],
+    queries: ["AI generated video", "AI 영상", "쇼츠 자동 생성"],
     /** VIDEO_QUERIES로 받는 검색어의 상한: 개수(검색어 하나에 할당량 100)와 한 검색어의 글자 수 */
     maxQueries: 5,
     maxQueryLength: 80,

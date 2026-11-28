@@ -1,6 +1,7 @@
 // 부하 평가. 신호를 모으는 일(rAF, PressureObserver, performance.memory)은 components/ui/LoadMonitor.tsx가 맡고,
 // 여기는 "모인 값 → 점수와 초과 여부"만 계산하는 순수 함수라 node --test로 검증합니다.
 import { LOAD } from "../config/load.ts";
+import { QUIET_START } from "./noise.ts";
 
 export interface LoadConfig {
   enterScore: number;
@@ -127,6 +128,35 @@ export function streamLimit(
 /** `?load=` 값. 모르는 값은 무시합니다. */
 export function parseLoadForce(value: string | null | undefined): LoadForce | null {
   return value === "over" || value === "calm" ? value : null;
+}
+
+/** 부하가 보는 장면의 모습(Phase 17h): 시기 진행률, 탈출 단계, 지금 YouTube 화면이 그대로 보이는지(components/canvas/youtubeGate의 selectThumbnailsShown) */
+export interface LoadScene {
+  progress: number;
+  escape: "idle" | "running" | "done";
+  /** YouTube 썸네일·플레이어를 그대로 띄우는 중인지. 7b 효과·7c·탈출·미래 장면·캡처 모드(`?youtube=off`)·목록 기한 넘김이면 false */
+  youtubeShown: boolean;
+}
+
+/**
+ * 장면이 꺼진 동안인지(Phase 17h): 7c 질문(모든 화면이 꺼진 그림으로 덮임)과 탈출 결말 중·뒤. 이때는 어떤 신호로도 초과를 알리지 않습니다.
+ * 화면이 하나도 켜져 있지 않은데 "Overload"와 GUIDE의 "화면을 끌게요"가 나오지 않게 하려는 것입니다.
+ */
+export function loadMuted(scene: Pick<LoadScene, "progress" | "escape">, quietStart: number = QUIET_START): boolean {
+  return scene.escape !== "idle" || scene.progress >= quietStart;
+}
+
+/**
+ * 부하·HUD Live에 세는 스트림 수(Phase 17h): 영상이 실제로 보이거나 재생되는 화면만. 스토어의 streamSince는 방문자가 켠 TV를 그대로
+ * 들고 있지만(7c는 화면을 덮기만 하고 스토어를 건드리지 않음), 효과·7c·탈출·캡처 모드로 우리 그림으로 바뀌었거나 덮인 화면은 재생하지 않으므로 0입니다.
+ */
+export function liveStreamCount(streamSince: Readonly<Record<string, number>>, scene: LoadScene, quietStart: number = QUIET_START): number {
+  return scene.youtubeShown && !loadMuted(scene, quietStart) ? Object.keys(streamSince).length : 0;
+}
+
+/** 부하 평가에 넣을 강제 값: 장면이 꺼진 동안은 늘 "calm"(주소 인자 `?load=over`보다 앞), 아니면 받은 값 그대로 */
+export function sceneLoadForce(force: LoadForce | null, scene: Pick<LoadScene, "progress" | "escape">, quietStart: number = QUIET_START): LoadForce | null {
+  return loadMuted(scene, quietStart) ? "calm" : force;
 }
 
 /**

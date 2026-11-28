@@ -3,18 +3,15 @@ import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
 import { CanvasLayerGuard } from "./canvasLayer";
 import { GUIDE_BUBBLE, GUIDE_FACE_RATE } from "@/config/guide";
-import { leadRoute, leadStep, routeAt, routeLengths, routeProject, type RoutePoint } from "@/lib/guide";
 import { plinthHeightAt } from "@/lib/tower";
 import { MathUtils, type Group } from "three";
 import { BUMP, GUIDE } from "@/config/escape";
-import { GUIDE_LEAD } from "@/config/guide";
-import { TOWER } from "@/config/tower";
 import { sidestep } from "@/lib/bump";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
 import { guideSpot } from "@/lib/escape";
 import { NOISE_START } from "@/lib/noise";
-import { INITIAL_NPC_STATE, npcLoad, stepNpc } from "@/lib/npc";
+import { INITIAL_NPC_STATE, sentinelLoad, stepNpc } from "@/lib/npc";
 import { selectMode, useGridStore } from "@/lib/store";
 import { flightEntrance } from "@/lib/tower";
 import { TOWER_FLIGHTS, TOWER_PLINTH, TOWER_TIERS, findTv } from "@/lib/tvs";
@@ -25,6 +22,7 @@ import { escapeSignals, moverSignals } from "./escapeSignals";
 import { npcSpot, sidePoint } from "./field";
 import { NpcFigure } from "./npcModel";
 import { playerBody } from "./playerBody";
+import { selectThumbnailsShown } from "./youtubeGate";
 import { CUT_POINT } from "./Player";
 import type { FigureGesture } from "./skinnedFigure";
 
@@ -35,12 +33,12 @@ interface NpcProps {
 
 /** 제자리에 있을 때 사용자가 이 거리 안으로 오면 그쪽으로 몸을 돌립니다(m). */
 const TURN_RANGE = 5;
+/** 화면이 덮였거나 우리 그림으로 바뀐 동안 GUIDE가 보는 스트림(끌 화면 없음) */
+const NO_STREAMS: Readonly<Record<string, number>> = Object.freeze({});
 const MARK_COLOR = "#fde047";
 const BUBBLE_COLOR = "#f8fafc";
 const INK_COLOR = "#18181b";
 /** 안테나로 오르는 길의 어귀(첫 계단 구간의 첫 디딤돌 옆). 7b에서 NPC가 캐릭터와 이 사이에 서서 길을 가리킵니다. */
-/** 앞장서는 길이 비켜 가는 몸: GUIDE는 캐릭터와 같은 몸통 반지름, 꼭대기는 안테나 충돌 원기둥(lib/guide의 leadRoute) */
-const LEAD_BODY = { radius: CHARACTER.radius, spire: TOWER.antenna.radius };
 const STAIRS = TOWER_FLIGHTS[0] ? flightEntrance(TOWER_FLIGHTS[0], TOWER_TIERS, CHARACTER) : { x: 0, z: 9.5 };
 /** 받침 위의 땅 높이(m, 축에서의 반지름 r) */
 const groundAt = (x: number, z: number) => plinthHeightAt(TOWER_PLINTH, Math.hypot(x, z));
@@ -48,7 +46,7 @@ const groundAt = (x: number, z: number) => plinthHeightAt(TOWER_PLINTH, Math.hyp
 const HOME = { ...NPC.home, y: Math.max(NPC.home.y, groundAt(NPC.home.x, NPC.home.z)) };
 
 /**
- * 숨어 있는 NPC(안내자). 모습은 npcModel의 NpcFigure(Phase 14a: 군중 모형의 후드 차림, 캐릭터는 「숨은 나」)가 맡습니다.
+ * 숨어 있는 NPC(안내자). 모습은 npcModel의 NpcFigure(Phase 14a: 군중 모형의 후드 차림, 사용자 캐릭터와 다른 모형)가 맡습니다.
  *
  * Phase 13c의 안내 역할: 7b 노이즈가 시작되면 캐릭터 가까이(안테나로 오르는 길 쪽)로 걸어와 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
  * "안테나로" 같은 짧은 말을 HUD에 띄웁니다(lib/escape의 guideLine). 탈출 중에는 갇혀 있던 사람들 앞에서 밑동에서 걸어 나옵니다.
@@ -69,8 +67,6 @@ export function Npc({ onStopUser }: NpcProps) {
   const stopUser = useRef(onStopUser);
   /** 지난 프레임에 안내 중이었는지(끝나면 제자리로 돌려 놓음) */
   const guided = useRef(false);
-  /** 앞장서기(Phase 15b): "따라오세요" 때 정한 길(시작은 그때 GUIDE가 선 자리)과 길 위의 자리 */
-  const lead = useRef<{ route: RoutePoint[]; lengths: number[]; s: number; walking: boolean } | null>(null);
   /** 손짓(skinnedFigure가 읽음): 스토어의 마지막 말에서 */
   const gesture = useRef<FigureGesture | null>(null);
   const say = useGridStore((state) => state.guideSay);
@@ -89,14 +85,16 @@ export function Npc({ onStopUser }: NpcProps) {
     let brain = INITIAL_NPC_STATE;
     const timer = window.setInterval(() => {
       const state = useGridStore.getState();
-      const seen = npcLoad(state.load);
+      // 보이거나 재생되는 화면이 한도를 넘었을 때만 나섬(Phase 17h, lib/npc의 sentinelLoad). 끌 화면도 그런 화면만
+      const seen = sentinelLoad(state.load);
+      const shown = selectThumbnailsShown(state);
       const step = stepNpc(brain, {
         now: performance.now(),
         over: seen.over,
         score: seen.score,
         mode: selectMode(state),
         focusedId: state.focusedId,
-        streamSince: state.streamSince,
+        streamSince: shown ? state.streamSince : NO_STREAMS,
       });
       if (step.state === brain) return;
       brain = step.state;
@@ -133,56 +131,17 @@ export function Npc({ onStopUser }: NpcProps) {
     let walking = 0;
     let face: number | null = null;
     let hidden = false;
+    /** 차단기를 가리키는 줄을 말하는 중(Phase 17f): 캐릭터 대신 차단기를 봄 */
+    const pointing = guiding && store.escape === "idle" && store.npcTalking && store.guideSay?.point === true;
     if (guiding) {
       const current = pose.current;
       let goal: { x: number; z: number; yaw: number };
       let lift = 0;
-      const leading = store.escape === "idle" && store.guideLead && store.broke && !store.occupied;
-      if (store.escape !== "idle" || !store.broke) {
-        // 탈출이 시작되거나 깬 화면이 없어지면(7b 앞으로 되감기) 앞장서기를 끔
-        if (store.guideLead) store.setGuideLead(false);
-        lead.current = null;
-      }
-      if (leading) {
-        // 앞장서기(Phase 15b, lib/guide): 계단 → 꼭대기 차단기 옆까지의 길 위에서 캐릭터보다 GUIDE_LEAD.ahead 앞까지 걷고, 서거나 뒤처지면 기다림
-        if (!lead.current) {
-          const route = leadRoute(current, TOWER_FLIGHTS, TOWER_TIERS, CUT_POINT, STAIRS, (r) => plinthHeightAt(TOWER_PLINTH, r), GUIDE_LEAD, LEAD_BODY);
-          lead.current = { route, lengths: routeLengths(route), s: 0, walking: false };
-        }
-        const plan = lead.current;
-        const playerS = routeProject(plan.route, plan.lengths, playerBody);
-        const spot = routeAt(plan.route, plan.lengths, plan.s);
-        const step = leadStep(plan, {
-          playerS,
-          distance: Math.hypot(playerBody.x - spot.x, playerBody.y - spot.y, playerBody.z - spot.z),
-          total: plan.lengths.at(-1) ?? 0,
-          dt: Math.min(delta, 0.1),
-        });
-        plan.s = step.s;
-        plan.walking = step.walking;
-        const here = routeAt(plan.route, plan.lengths, plan.s);
-        // 옆걸음(Phase 15a): 길이 캐릭터 곁을 지나면 그리는 자리만 비킴. 탑의 디딤돌·턱 위(땅보다 높음)에서는 비키면 벽 속이나 턱 밖이라 비키지 않음(Phase 17a)
-        const onGround = here.y <= groundAt(here.x, here.z) + 1e-3;
-        const aim = step.walking && onGround ? sidestep(here, playerBody, { x: Math.sin(here.yaw), z: Math.cos(here.yaw) }) : { dx: 0, dz: 0 };
-        const reducedStep = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const follow = reducedStep ? 1 : 1 - Math.exp(-BUMP.sidestep.rate * Math.min(delta, 0.1));
-        const offset = aside.current;
-        offset.x += (aim.dx - offset.x) * follow;
-        offset.z += (aim.dz - offset.z) * follow;
-        goal = { x: here.x + offset.x, z: here.z + offset.z, yaw: here.yaw };
-        Object.assign(current, { x: goal.x, z: goal.z });
-        // 길의 높이가 받침의 단·디딤돌·턱 높이를 그대로 따름(Phase 17a: 단이 바뀌는 곳에서 디딤 턱처럼 오르내림)
-        lift = here.y;
-        if (step.walking) {
-          walking = GUIDE_LEAD.speed;
-          face = here.yaw;
-        } else {
-          // 기다리는 동안·도착해서는 캐릭터를 봄
-          goal.yaw = Math.atan2(playerBody.x - current.x, playerBody.z - current.z);
-        }
-      } else if (store.escape === "idle") {
+      if (store.escape === "idle") {
         aside.current.x = aside.current.z = 0;
-        goal = guideSpot(playerBody, STAIRS);
+        // 차단기 가리키기(Phase 17f): 가리키는 줄을 말하는 동안은 걷지 않고 제자리에서 차단기(CutBox) 쪽으로 돌아 Point.
+        // 앞장서 걷기(Phase 15b의 leadRoute)는 느리고 따라가기 어려워 뺐고, 길은 차단기 위의 빛기둥과 화면 끝 화살표(GuideMarker)가 알림
+        goal = pointing ? { x: current.x, z: current.z, yaw: Math.atan2(CUT_POINT.x - current.x, CUT_POINT.z - current.z) } : guideSpot(playerBody, STAIRS);
         lift = groundAt(current.x, current.z);
       } else {
         // 탈출(Phase 14a): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 더미의 틈에서 솟아 나와 낮은 곳으로 돌아 땅의 자리 앞까지.
@@ -217,7 +176,7 @@ export function Npc({ onStopUser }: NpcProps) {
         walking = stepLength / Math.max(delta, 1e-3);
         face = Math.atan2(dx, dz);
       }
-      current.y = leading || store.escape !== "idle" ? lift : groundAt(current.x, current.z);
+      current.y = store.escape !== "idle" ? lift : groundAt(current.x, current.z);
       if (walking < 0.2) face = goal.yaw;
       npcSpot.x = current.x;
       npcSpot.z = current.z;
@@ -244,11 +203,11 @@ export function Npc({ onStopUser }: NpcProps) {
       // 제자리에서는 가까이 온 사용자 쪽으로 몸을 돌립니다. TV 옆에서는 그 TV를 봅니다. 안내 중에는 가는 쪽이나 오르는 길을 봅니다.
       const dx = playerBody.x - x;
       const dz = playerBody.z - z;
-      // 말하는 동안(Phase 15b)은 걷지 않으면 캐릭터를 마주 봄
-      const talkingNow = store.npcTalking && walking < 0.2;
+      // 말하는 동안(Phase 15b)은 걷지 않으면 캐릭터를 마주 봄. 차단기를 가리키는 줄이면 차단기 쪽(face = goal.yaw, Phase 17f)
+      const talkingNow = store.npcTalking && walking < 0.2 && !pointing;
       const facing = talkingNow ? Math.atan2(dx, dz) : (face ?? (at === null && Math.hypot(dx, dz) < TURN_RANGE ? Math.atan2(dx, dz) : yaw));
       const turn = Math.atan2(Math.sin(facing - body.rotation.y), Math.cos(facing - body.rotation.y));
-      body.rotation.y += turn * (1 - Math.exp(-(talkingNow ? GUIDE_FACE_RATE : 6) * delta));
+      body.rotation.y += turn * (1 - Math.exp(-(talkingNow || pointing ? GUIDE_FACE_RATE : 6) * delta));
       if (body.scale.x !== 1) {
         // 동작 줄이기 설정에서는 커지는 과정 없이 바로 나타납니다.
         const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

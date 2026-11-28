@@ -2,14 +2,18 @@
 
 import { useEffect } from "react";
 import { sceneLoop } from "@/components/canvas/playerBody";
+import { selectThumbnailsShown } from "@/components/canvas/youtubeGate";
 import { LOAD } from "@/config/load";
 import {
   INITIAL_LOAD_MEMORY,
   createFrameTracker,
   evaluateLoad,
   frameLimitMs,
+  liveStreamCount,
+  loadMuted,
   parseLoadForce,
   realLoadScore,
+  sceneLoadForce,
   streamLimit,
   type PressureState,
 } from "@/lib/load";
@@ -28,6 +32,15 @@ type ChromiumPerformance = Performance & { memory?: { usedJSHeapSize: number; js
 
 const round = (value: number, digits: number) => Number(value.toFixed(digits));
 
+type SceneSource = Parameters<typeof selectThumbnailsShown>[0];
+/** 부하가 보는 장면(lib/load의 LoadScene): 진행률·탈출 단계·YouTube 화면이 그대로 보이는지 */
+const sceneOf = (state: SceneSource) => ({ progress: state.era.progress, escape: state.escape, youtubeShown: selectThumbnailsShown(state) });
+/** 셀 스트림·꺼진 장면이 바뀌는 순간(효과 구간·7c·탈출의 경계)을 알아채는 열쇠 */
+const sceneKey = (state: SceneSource) => {
+  const scene = sceneOf(state);
+  return `${scene.youtubeShown ? 1 : 0}${loadMuted(scene) ? 1 : 0}`;
+};
+
 /**
  * 부하 신호를 모아 스토어의 `load`에 반영합니다. 화면에는 아무것도 그리지 않습니다.
  *
@@ -35,7 +48,8 @@ const round = (value: number, digits: number) => Number(value.toFixed(digits));
  *   통계와 스토어 갱신은 0.5초마다 합니다.
  * - CPU pressure: PressureObserver("cpu"). 지원하는 브라우저(Chromium)에서만.
  * - JS 힙: performance.memory. 역시 Chromium에서만.
- * - 스트림 수: 스토어의 streamSince. 바뀌면 다음 주기를 기다리지 않고 바로 다시 평가합니다.
+ * - 스트림 수: 스토어의 streamSince 가운데 영상이 실제로 보이거나 재생되는 화면만(Phase 17h, lib/load의 liveStreamCount).
+ *   7c 질문·탈출 중·뒤에는 어떤 신호로도 초과를 알리지 않습니다(loadMuted → 강제 calm). 바뀌면 다음 주기를 기다리지 않고 바로 다시 평가합니다.
  *
  * 문서가 숨겨졌거나 포커스가 없으면 프레임과 pressure는 "지금 잴 수 없음"으로 빠집니다. 브라우저가 그런 창의
  * 프레임을 일부러 늦추기 때문에, 그 값을 부하로 읽으면 가만히 둔 탭이 초과로 뜹니다.
@@ -89,17 +103,19 @@ export function LoadMonitor() {
       const state = store.getState();
       const heap = (performance as ChromiumPerformance).memory;
       const frameStats = tracker.stats(now);
+      const scene = sceneOf(state);
+      const muted = loadMuted(scene);
       const sample = {
         now,
-        streams: Object.keys(state.streamSince).length,
+        streams: liveStreamCount(state.streamSince, scene),
         streamLimit: streamLimit({ coarsePointer: coarsePointer.matches, deviceMemoryGb: deviceMemory }),
         frame: frameStats,
         pressure: active ? pressure : null,
         heapRatio: heap && heap.jsHeapSizeLimit > 0 ? heap.usedJSHeapSize / heap.jsHeapSizeLimit : null,
         // 7b ③ 과잉: 장면이 일부러 넘치게 하는 노이즈 비율(진행률의 함수, lib/noise). 기기 등급과 상관없습니다.
         // 탈출 결말(Phase 13c) 중과 끝난 뒤에는 신호가 끊겨 0
-        noise: state.escape !== "idle" ? 0 : noiseAt(state.era.progress, "desktop").load,
-        force: state.loadForce,
+        noise: muted ? 0 : noiseAt(state.era.progress, "desktop").load,
+        force: sceneLoadForce(state.loadForce, scene),
       };
       const result = evaluateLoad(memory, sample);
       memory = result.memory;
@@ -122,7 +138,7 @@ export function LoadMonitor() {
 
     const timer = window.setInterval(tick, LOAD.sampleIntervalMs);
     const unsubscribe = store.subscribe((state, previous) => {
-      if (state.streamSince !== previous.streamSince || state.loadForce !== previous.loadForce) tick();
+      if (state.streamSince !== previous.streamSince || state.loadForce !== previous.loadForce || sceneKey(state) !== sceneKey(previous)) tick();
       // 노이즈가 한도를 넘거나 내려오는 순간(③ 과잉, 7c 질문, 되감기)은 주기를 기다리지 않고 바로 반영합니다.
       else if (state.era.progress !== previous.era.progress) {
         const now = noiseAt(state.era.progress, "desktop").load >= LOAD.enterScore;

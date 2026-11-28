@@ -3,7 +3,8 @@
 // 상황을 고르는 규칙과 줄 번호는 lib/guide.ts(guideTopic, advanceTalk)가 정합니다.
 // - text: 말풍선과 HUD 한 줄 안내(GUIDE — “…”)에 같은 글이 뜹니다. 짧게 씁니다(휴대폰에서 두 줄 안).
 // - gesture: 그 줄을 말하며 하는 손짓. Wave(손 흔들기)·Point(가리키기)·Beckon(손짓으로 부르기)은 한 번, Talk(말하기)는 말풍선이 떠 있는 동안 되풀이.
-// - lead: true인 줄을 말하면 GUIDE가 앞장서서 안테나 계단으로 이끕니다(lib/guide의 leadStep).
+// - point: true인 줄은 GUIDE가 제자리에서 안테나 밑 차단기(CutBox) 쪽으로 돌아 가리킵니다(Phase 17f: 앞장서 걷지 않음).
+//   그 줄부터 차단기 위의 빛기둥과 화면 끝 화살표(GUIDE_MARK)가 켜지고, 끊거나 7b 앞으로 되감으면 꺼집니다(lib/guide의 markerShown).
 // 이 파일은 node --test에서도 그대로 불러오므로 다른 모듈을 import하지 않습니다.
 
 export type GuideGesture = "Wave" | "Point" | "Talk" | "Beckon";
@@ -11,7 +12,7 @@ export type GuideGesture = "Wave" | "Point" | "Talk" | "Beckon";
 export interface GuideLine {
   text: string;
   gesture: GuideGesture;
-  lead?: boolean;
+  point?: boolean;
 }
 
 export const GUIDE_LINES = {
@@ -32,13 +33,13 @@ export const GUIDE_LINES = {
   /** 화면을 깬 뒤 */
   afterBreak: [
     { text: "보셨죠. 깨야 비로소 멈춰요.", gesture: "Beckon" },
-    { text: "이 신호들은 저 꼭대기 안테나에서 와요.", gesture: "Beckon" },
-    { text: "차단기까지 안내할게요. 따라오세요.", gesture: "Beckon", lead: true },
+    { text: "이 신호들은 저 꼭대기 안테나에서 와요.", gesture: "Point", point: true },
+    { text: "저 꼭대기, 안테나 밑 차단기예요.", gesture: "Point", point: true },
   ],
   /** 안테나 앞 */
   antenna: [
-    { text: "여기 차단기가 있어요.", gesture: "Point" },
-    { text: "이제 이 신호를 끊어 주세요.", gesture: "Point" },
+    { text: "여기 차단기가 있어요.", gesture: "Point", point: true },
+    { text: "이제 이 신호를 끊어 주세요.", gesture: "Point", point: true },
   ],
   /** 봇에 둘러싸임 */
   occupied: [
@@ -60,26 +61,21 @@ export const GUIDE_LINES = {
 export type GuideTopic = keyof typeof GUIDE_LINES;
 
 /**
- * 앞장서기(Phase 15b): "따라오세요" 뒤 안테나 계단 → 꼭대기 차단기 옆까지 미리 정한 길(lib/guide의 leadRoute)을 걷습니다.
- * 캐릭터가 길 위에서 있는 자리(길이 s)보다 ahead(m) 앞까지만 가고, 그보다 앞서 있거나 캐릭터가 gap(m)보다 멀면 서서 기다립니다.
+ * 차단기 표시(Phase 17f): GUIDE가 가리키는 줄부터 끊을 때까지(또는 7b 앞으로 되감을 때까지) 안테나 밑 차단기(CutBox)를 알립니다.
+ * - 빛기둥: 차단기 위로 선 가는 세로 기둥(내장 meshBasicMaterial, 더하기 섞기, 안개 끔). 땅에서도 보이게 높이 height(m).
+ *   밝기는 pulseHz로 천천히 숨 쉬듯(깜빡임 3Hz 이하), 동작 줄이기에서는 base 그대로 멈춤.
+ * - 고리: 차단기 둘레 바닥에 얇은 고리 하나(같은 재질).
+ * - 화살표: 차단기가 화면 밖이면 화면 끝(margin px 안쪽)에 그쪽을 가리키는 HUD 화살표와 거리(m).
  */
-export const GUIDE_LEAD = {
-  /** 캐릭터보다 앞서 걷는 거리(m, 길을 따라) */
-  ahead: 3,
-  /** 캐릭터와 이보다 멀어지면(곧은 거리) 기다림 */
-  gap: 6,
-  /** 걷는 빠르기(m/s). 걸음 클립은 lib/locomotion이 이 빠르기로 섞습니다 */
-  speed: 2.2,
-  /** 다시 걷기 시작하는 여유(m). 기다림과 걷기가 한 프레임마다 바뀌지 않게 */
-  resume: 0.6,
-  /** 길에서 계단 디딤돌·턱 위를 걸을 때 바깥쪽으로 비키는 몫(m, 몸 반지름 둘레) */
-  ledgeInset: 0.45,
-  /** 차단기 옆에 서는 거리(m). 캐릭터가 차단기 앞에 설 자리를 비움 */
-  besideCut: 0.9,
-  /** 턱 위를 원호로 걸을 때 나누는 각(라디안) */
-  arcStep: 0.25,
-  /** 몸(반지름)이 단의 원기둥·안테나·디딤돌 끝에서 더 떨어지는 여유(m, Phase 17a). 길이 탑 겉면을 파고들지 않게 */
-  clearance: 0.06,
+export const GUIDE_MARK = {
+  height: 40,
+  radius: 0.09,
+  color: "#fde68a",
+  base: 0.55,
+  swing: 0.25,
+  pulseHz: 0.8,
+  ring: { inner: 0.42, outer: 0.5 },
+  arrow: { margin: 44 },
 } as const;
 
 /** 말할 때 몸을 캐릭터 쪽으로 돌리는 빠르기(1/s) */

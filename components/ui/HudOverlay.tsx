@@ -10,7 +10,7 @@ import { canFullscreen, focusedScreenElement, isScreenFullscreen } from "@/lib/f
 import { HUD_MENU_KEY, HUD_TOGGLE_KEYS, readHudPrefs, writeHudPrefs, type HudPrefs } from "@/lib/hudPrefs";
 import { isTyping } from "@/lib/input";
 import { FUTURE_START } from "@/lib/eraTower";
-import { describeReasons } from "@/lib/load";
+import { describeReasons, liveStreamCount } from "@/lib/load";
 import { plateTarget } from "@/lib/hint";
 import { NPC_ID } from "@/lib/npc";
 import { isTvLocked, selectLocked, selectMode, selectOver, useGridStore } from "@/lib/store";
@@ -19,8 +19,9 @@ import { useGridNavigation } from "@/lib/useGridNavigation";
 import { guideLine } from "@/lib/escape";
 import { ContextHint, LockBanner, Onboarding, useGuideWords, useTouch } from "./HudHelp";
 import { TouchControls } from "./TouchControls";
+import { GuideArrow } from "./GuideArrow";
 import { FocusedYouTube, LegalLinks, YouTubeNotice } from "./YouTubeLegal";
-import { usePlayerCover } from "@/components/canvas/youtubeGate";
+import { selectThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
 import { UrlInputModal } from "./UrlInputModal";
 import { FEATURES } from "@/config/features";
 import { hudPlacement, type HudPlacement, type HudSlot } from "@/lib/touchHud";
@@ -122,7 +123,10 @@ export function HudOverlay({ trends }: HudOverlayProps) {
   const full = useGridStore((state) => state.full);
   const mode = useGridStore(selectMode);
   const rendererBackend = useGridStore((state) => state.rendererBackend);
-  const streamCount = useGridStore((state) => Object.keys(state.streamSince).length);
+  // Live: 영상이 실제로 보이거나 재생되는 화면만(Phase 17h). 7c·탈출·효과 구간·캡처 모드에서 덮이거나 우리 그림으로 바뀐 화면은 세지 않음
+  const streamCount = useGridStore((state) =>
+    liveStreamCount(state.streamSince, { progress: state.era.progress, escape: state.escape, youtubeShown: selectThumbnailsShown(state) }),
+  );
   // 부하: 값이 0.5초마다 바뀌므로, 화면에 적는 정수 백분율과 문구만 골라 그 값이 바뀔 때만 다시 그립니다.
   const loadPercent = useGridStore((state) => Math.round(state.load.score * 100));
   const over = useGridStore(selectOver);
@@ -306,6 +310,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
       data-shift={shifting ? "on" : "off"}
       inert={stage !== "ready" || shifting}
     >
+      {/* 차단기 쪽 화면 끝 화살표(Phase 17f): 차단기가 화면 밖일 때만 */}
+      <GuideArrow />
       {/* 카메라가 화면에 다가가는 방식의 Full 모드에서는 화면을 가리지 않게 머리말을 숨깁니다. */}
       <header className={`flex flex-col items-end gap-2 text-right ${full === "pose" ? "invisible" : ""}`}>
         {/* 이 묶음의 아래 끝이 --hud-top입니다(터치 기기에서 자막이 그 아래에 섬). 열린 메뉴는 자막 위를 덮으므로 넣지 않습니다. */}

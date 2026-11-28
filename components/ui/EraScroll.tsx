@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
 import type { EraSegmentId } from "@/config/era";
 import {
   activeMarker,
@@ -8,17 +8,23 @@ import {
   eraAt,
   eraFromQuery,
   eraMarkers,
+  eraSpans,
   followProgress,
   progressFromScroll,
   scrollFromProgress,
-  trackPosition,
 } from "@/lib/era";
 import { useGridStore } from "@/lib/store";
 import { beginShift, gateShown, settleAfter, shiftCaption } from "@/lib/transition";
 import { ESCAPE } from "@/config/escape";
 import { eraShift } from "@/components/canvas/eraSignals";
+import { initialScrollHint, railState, readScrollLearned, stepScrollHint, writeScrollLearned } from "@/lib/eraRail";
 
 const MARKERS = eraMarkers();
+/** 마지막 구간(7c 질문)의 시작. 더 내려갈 곳이 없으므로 여기부터는 스크롤 안내를 띄우지 않습니다. */
+const FINAL_START = eraSpans().at(-1)?.start ?? 1;
+/** 스크롤 안내를 다시 따지는 간격(ms) */
+const HINT_TICK_MS = 500;
+const localStore = () => window.localStorage;
 
 /** 구획(`[data-era]`)마다 윗변이 화면 위에 닿는 스크롤 위치와, 끝까지 내린 스크롤 위치(px) */
 interface Layout {
@@ -50,6 +56,10 @@ function scrollBehavior(): ScrollBehavior {
  * - 불러오는 동안·인트로 중(stage가 ready가 아님)과 TV에 줌인·Full인 동안에는 페이지 스크롤을 잠급니다(<html data-scroll>).
  * - 접속하면 맨 위에서 시작합니다(브라우저의 스크롤 복원을 끔). 검증용 `?era=0.9`는 조작 단계가 되면 그 진행률로 바로 옮깁니다.
  * - 오른쪽에 1988·2003·2018·2022·미래 눈금이 있는 진행 표시를 그립니다. 눈금을 누르면 그 시기로 스크롤합니다.
+ *   Phase 17e: 지나온 쪽은 강조색, 남은 쪽은 흐린 선이고, 지금 자리 표식(.era-head-dot, Phase 17g부터 빨간 화살표)이 shown을 따라 눈금 사이에서도 이어서
+ *   움직입니다(lib/eraRail의 railState). 지나온 눈금에는 data-passed를 붙입니다.
+ * - 스크롤 안내(Phase 17e): 레일 옆의 작은 "스크롤 ↓ 시기 이동"(터치는 "밀어 올려 시기 이동"). 처음 온 방문자에게 보이고, 조금
+ *   스크롤하면 숨고 localStorage에 기억하며, 스크롤 없이 한동안 있으면 다시 보입니다(lib/eraRail의 stepScrollHint).
  */
 export function EraScroll() {
   const stage = useGridStore((state) => state.stage);
@@ -58,6 +68,8 @@ export function EraScroll() {
   const active = useGridStore((state) => activeMarker(state.era.progress, MARKERS));
   const layout = useRef<Layout>({ anchors: [], maxScroll: 0 });
   const track = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  const [hint, setHint] = useState(false);
   /** `?era=`로 옮길 진행률. 조작 단계가 된 뒤 한 번만 씁니다. */
   const pending = useRef<number | null | undefined>(undefined);
   /**
@@ -195,9 +207,18 @@ export function EraScroll() {
 
   // 진행 표시의 채움(shown)은 매 프레임 바뀌므로 React를 거치지 않고 DOM 속성만 고칩니다. <html data-era-current>는 shown의 구간입니다.
   useEffect(() => {
+    let passedCount = -1;
     const paint = (state: ReturnType<typeof useGridStore.getState>) => {
-      track.current?.style.setProperty("--era-progress", trackPosition(state.era.progress, MARKERS).toFixed(4));
+      const rail = railState(state.era.progress, MARKERS);
+      track.current?.parentElement?.style.setProperty("--era-progress", rail.position.toFixed(4));
       document.documentElement.dataset.eraCurrent = state.era.id;
+      if (rail.passed.length !== passedCount && list.current) {
+        passedCount = rail.passed.length;
+        list.current.querySelectorAll<HTMLElement>(".era-marker").forEach((marker, index) => {
+          if (index < passedCount) marker.dataset.passed = "true";
+          else delete marker.dataset.passed;
+        });
+      }
     };
     paint(useGridStore.getState());
     const unsubscribe = useGridStore.subscribe(paint);
@@ -234,6 +255,31 @@ export function EraScroll() {
   }, [locked]);
   useEffect(() => () => void delete document.documentElement.dataset.scroll, []);
 
+  // 스크롤 안내. 상태는 lib/eraRail의 stepScrollHint가 정하고, 여기서는 0.5초마다 스크롤 위치(era.target)와 막힘을 넘깁니다.
+  // 막힘: 조작 단계가 아님, 줌인·Full, 미래 전환·탈출 연출, 마지막 구간, 개인정보처리방침·출처 판이 열림.
+  useEffect(() => {
+    let state = initialScrollHint(useGridStore.getState().era.target, readScrollLearned(localStore));
+    let last = performance.now();
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      const store = useGridStore.getState();
+      const blocked =
+        store.stage !== "ready" ||
+        store.focusedId !== null ||
+        store.full !== "off" ||
+        store.shift !== "idle" ||
+        store.escape === "running" ||
+        store.era.target >= FINAL_START ||
+        window.location.hash !== "";
+      const next = stepScrollHint(state, { progress: store.era.target, dt: (now - last) / 1000, blocked });
+      last = now;
+      if (next.learned && !state.learned) writeScrollLearned(localStore);
+      state = next;
+      setHint(next.shown);
+    }, HINT_TICK_MS);
+    return () => window.clearInterval(timer);
+  }, []);
+
   function jump(event: MouseEvent<HTMLButtonElement>, progress: number) {
     // 마우스·터치로 누른 뒤에는 포커스를 풀어, 다음 스페이스가 이 버튼을 다시 누르지 않고 점프가 되게 합니다.
     if (event.detail > 0) event.currentTarget.blur();
@@ -254,7 +300,9 @@ export function EraScroll() {
       <div ref={track} className="era-track" aria-hidden="true">
         <span className="era-fill" />
       </div>
-      <ol>
+      {/* 지금 자리 표식: 막대 위에서 shown을 따라 이어서 움직입니다(--era-progress). */}
+      <span className="era-head-dot" aria-hidden="true" />
+      <ol ref={list}>
         {MARKERS.map((marker, index) => (
           <li key={marker.id} style={{ "--at": (index + 0.5) / MARKERS.length } as CSSProperties}>
             <button
@@ -269,6 +317,23 @@ export function EraScroll() {
           </li>
         ))}
       </ol>
+      {/* 스크롤 안내. 데스크톱은 마우스 휠, 터치는 밀어 올리기 그림. 동작 줄이기에서는 움직이지 않습니다(globals.css). */}
+      <p className="era-hint" data-shown={hint} aria-hidden={!hint}>
+        <svg className="era-hint-icon hud-fine-only" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <rect x="6.5" y="2.5" width="11" height="17" rx="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <line className="era-hint-wheel" x1="12" y1="6" x2="12" y2="9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M9 21.2 12 23l3-1.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+        <svg className="era-hint-icon hud-coarse-only" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path className="era-hint-wheel" d="M12 3v9M8.5 6.5 12 3l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="12" cy="17.5" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
+        </svg>
+        <span className="era-hint-text">
+          <span className="hud-fine-only">스크롤 ↓</span>
+          <span className="hud-coarse-only">밀어 올려</span>
+          <span>시기 이동</span>
+        </span>
+      </p>
     </nav>
   );
 }

@@ -15,6 +15,7 @@ import {
 } from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { ESCAPE } from "@/config/escape";
+import { lightLevel } from "@/lib/glow";
 import { NOISE } from "@/config/noise";
 import { SKY, type SkyPalette } from "@/config/sky";
 import { TOWER } from "@/config/tower";
@@ -50,6 +51,8 @@ import { MonitorCluster } from "./MonitorCluster";
 import { Npc } from "./Npc";
 import { OriginalTower } from "./OriginalTower";
 import { Player } from "./Player";
+import { GuideMarker } from "./GuideMarker";
+import { guideSignals } from "./guideSignals";
 import { Ramp } from "./Ramp";
 import { cameraFlight, followView, playerBody, sceneLoop } from "./playerBody";
 import { CyberSky, SKY_SCREENS, SkyScreens } from "./Sky";
@@ -211,6 +214,8 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
     const k = eraLight.factor;
     const d = eraLight.dawn;
     const dawn = ESCAPE.dawn;
+    // 장면의 밝기 몫(Phase 17f): 아래 하늘빛·키 라이트와 같은 식. 캐릭터의 어둠 속 빛(Player)이 읽음
+    eraLight.level = lightLevel(k, d, palette, dawn);
     if (hemi.current) {
       hemi.current.intensity = MathUtils.lerp(palette.hemiIntensity * k, dawn.hemiIntensity, d);
       hemi.current.color.lerpColors(calm.sky, DAWN_SKY, d);
@@ -358,6 +363,9 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         // Phase 13c: 탈출(signals: 시각 elapsed·towerDown·건너뛰기 skip), 깨기(breaks: 게이지 hold·깬 화면 breaks·금 간 cracked),
         // 쓰러진 것의 걷기 충돌체(fallen), 검증용 시작(start(azimuth)). 안테나에 세우려면 body를 맨 위 턱(y ≈ 34.39, 받침 0.75m 포함)에 둡니다.
         escape: { signals: escapeSignals, breaks: breakSignals, fallen: fallenColliders, start: startEscape, movers: moverSignals },
+        // Phase 17f: 차단기 표시의 화살표 값(marker), 장면 조명 신호(light: factor·dawn·밝기 몫 level)
+        marker: guideSignals,
+        light: eraLight,
       },
     });
   }, []);
@@ -428,6 +436,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
       <Plinth />
       <Collapse />
       <Player onInteract={activateTv} />
+      {/* 차단기 표시(Phase 17f): GUIDE가 가리킨 뒤 끊기 전까지 차단기 위의 빛기둥과 HUD 화면 끝 화살표의 값 */}
+      <GuideMarker />
       <CameraRig />
       <RenderGate />
       <BootFrames />

@@ -143,3 +143,13 @@ export function npcLoad(load: { over: boolean; score: number; reasons: readonly 
   const real = load.reasons.some((reason) => reason !== "noise");
   return { over: load.over && real, score: load.realScore ?? load.score };
 }
+
+/**
+ * GUIDE가 파수꾼으로 나설 부하(Phase 17h): 화면을 끄러 가는 일과 "화면을 너무 많이 켰어요" 줄은 **보이거나 재생되는 화면**이 한도를 넘었을 때만입니다.
+ * 부하의 streams는 이미 그런 화면만 셉니다(lib/load의 liveStreamCount, 7c·탈출·캡처 모드·효과 구간은 0). 사유에 streams가 없는 초과
+ * (프레임·pressure·힙·강제)에서는 끌 화면이 없으므로 나서지 않고, 사유는 히스테리시스 동안 남으므로 한 대 끈 뒤에도 해제 기준까지 이어 끕니다.
+ */
+export function sentinelLoad(load: { over: boolean; score: number; reasons: readonly string[]; realScore?: number }): { over: boolean; score: number } {
+  const seen = npcLoad(load);
+  return { over: seen.over && load.reasons.includes("streams"), score: seen.score };
+}

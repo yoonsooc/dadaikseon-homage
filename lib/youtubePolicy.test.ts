@@ -14,10 +14,35 @@ import {
   renderedScreenSize,
   substituteTile,
   writeNoticeDismissed,
+  youtubeCaptureOff,
+  youtubeVisible,
   youtubeWatchUrl,
 } from "./youtubePolicy.ts";
 
 const calm = { progress: 0.65, shift: "idle", escape: "idle" };
+
+test("캡처 모드는 주소 인자 youtube=off일 때만 켜진다(Phase 17g)", () => {
+  assert.equal(youtubeCaptureOff("?youtube=off"), true);
+  assert.equal(youtubeCaptureOff("?intro=off&youtube=off"), true);
+  assert.equal(youtubeCaptureOff("youtube=OFF"), true);
+  assert.equal(youtubeCaptureOff("?youtube=0"), true);
+  assert.equal(youtubeCaptureOff("?youtube=false"), true);
+  assert.equal(youtubeCaptureOff(""), false);
+  assert.equal(youtubeCaptureOff("?intro=off"), false);
+  assert.equal(youtubeCaptureOff("?youtube=on"), false);
+  assert.equal(youtubeCaptureOff("?youtube"), false);
+  assert.equal(youtubeCaptureOff("?ytube=off"), false);
+});
+
+test("캡처 모드에서는 효과가 없어도 YouTube를 띄우지 않는다", () => {
+  assert.equal(youtubeVisible({ captureOff: false, fresh: true, effects: calm }), true);
+  assert.equal(youtubeVisible({ captureOff: true, fresh: true, effects: calm }), false);
+  assert.equal(youtubeVisible({ captureOff: true, fresh: true, effects: { ...calm, progress: 0 } }), false);
+  // 오래된 목록과 효과 구간은 캡처 모드와 상관없이 막습니다.
+  assert.equal(youtubeVisible({ captureOff: false, fresh: false, effects: calm }), false);
+  assert.equal(youtubeVisible({ captureOff: false, fresh: true, effects: { ...calm, progress: 1 } }), false);
+  assert.equal(youtubeVisible({ captureOff: false, fresh: true, effects: { ...calm, shift: "flash" } }), false);
+});
 
 test("효과가 없는 동안만 썸네일을 그대로 보여 준다", () => {
   assert.equal(mayShowThumbnail(calm), true);

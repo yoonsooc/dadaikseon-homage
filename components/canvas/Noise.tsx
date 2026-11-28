@@ -29,7 +29,7 @@ import { TOWER } from "@/config/tower";
 import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, stepEmerging, waiting, type EmergeFn, type Spawn } from "@/lib/crowd";
 import { emergeDelay, emergePose, emergeScale } from "@/lib/screenBots";
 import { pathOf } from "./errorPlan";
-import { botVanishAt, escapeDawn, restingBox, shatterAt, stepOccupation, vanishScale } from "@/lib/escape";
+import { botVanishAt, escapeDawn, perchDrops, perchFall, restingBox, shatterAt, stepOccupation, vanishScale, verticalHalf, type PerchItem } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
 import {
@@ -75,6 +75,10 @@ const BOT_PRELOAD = 0.56;
 /** 물리 묶음을 붙이는 진행률(미래 세계에 들어선 뒤) */
 const PHYSICS_AT = 0.64;
 const GRAVITY = 9.81;
+/** 스팸 블록의 반 크기(세로 반 높이를 구할 때) */
+const HALF_BLOCK: Vec3 = [NOISE.spam.size[0] / 2, NOISE.spam.size[1] / 2, NOISE.spam.size[2] / 2];
+/** 내려앉힐 대상에서 빼는 표시(밑면이 늘 판 아래라 얹힌 것으로 보지 않음) */
+const KEEP = 1e3;
 
 
 // ---------- 노이즈 상태(우선순위 -1: 탑·하늘·필드 TV의 겹보다 먼저) ----------
@@ -396,6 +400,8 @@ function SpamRain() {
     birth: new Float32Array(BLOCK_CAP),
     drops: [] as BlockDrop[],
     heights: [] as number[],
+    /** 탈출(Phase 17h): 블록마다 [처음 높이, 내려앉을 높이]. 탈출이 시작된 첫 프레임에 그 자세에서 한 번 구함(되감기로 idle이면 비움) */
+    perch: null as Float32Array | null,
   });
 
   useFrame(() => {
@@ -441,6 +447,14 @@ function SpamRain() {
     const size = new Vector3(...NOISE.spam.size);
     const up = new Vector3(0, 1, 0);
     const slots = PHRASES.map(() => 0);
+    // 탈출(Phase 17h): 탑이 무너지면 단·턱에 얹혀 있던 블록이 아래의 판·더미로 떨어져 내려앉음. 높이는 처음 자세와 E만의 함수
+    const escape = useGridStore.getState().escape;
+    if (escape === "idle" && data.perch) {
+      data.perch = null;
+      noisePhysics.blockPerch.fill(NaN);
+    }
+    const perch = data.perch;
+    const gather: PerchItem[] | null = escape !== "idle" && !perch ? Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0, half: KEEP })) : null;
     for (let i = 0; i < n; i++) {
       const p = i % PHRASES.length;
       const mesh = list[p];
@@ -460,10 +474,23 @@ function SpamRain() {
         v.set(drop.x, y, drop.z);
         q.setFromAxisAngle(up, drop.yaw);
       }
+      // 몸으로 아직 움직이는 블록(mode 1)은 물리가 받치므로 빼고(높이 그대로) 나머지를 모음
+      if (gather) gather[i] = { x: v.x, y: v.y, z: v.z, half: phys.mode[i] === 1 ? KEEP : verticalHalf([q.x, q.y, q.z, q.w], HALF_BLOCK) };
+      if (perch && phys.mode[i] !== 1) v.y = perchFall(perch[i * 2], perch[i * 2 + 1], escapeSignals.elapsed);
       m.compose(v, q, size);
       mesh.setMatrixAt(slots[p], m);
       mesh.setColorAt(slots[p], BLOCK_TINTS[Math.floor(hash01(i * 11 + 2) * BLOCK_TINTS.length)]);
       slots[p]++;
+    }
+    if (gather) {
+      const to = perchDrops(gather, TOWER_TIERS);
+      const table = new Float32Array(n * 2);
+      gather.forEach((item, i) => {
+        table[i * 2] = item.y;
+        table[i * 2 + 1] = to[i];
+        noisePhysics.blockPerch[i] = to[i] < item.y ? to[i] : NaN;
+      });
+      data.perch = table;
     }
     list.forEach((mesh, p) => {
       if (!mesh) return;
@@ -576,6 +603,8 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
   const fallStart = useRef(new Float32Array(FALLS.length).fill(-1));
   /** 내려앉은 넘친 TV의 걷기 충돌체를 마지막으로 만든 때의 열쇠(바뀔 때만 다시 만듦) */
   const restKey = useRef("");
+  /** 탈출(Phase 17h): 낙하 계획마다 [처음 높이, 내려앉을 높이]. 탑의 턱에 내려앉았던 넘친 TV가 무너진 뒤 아래 판으로 떨어짐 */
+  const perch = useRef<Float32Array | null>(null);
 
   useLayoutEffect(() => {
     const mesh = screens.current;
@@ -643,6 +672,9 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
     // 탈출: 탑에 붙은 복제는 그 높이의 화면이 깨질 때 먼저 부서져 사라짐(바닥에 내려앉은 넘친 TV는 남음). 그래야 깨짐이 내려가는 탑 몸통이 보임
     const escaping = useGridStore.getState().escape !== "idle";
     const top = TOWER_TIERS.at(-1)?.yMax ?? 1;
+    if (!escaping) perch.current = null;
+    const drop = perch.current;
+    const gather: Array<{ k: number; item: PerchItem }> | null = escaping && !drop ? [] : null;
     /** 내려앉은 넘친 TV(걷기 충돌체로 씀): 번호와 자세 */
     const rested: Array<{ k: number; center: Vec3; q: Quat; scale: number }> = [];
     for (let r = 0; r < n; r++) {
@@ -664,6 +696,12 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
           q.setFromEuler(e.set(replica.pitch * (1 - spin), replica.yaw + (plan.rest.yaw - replica.yaw) * spin, plan.rest.roll * spin));
           grounded = pose.settled;
         }
+        if (grounded && gather) {
+          const [w, h, d] = CHASSIS_SIZE;
+          const half = verticalHalf([q.x, q.y, q.z, q.w], [(w * replica.scale) / 2, (h * replica.scale) / 2, (d * replica.scale) / 2]);
+          gather.push({ k, item: { x: v.x, y: v.y, z: v.z, half } });
+        }
+        if (grounded && drop && !Number.isNaN(drop[k * 2])) v.y = perchFall(drop[k * 2], drop[k * 2 + 1], escapeSignals.elapsed);
         if (grounded) rested.push({ k, center: [v.x, v.y, v.z], q: [q.x, q.y, q.z, q.w], scale: replica.scale });
       } else {
         v.set(...replica.position);
@@ -680,7 +718,14 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
     a.instanceMatrix.needsUpdate = true;
     b.instanceMatrix.needsUpdate = true;
     // 내려앉은 넘친 TV는 걷기 충돌체(캐릭터가 부딪히고 더블점프로 올라섬). 기울어진 것은 요 상자로 어림(lib/escape의 restingBox)
-    const key = rested.map((item) => `${item.k}:${phys.mode[item.k]}`).join(",");
+    if (gather) {
+      const to = perchDrops(gather.map((entry) => entry.item), TOWER_TIERS);
+      const table = new Float32Array(FALLS.length * 2).fill(NaN);
+      gather.forEach((entry, i) => table.set([entry.item.y, to[i]], entry.k * 2));
+      perch.current = table;
+    }
+    // 떨어지는 동안(Phase 17h)은 높이가 바뀌므로 0.1m 단위로 열쇠에 넣음
+    const key = rested.map((item) => `${item.k}:${phys.mode[item.k]}:${item.center[1].toFixed(1)}`).join(",");
     if (key !== restKey.current) {
       restKey.current = key;
       const [w, h, d] = CHASSIS_SIZE;

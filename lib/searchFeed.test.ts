@@ -86,7 +86,7 @@ test("검색어마다 같은 몫까지만 써서 첫 검색어가 탑을 다 채
 
 test("표시 이름은 검색어를 그대로 적고, HUD용은 짧다", () => {
   const queries = TRENDS.search.queries;
-  assert.equal(searchLabel(queries), "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과");
+  assert.equal(searchLabel(queries), "검색어 'AI generated video' · 'AI 영상' · '쇼츠 자동 생성'의 결과");
   assert.equal(searchShortLabel(queries), "검색어 3개의 결과");
   assert.equal(searchShortLabel(["하나"]), "검색어 '하나'의 결과");
   for (const label of [searchLabel(queries), searchShortLabel(queries)]) {

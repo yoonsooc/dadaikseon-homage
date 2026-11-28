@@ -1,4 +1,4 @@
-// 숨어 있는 NPC(이름 GUIDE, 안내자, Phase 14a부터 군중 모형의 후드 차림. 「숨은 나」는 캐릭터의 모습)의 자리와 시간 값.
+// 숨어 있는 NPC(이름 GUIDE, 안내자, Phase 14a부터 군중 모형의 후드 차림이라 사용자 캐릭터와 구별됨)의 자리와 시간 값.
 // 이 파일은 node --test에서도 그대로 불러오므로 다른 모듈을 import하지 않습니다.
 
 export const NPC = {
@@ -30,7 +30,7 @@ export const NPC = {
   color: { calm: "#3f4654", alert: "#dc2626", accent: "#a3e635", alertAccent: "#fde047" },
 
   /**
-   * 모습(Phase 14a): 「숨은 나」는 캐릭터의 모습이 되었고(config/world.ts의 PLAYER_FIGURE), NPC는 군중 모형(public/models/human_crowd.glb)의
+   * 모습(Phase 14a): 사용자 캐릭터의 모습은 따로이고(config/world.ts의 PLAYER_FIGURE), NPC는 군중 모형(public/models/human_crowd.glb)의
    * 한 변형을 고정 색으로 입습니다(components/canvas/npcModel.tsx). 변형 hood_up(후드를 쓴 차림, 머리카락이 보이지 않음)에 짙은 청색 후드티와
    * 숯색 바지, 밝은 운동화라 캐릭터(검정 바가지 머리, 갈색 재킷, 밝은 꽃무늬 바지)와 실루엣·색이 모두 다릅니다. look의 색은 슬롯(skin·hair·top·
    * bottom·shoe·accent)의 sRGB이고 sleeve·forearm·shin·gear는 변형의 짝대로 이 색에서 정합니다(lib/people의 fixedLook).

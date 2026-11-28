@@ -335,6 +335,17 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
       towerDown.current = down;
       towerColliders.current.forEach((collider) => collider.setEnabled(!down));
       plateColliders.current.forEach((collider) => collider.setEnabled(down));
+      // 단·턱에 얹혀 있던 블록(Phase 17h)의 고정 충돌체는 내려앉을 자리로 옮김(그리는 쪽이 lib/escape의 perchDrops로 구한 높이). 더미의 몸이 빈 공중에 얹히지 않게
+      if (down && anchor.current) {
+        blockFixed.current.forEach((collider, i) => {
+          const y = noisePhysics.blockPerch[i];
+          if (Number.isNaN(y)) return;
+          const t = collider.translation();
+          const r = collider.rotation();
+          world.removeCollider(collider, false);
+          blockFixed.current.set(i, world.createCollider(rapier.ColliderDesc.cuboid(sx / 2, sy / 2, sz / 2).setTranslation(t.x, y, t.z).setRotation(r).setFriction(0.8), anchor.current!));
+        });
+      }
     }
     const rp = noisePhysics.rubble;
     const e = escapeSignals.elapsed;

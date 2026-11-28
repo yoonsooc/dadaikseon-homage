@@ -11,7 +11,7 @@ export interface VideoFeed {
   version: typeof FEED_VERSION;
   /** 어디서 왔는지(로그·보고용). 예: "youtube:search:KR", "fallback" */
   source: string;
-  /** 출처 이름(개인정보처리방침 판에 그대로 적음). 예: "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과" */
+  /** 출처 이름(개인정보처리방침 판에 그대로 적음). 예: "검색어 'AI generated video' · 'AI 영상' · '쇼츠 자동 생성'의 결과" */
   label: string;
   /** HUD 한 줄에 적는 짧은 이름(없으면 label). 예: "검색어 3개의 결과". 판 번호를 올리지 않는 선택 칸입니다(Phase 17b). */
   shortLabel?: string;
