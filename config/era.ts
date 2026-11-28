@@ -83,7 +83,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
     caption: {
       kicker: "2019",
       title: "복원 계획",
-      body: "2019년 9월, 미술관은 3개년 보존·복원 계획을 발표했습니다.",
+      body: "2019년 9월, 미술관은 3개년 보존 및 복원 계획을 발표했습니다.",
     },
   },
   {
@@ -101,7 +101,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
     caption: {
       kicker: "2019 — 2022",
       title: "수리",
-      body: "원형 보존을 위해 브라운관을 유지하기로 하고, 모니터마다 고유 번호를 매겼습니다. 737대를 수리·교체하고, 위쪽 6·10인치 266대는 LCD로 바꿨습니다.",
+      body: "원형 보존을 위해 브라운관을 유지하기로 하고, 모니터마다 고유 번호를 매겼습니다. 737대를 수리하거나 교체하고, 위쪽 6인치와 10인치 266대는 LCD로 바꿨습니다.",
     },
   },
   {
@@ -141,7 +141,7 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
     caption: {
       kicker: "2026 — AI Slop & Clickbait",
       title: "노이즈",
-      body: "의미도 맥락도 없이 자동 양산되는 AI Slop과, 클릭만 낚아채려 자극을 파는 Clickbait·봇이 화면을 점령했습니다. 더 많은 화면은 소통의 창이 아니라, 진실을 가리고 불안을 증폭시키는 필터 버블이 됩니다.",
+      body: "의미도 맥락도 없이 자동 양산되는 AI Slop과, 클릭만 낚아채려 자극을 파는 Clickbait와 봇이 화면을 점령했습니다. 더 많은 화면은 소통의 창이 아니라, 진실을 가리고 불안을 증폭시키는 필터 버블이 됩니다.",
       quote: "많을수록 좋다(多多益善)던 믿음은, 많을수록 진실이 묻히고 소음만 남는 역설로 뒤집혔습니다.",
     },
   },
@@ -242,10 +242,10 @@ export const ERA_CREDITS = {
   sources: [
     {
       name: "성신여자대학교 논문(pp.44–57, 글의 사실만 인용)",
-      facts: "1,003대·단별 구성, 김원의 구조 설계와 삼성전자의 TV 제공, 2003년 전면 교체와 DVD 이전, 꼭대기의 빨간 전구(보주)",
+      facts: "1,003대와 단별 구성, 김원의 구조 설계와 삼성전자의 TV 제공, 2003년 전면 교체와 DVD 이전, 꼭대기의 빨간 전구(보주)",
     },
     {
-      name: "국립현대미술관(MMCA) 소장품 자료 · 김원 회고 인터뷰",
+      name: "국립현대미술관(MMCA) 소장품 자료, 김원 회고 인터뷰",
       facts: "다보탑 모티브, 300대 초안에서 개천절(10월 3일) 의미의 1,003대로 확장, '물고기 알' 소통 비유",
     },
     {
@@ -255,7 +255,7 @@ export const ERA_CREDITS = {
     },
     {
       name: "The Korea Times, 2019-09-15",
-      facts: "2018년 2월 안전·화재 위험으로 가동 중단, 2019년 9월 3개년 보존·복원 계획 및 브라운관 유지 결정",
+      facts: "2018년 2월 안전과 화재 위험으로 가동 중단, 2019년 9월 3개년 보존 및 복원 계획과 브라운관 유지 결정",
       url: "https://www.koreatimes.co.kr/lifestyle/arts-theater/20190915/paik-nam-junes-video-tower-to-keep-crt-monitors",
     },
     { name: "서울신문, 2022(인터뷰)", facts: "고장이 위쪽에 몰림(열), 모니터마다 고유 번호" },
@@ -264,7 +264,7 @@ export const ERA_CREDITS = {
       facts: "복원 중 장막, 2022년 1월 17일부터 시험 가동, 맨 아래 줄부터 한 줄씩 켜짐",
       url: "https://www.esquirekorea.co.kr/article/64212",
     },
-    { name: "뉴시스, 2023", facts: "737대 수리·교체, 위쪽 6·10인치 266대 LCD 교체(미술관 발표)" },
+    { name: "뉴시스, 2023", facts: "737대 수리 및 교체, 위쪽 6인치와 10인치 266대 LCD 교체(미술관 발표)" },
     {
       name: "Martin Hilbert & Priscila López, Science (2011)",
       facts: "1986년 전 세계 정보 저장 총량 2.6 EB, 그중 디지털 비중 0.8%(약 0.02 EB)",
@@ -276,15 +276,15 @@ export const ERA_CREDITS = {
   ] as readonly EraSource[],
   /** 비공식 오마주 알림 */
   disclaimer: [
-    "이 페이지는 백남준 〈다다익선〉(1988)에 바치는 비공식 오마주입니다. 국립현대미술관, 작가의 유족·재단과 관계가 없고 그들의 승인이나 후원을 받지 않았습니다.",
-    "원작의 영상·사진·로고는 쓰지 않았습니다. 탑과 홀은 공개 자료의 글을 읽고 다시 만든 것이며 치수의 일부는 추정입니다.",
+    "이 페이지는 백남준 〈다다익선〉(1988)에 바치는 비공식 오마주입니다. 국립현대미술관, 작가의 유족이나 재단과 관계가 없고 그들의 승인이나 후원을 받지 않았습니다.",
+    "원작의 영상, 사진, 로고는 쓰지 않았습니다. 탑과 홀은 공개 자료의 글을 읽고 다시 만든 것이며 치수의 일부는 추정입니다.",
   ],
   creditsTitle: "만든 것과 쓴 것",
   credits: [
     "3D 모델(CRT 다섯 크기, LCD, 봇 「방울」, 2026 화면, 안테나, 캐릭터 「숨은 나」, 군중과 GUIDE)과 화면 그림(gradient, 시험 신호, 노이즈 장면, 탑 전체 그림 세 장)은 이 프로젝트에서 만들었습니다(Blender 스크립트와 코드).",
-    "일부 화면의 영상: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube에서 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'로 찾은 영상의 썸네일(사이트를 만들 때 검색한 결과를 받은 차례대로, 저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰고, 썸네일과 플레이어는 고치거나 덮지 않습니다.",
-    "바닥·벽 질감(Phase 14b): Poly Haven의 concrete_floor_worn_001(https://polyhaven.com/a/concrete_floor_worn_001), blue_metal_plate(https://polyhaven.com/a/blue_metal_plate) 텍스처, 모두 CC0. 줄눈·테라초·미장·미끄럼 방지 결은 코드로 만들었습니다.",
-    "라이브러리: three.js, React Three Fiber · drei(Poimandres), Rapier(Dimforge) · @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer.",
+    "일부 화면의 영상: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube에서 검색어 'AI generated video', 'AI 영상', '정치 뉴스'로 찾은 영상의 썸네일(사이트를 만들 때 검색한 결과를 받은 차례대로, 저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰고, 썸네일과 플레이어는 고치거나 덮지 않습니다.",
+    "바닥과 벽 질감(Phase 14b): Poly Haven의 concrete_floor_worn_001(https://polyhaven.com/a/concrete_floor_worn_001), blue_metal_plate(https://polyhaven.com/a/blue_metal_plate) 텍스처, 모두 CC0. 줄눈, 테라초, 미장, 미끄럼 방지 결은 코드로 만들었습니다.",
+    "라이브러리: three.js, React Three Fiber, drei(Poimandres), Rapier(Dimforge), @react-three/rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer.",
     "글꼴: Michroma, IBM Plex Mono(Google Fonts).",
   ],
 } as const;

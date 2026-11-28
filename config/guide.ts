@@ -17,44 +17,44 @@ export interface GuideLine {
 export const GUIDE_LINES = {
   /** 7a, 처음 만남 */
   first: [
-    { text: "…처음 오셨군요.", gesture: "Wave" },
-    { text: "여기는 화면이 많을수록 좋다고 믿는 곳이에요.", gesture: "Wave" },
-    { text: "천천히 둘러보세요. 그다음에 얘기해요.", gesture: "Wave" },
+    { text: "…여긴 처음 오셨군요.", gesture: "Wave" },
+    { text: "온통 화면뿐이죠. 다들 볼거리라고 쏟아내요.", gesture: "Wave" },
+    { text: "가까이서 들여다보세요. 곧 아실 거예요.", gesture: "Wave" },
   ],
   /** 화면을 너무 많이 켬(부하 초과, 파수꾼 역할) */
-  sentinel: [{ text: "너무 많이 켜셨어요. 몇 개는 끌게요.", gesture: "Point" }],
+  sentinel: [{ text: "화면을 너무 많이 켰어요. 몇 개는 끌게요.", gesture: "Point" }],
   /** 7b 노이즈, 깨기 전 */
   beforeBreak: [
-    { text: "들리세요? 다들 한꺼번에 말하고 있어요.", gesture: "Talk" },
-    { text: "그래서 아무것도 안 들려요.", gesture: "Talk" },
-    { text: "화면 하나를 깨 보세요. X를 길게요.", gesture: "Talk" },
+    { text: "보이세요? 의미 없는 화면만 쌓이고 있어요.", gesture: "Talk" },
+    { text: "눈앞을 다 가렸어요. 더는 못 버틸 거예요.", gesture: "Talk" },
+    { text: "앞에 있는 화면을 깨 보세요. X를 길게 누르세요.", gesture: "Talk" },
   ],
   /** 화면을 깬 뒤 */
   afterBreak: [
-    { text: "보셨죠. 깨지면 조용해져요.", gesture: "Beckon" },
-    { text: "소리는 꼭대기 안테나에서 나와요.", gesture: "Beckon" },
-    { text: "따라오세요.", gesture: "Beckon", lead: true },
+    { text: "보셨죠. 깨야 비로소 멈춰요.", gesture: "Beckon" },
+    { text: "이 신호들은 저 꼭대기 안테나에서 와요.", gesture: "Beckon" },
+    { text: "차단기까지 안내할게요. 따라오세요.", gesture: "Beckon", lead: true },
   ],
   /** 안테나 앞 */
   antenna: [
-    { text: "여기예요, 차단기.", gesture: "Point" },
-    { text: "지금이에요. 신호를 끊어 주세요.", gesture: "Point" },
+    { text: "여기 차단기가 있어요.", gesture: "Point" },
+    { text: "이제 이 신호를 끊어 주세요.", gesture: "Point" },
   ],
   /** 봇에 둘러싸임 */
   occupied: [
-    { text: "늦었어요. 너무 많아요.", gesture: "Talk" },
-    { text: "시간을 되돌려 주세요. 위로 스크롤이요.", gesture: "Talk" },
+    { text: "발이 묶였어요. 봇이 너무 많아요.", gesture: "Talk" },
+    { text: "위로 스크롤해서 이전 시기로 돌아가세요.", gesture: "Talk" },
   ],
   /** 탈출 중 */
   escape: [{ text: "나가요. 이쪽이에요.", gesture: "Beckon" }],
   /** 탈출 뒤 */
   done: [
-    { text: "…조용하네요.", gesture: "Wave" },
-    { text: "많다고 좋은 건 아니었네요.", gesture: "Wave" },
-    { text: "고마워요. 이제 당신의 눈으로 보세요.", gesture: "Wave" },
+    { text: "…드디어 새벽이 밝네요.", gesture: "Wave" },
+    { text: "화면이 무너지고 나서야 사람들이 나왔어요.", gesture: "Wave" },
+    { text: "고마워요. 이제 화면 밖을 보세요.", gesture: "Wave" },
   ],
   /** 7c, 탈출 없이 스크롤로 도착 */
-  quiet: [{ text: "다 꺼졌네요. 이제야 서로가 보여요.", gesture: "Talk" }],
+  quiet: [{ text: "화면은 다 꺼졌어요. 꼭대기 붉은 불빛만 남았네요.", gesture: "Talk" }],
 } as const satisfies Record<string, readonly GuideLine[]>;
 
 export type GuideTopic = keyof typeof GUIDE_LINES;
