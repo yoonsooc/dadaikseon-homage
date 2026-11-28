@@ -3,8 +3,9 @@ import { useFrame, useThree } from "@react-three/fiber";
 import gsap from "gsap";
 import { MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from "three";
 import { CINEMA, SHIFT } from "@/config/transition";
-import { FOLLOW_CAMERA, INTRO } from "@/config/world";
-import { FOLLOW_MIN_CLEAR, dragView, followRig } from "@/lib/camera";
+import { HALL } from "@/config/hall";
+import { FOLLOW_CAMERA, FOLLOW_SMOOTH, INTRO } from "@/config/world";
+import { FOLLOW_MIN_CLEAR, dragView, followRig, followTravelYaw, slideInside, stepClear, type ClearState, type Point3 } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
 import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
 import { escapeShot } from "@/lib/escape";
@@ -13,14 +14,15 @@ import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { TOWER } from "@/config/tower";
 import { antennaPoint, antennaYaw } from "@/lib/panels";
 import { TOWER_FLIGHTS, TOWER_TIERS, findTv } from "@/lib/tvs";
-import { hallClearFraction } from "@/lib/hall";
+import { hallClearFraction, onRamp } from "@/lib/hall";
+import { readMove } from "@/lib/input";
 import { restoreClearFraction } from "@/lib/restoration";
 import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
 import { escapeSignals } from "./escapeSignals";
 import { BREAK_AT } from "./shiftPlan";
 import { focusPose, focusView, followPullback, fullPose, viewFov, type CameraPose } from "./focus";
-import { cameraFlight, followView, playerBody } from "./playerBody";
+import { cameraFlight, followView, playerBody, viewInput } from "./playerBody";
 
 /** 안테나 밑동 차단기의 월드 자리(끊은 직후 카메라가 잠깐 비추는 곳, lib/escape의 escapeShot) */
 const BREAKER = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
@@ -50,6 +52,18 @@ const desired = new Vector3();
 const lookMatrix = new Matrix4();
 const viewAxis = new Vector3();
 const rollQuat = new Quaternion();
+
+/** 원작 홀 벽 안쪽에서 카메라가 설 수 있는 가장 바깥 반지름(벽 가림 판정의 여유보다 안) */
+const SLIDE_RADIUS = HALL.wallRadius - FOLLOW_SMOOTH.wall.inset;
+/** 벽 밖으로 나갈 카메라 자리를 벽을 따라 안쪽으로 비껴 세움(lib/camera의 slideInside). 원작 홀(벽이 있는 세계)에서만 씁니다. */
+const wallSlide = (pivot: Point3, desired: Point3) => slideInside(pivot, desired, SLIDE_RADIUS, FOLLOW_SMOOTH.wall.maxSwing);
+
+let reducedQuery: MediaQueryList | null = null;
+/** 동작 줄이기 설정(매 프레임 읽으므로 MediaQueryList를 한 번만 만듦) */
+function reducedMotion(): boolean {
+  reducedQuery ??= window.matchMedia("(prefers-reduced-motion: reduce)");
+  return reducedQuery.matches;
+}
 
 /** 세로 화각을 바꿈(같으면 그대로). 연출이 끝나면 추적 카메라의 화각으로 돌아옵니다. */
 function setFov(camera: PerspectiveCamera, fov: number) {
@@ -81,7 +95,10 @@ export function CameraRig() {
   const tween = useRef<gsap.core.Tween | null>(null);
   /** 캐릭터를 감쇠로 따라가는 기준점. 카메라는 이 점을 중심으로 돕니다. */
   const anchor = useRef(new Vector3(playerBody.x, playerBody.y, playerBody.z));
-  const clear = useRef(1);
+  /** 막힘 비율의 상태(lib/camera의 stepClear): 빠르게 당기고, 잠깐 붙잡았다가 천천히 물러남 */
+  const clear = useRef<ClearState>({ value: 1, held: 1, hold: 0 });
+  /** 지난 프레임의 캐릭터 자리(실제로 가는 방향을 재는 데 씀) */
+  const lastBody = useRef({ x: playerBody.x, z: playerBody.z });
   const follow = useRef<CameraPose>({ position: new Vector3(), quaternion: new Quaternion() });
   /** 끝난 뒤 추적 시선(CINEMA.endYaw·endPitch)을 정한 연출 번호 */
   const endViewRun = useRef(-1);
@@ -108,6 +125,8 @@ export function CameraRig() {
       // 한 손가락으로 조이스틱을 미는 동안 다른 손가락으로 시점을 돌릴 수 있습니다.
       if (pointer !== null && pointer !== event.pointerId) return;
       pointer = event.pointerId;
+      viewInput.dragging = true;
+      viewInput.lastTurn = performance.now() / 1000;
       lastX = event.clientX;
       lastY = event.clientY;
     }
@@ -118,11 +137,15 @@ export function CameraRig() {
       // 위아래 시점은 터치 조작의 버튼(TouchControls)이 맡습니다. 마우스와 펜은 전처럼 두 축 다 받습니다.
       const dy = event.pointerType === "touch" ? 0 : event.clientY - lastY;
       Object.assign(followView, dragView(followView, event.clientX - lastX, dy));
+      viewInput.lastTurn = performance.now() / 1000;
       lastX = event.clientX;
       lastY = event.clientY;
     }
     function onUp(event: PointerEvent) {
-      if (event.pointerId === pointer) pointer = null;
+      if (event.pointerId !== pointer) return;
+      pointer = null;
+      viewInput.dragging = false;
+      viewInput.lastTurn = performance.now() / 1000;
     }
 
     surface.addEventListener("pointerdown", onDown);
@@ -226,13 +249,43 @@ export function CameraRig() {
     // 추적 자세: 기준점(캐릭터 머리 위)을 중심으로 시점 방향의 반대쪽으로 물러납니다. 시점의 높낮이(pitch)에 따라
     // 기준점보다 위에서 내려다보거나 아래에서 올려다보고, 바닥 아래로는 내려가지 않습니다(lib/camera의 followOffset).
     // 카메라가 가장 낮은 자리에 닿은 뒤로는 자리는 그대로 두고 겨누는 방향만 더 올립니다(aimRise). 높은 타워를 올려다보는 구간입니다.
+    // 경사로에서 앞으로만 걸을 때는 시점을 캐릭터가 실제로 가는 방향으로 천천히 돌립니다(lib/camera의 followTravelYaw).
+    // 경사로가 휘는데 시점이 고정되면 캐릭터가 벽에 미끄러지며 카메라가 벽·윗바퀴 쪽으로 돌아가 자꾸 당겨졌습니다. 드래그·Q/E 중과 그 직후에는 돌리지 않습니다.
+    const travelDt = Math.min(delta, 0.1);
+    if (
+      travelDt > 0 &&
+      activeWorld.withRamp &&
+      // 동작 줄이기에서는 시점이 저절로 돌지 않습니다.
+      !reducedMotion() &&
+      focusedId === null &&
+      !intro.current &&
+      !flight.current &&
+      eraShift.state.phase === "idle" &&
+      canControl(useGridStore.getState()) &&
+      onRamp(playerBody.x, playerBody.z, playerBody.y)
+    ) {
+      const sinceTurn = viewInput.dragging ? 0 : performance.now() / 1000 - viewInput.lastTurn;
+      followView.yaw = followTravelYaw(
+        followView.yaw,
+        (playerBody.x - lastBody.current.x) / travelDt,
+        (playerBody.z - lastBody.current.z) / travelDt,
+        readMove(),
+        sinceTurn,
+        travelDt,
+        FOLLOW_SMOOTH.travel,
+      );
+    }
+    lastBody.current.x = playerBody.x;
+    lastBody.current.z = playerBody.z;
     const center = anchor.current;
     center.x = MathUtils.damp(center.x, playerBody.x, FOLLOW_CAMERA.positionResponse, delta);
     center.z = MathUtils.damp(center.z, playerBody.z, FOLLOW_CAMERA.positionResponse, delta);
     center.y = MathUtils.damp(center.y, playerBody.y, FOLLOW_CAMERA.heightResponse, delta);
     const distance = FOLLOW_CAMERA.distance * pullback;
-    // 캐릭터와 카메라 사이에 TV나 타워가 끼면 그 앞까지만 물러납니다. 막히면 바로 당기고, 풀리면 천천히 돌아갑니다.
-    const reachable = followRig(center, followView, distance);
+    // 캐릭터와 카메라 사이에 TV나 타워가 끼면 그 앞까지만 물러납니다. 막히면 빠르게 당기고, 잠깐 붙잡았다가 풀리면 천천히 돌아갑니다.
+    // 원작 홀에서는 벽 밖으로 나갈 자리를 먼저 벽을 따라 안쪽으로 비껴 세웁니다(당기기 전에).
+    const slide = activeWorld.withWall ? wallSlide : undefined;
+    const reachable = followRig(center, followView, distance, 1, FOLLOW_CAMERA, slide);
     lookTarget.set(reachable.pivot.x, reachable.pivot.y, reachable.pivot.z);
     desired.set(reachable.desired.x, reachable.desired.y, reachable.desired.z);
     // 원작 홀에서는 홀 벽·천장·나선 경사로도 시야를 막고(lib/hall의 hallClearFraction), 복원 중에는 비계 발판과 짙은 장막도 막습니다
@@ -243,10 +296,10 @@ export function CameraRig() {
       activeWorld.mode === "hall" ? restoreClearFraction(lookTarget, desired, useGridStore.getState().era.progress) : 1,
     );
     const open = Math.max(FOLLOW_MIN_CLEAR, blocked);
-    clear.current = open < clear.current ? open : MathUtils.damp(clear.current, open, 4, delta);
+    clear.current = stepClear(clear.current, open, delta, FOLLOW_SMOOTH.clear);
     // 겨누는 곳은 기준점보다 위입니다. 캐릭터가 화면 아래쪽에 놓이고 그 위로 먼 곳(타워)이 보입니다.
     // 시야가 막혀 카메라가 당겨질수록 기준점 쪽으로 내려, 가까이에서도 캐릭터가 화면에 남게 합니다(lib/camera의 followRig).
-    const rig = followRig(center, followView, distance, clear.current);
+    const rig = followRig(center, followView, distance, clear.current.value, FOLLOW_CAMERA, slide);
     const pose = follow.current;
     pose.position.set(rig.position.x, rig.position.y, rig.position.z);
     aimTarget.set(rig.target.x, rig.target.y, rig.target.z);

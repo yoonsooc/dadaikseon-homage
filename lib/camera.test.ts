@@ -2,8 +2,20 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, FIELD_CLUSTERS, INITIAL_MONITORS, SCREEN_CENTER, clusterViewPoint } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { CHARACTER, FOLLOW_CAMERA, TOUCH_HUD, WORLD } from "../config/world.ts";
-import { aimRise, dragView, followFov, followOffset, turnView, type FollowView } from "./camera.ts";
+import { CHARACTER, FOLLOW_CAMERA, FOLLOW_SMOOTH, TOUCH_HUD, WORLD } from "../config/world.ts";
+import {
+  aimRise,
+  dragView,
+  followFov,
+  followOffset,
+  followTravelYaw,
+  slideInside,
+  stepClear,
+  turnView,
+  wrapAngle,
+  type ClearState,
+  type FollowView,
+} from "./camera.ts";
 import { towerTiers } from "./tower.ts";
 
 const DEGREES = Math.PI / 180;
@@ -231,4 +243,99 @@ test("넓힌 세로 화면에서도 시작 구도가 지켜진다: 발과 타워
   assert.ok(view.screenY(WORLD.spawn.z, SPIRE_TOP) > 1, "첨탑 끝은 화면 위로 나가 있다");
   const sight = view.sightAtCharacter(SCREEN_AHEAD, SCREEN_BOTTOM);
   assert.ok(sight > HEAD_TOP + 0.03, `정면 TV 화면 아래 끝으로 가는 시선 ${sight.toFixed(3)}m`);
+});
+
+
+// 경사로 카메라 흔들림(Phase 16 뒤): 막힘 비율은 빠르게 당기되 한 프레임에 붙지 않고, 번갈아 막혀도 들락날락하지 않습니다.
+const FRAME = 1 / 60;
+const TUNE = FOLLOW_SMOOTH.clear;
+
+test("막히면 한 프레임에 붙지 않고 서너 프레임 안에 거의 다 당깁니다", () => {
+  let state: ClearState = { value: 1, held: 1, hold: 0 };
+  state = stepClear(state, 0.4, FRAME, TUNE);
+  assert.ok(state.value < 1 && state.value > 0.4 + 0.6 * 0.5, `첫 프레임 ${state.value}`);
+  for (let i = 0; i < 3; i++) state = stepClear(state, 0.4, FRAME, TUNE);
+  assert.ok(state.value - 0.4 < 0.6 * 0.15, `네 프레임 뒤 ${state.value}`);
+});
+
+test("번갈아 막혀도 붙잡아 두어 물러났다 당겨지기를 되풀이하지 않습니다", () => {
+  let state: ClearState = { value: 1, held: 1, hold: 0 };
+  let low = Infinity;
+  let high = 0;
+  for (let i = 0; i < 180; i++) {
+    // 0.1초마다 0.4와 0.6을 오감(16칸 판정이 한 칸씩 들락날락하는 경우)
+    const open = Math.floor(i / 6) % 2 === 0 ? 0.4 : 0.6;
+    state = stepClear(state, open, FRAME, TUNE);
+    if (i >= 12) {
+      low = Math.min(low, state.value);
+      high = Math.max(high, state.value);
+    }
+  }
+  assert.ok(high - low < 0.01, `흔들림 ${low}~${high}`);
+});
+
+test("풀리면 붙잡는 시간 뒤에 천천히 물러나 결국 다 돌아갑니다", () => {
+  let state: ClearState = { value: 1, held: 1, hold: 0 };
+  for (let i = 0; i < 30; i++) state = stepClear(state, 0.4, FRAME, TUNE);
+  const pulled = state.value;
+  for (let t = 0; t < TUNE.hold - 0.05; t += FRAME) state = stepClear(state, 1, FRAME, TUNE);
+  assert.ok(Math.abs(state.value - pulled) < 1e-3, "붙잡는 동안은 그대로");
+  let biggest = 0;
+  for (let t = 0; t < 2; t += FRAME) {
+    const before = state.value;
+    state = stepClear(state, 1, FRAME, TUNE);
+    biggest = Math.max(biggest, state.value - before);
+  }
+  assert.ok(state.value > 0.97, `2초 뒤 ${state.value}`);
+  // 6.6m 거리에서 한 프레임에 0.3m 넘게 물러나지 않음
+  assert.ok(biggest * FOLLOW_CAMERA.distance < 0.3, `가장 큰 한 걸음 ${biggest}`);
+});
+
+test("벽 밖으로 나갈 자리는 같은 거리를 지킨 채 벽을 따라 안쪽으로 비껴 섭니다", () => {
+  const radius = 15.75;
+  const inside = { x: 5, y: 2, z: 5 };
+  assert.deepEqual(slideInside({ x: 0, y: 1, z: 0 }, inside, radius, 0.52), inside);
+  // 벽에 붙어(15.76m) 접선 방향을 보는 캐릭터: 바로 뒤 자리는 반지름 약 17m로 벽 밖
+  const pivot = { x: 15.76, y: 1.45, z: 0 };
+  const desired = { x: 15.76, y: 2.4, z: 6.5 };
+  const slid = slideInside(pivot, desired, radius, 0.52);
+  assert.ok(Math.hypot(slid.x, slid.z) <= radius + 1e-6, `반지름 ${Math.hypot(slid.x, slid.z)}`);
+  assert.ok(Math.abs(Math.hypot(slid.x - pivot.x, slid.z - pivot.z) - 6.5) < 1e-6, "수평 거리 그대로");
+  assert.equal(slid.y, desired.y);
+  const swing = Math.abs(wrapAngle(Math.atan2(slid.x - pivot.x, slid.z - pivot.z) - Math.atan2(0, 6.5)));
+  assert.ok(swing > 0.1 && swing < 0.3, `비낀 각 ${swing}`);
+  // 벽을 등지고 탑을 보는 캐릭터: 바로 뒤는 벽 너머 6.5m. 비끼는 각은 상한에서 멈추고 나머지는 당기기에 맡김
+  const back = slideInside(pivot, { x: 22.26, y: 2.4, z: 0 }, radius, 0.52);
+  const turned = Math.abs(wrapAngle(Math.atan2(back.x - pivot.x, back.z - pivot.z) - Math.PI / 2));
+  assert.ok(Math.abs(turned - 0.52) < 1e-6, `상한 ${turned}`);
+});
+
+const TRAVEL = FOLLOW_SMOOTH.travel;
+const FORWARD = { forward: 1, right: 0 };
+
+test("앞으로 걸으면 시점이 가는 방향으로 돌되 초당 상한을 넘지 않습니다", () => {
+  const speed = 3.2;
+  const travel = 0.8;
+  const vx = Math.sin(travel) * speed;
+  const vz = Math.cos(travel) * speed;
+  const once = followTravelYaw(0, vx, vz, FORWARD, 10, FRAME, TRAVEL);
+  assert.ok(once > 0 && once <= TRAVEL.maxRate * FRAME + 1e-12, `한 프레임 ${once}`);
+  let yaw = 0;
+  for (let t = 0; t < 3; t += FRAME) yaw = followTravelYaw(yaw, vx, vz, FORWARD, 10, FRAME, TRAVEL);
+  assert.ok(Math.abs(yaw - travel) < 0.02, `3초 뒤 ${yaw}`);
+  // ±π를 넘는 쪽으로도 짧은 길로 돎
+  const across = followTravelYaw(3.1, Math.sin(-3.1) * speed, Math.cos(-3.1) * speed, FORWARD, 10, FRAME, TRAVEL);
+  assert.ok(across > 3.1, `짧은 길 ${across}`);
+});
+
+test("드래그 중·직후, 옆걸음·뒷걸음, 느린 걸음과 순간 이동에서는 시점을 돌리지 않습니다", () => {
+  const vx = Math.sin(0.5) * 3.2;
+  const vz = Math.cos(0.5) * 3.2;
+  assert.equal(followTravelYaw(0, vx, vz, FORWARD, 0, FRAME, TRAVEL), 0, "드래그 중");
+  assert.equal(followTravelYaw(0, vx, vz, FORWARD, TRAVEL.resume - 0.1, FRAME, TRAVEL), 0, "드래그 직후");
+  assert.equal(followTravelYaw(0, vx, vz, { forward: 1, right: 1 }, 10, FRAME, TRAVEL), 0, "대각선 걸음");
+  assert.equal(followTravelYaw(0, vx, vz, { forward: -1, right: 0 }, 10, FRAME, TRAVEL), 0, "뒷걸음");
+  assert.equal(followTravelYaw(0, -vx, -vz, FORWARD, 10, FRAME, TRAVEL), 0, "뒤로 밀림");
+  assert.equal(followTravelYaw(0, vx * 0.1, vz * 0.1, FORWARD, 10, FRAME, TRAVEL), 0, "거의 멈춤");
+  assert.equal(followTravelYaw(0, vx * 10, vz * 10, FORWARD, 10, FRAME, TRAVEL), 0, "순간 이동");
 });

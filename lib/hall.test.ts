@@ -1,14 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { HALL, RAMP } from "../config/hall.ts";
-import { CHARACTER, WORLD } from "../config/world.ts";
-import { advanceCharacter, type CharacterState } from "./character.ts";
+import { CHARACTER, FOLLOW_CAMERA, FOLLOW_SMOOTH, WORLD } from "../config/world.ts";
+import { FOLLOW_MIN_CLEAR, followRig, followTravelYaw, slideInside, stepClear, type ClearState } from "./camera.ts";
+import { advanceCharacter, clearFraction, type CharacterState } from "./character.ts";
 import {
   RAMP_OUTER,
   RAMP_SWEEP,
   baseSweep,
   hallClearFraction,
   hallWalkArea,
+  onRamp as standsOnRamp,
   outsideHall,
   rampBlocks,
   rampEndCollider,
@@ -196,3 +198,56 @@ test("경사로가 벽에 붙음: 벽과 경사로 사이 틈·바깥 난간벽�
   const outside = onRamp(2, HALL.wallRadius + radius + 0.05);
   assert.equal(future.floor!(outside.x, outside.z, rampHeightAt(2)), -Infinity);
 });
+
+
+test("경사로 판 위에 선 몸만 경사로 위로 칩니다", () => {
+  assert.ok(standsOnRamp(...xz(onRamp(0.05)), rampHeightAt(0.05)));
+  const p = onRamp(Math.PI / 2);
+  assert.ok(standsOnRamp(p.x, p.z, rampHeightAt(Math.PI / 2 + Math.PI * 2)), "둘째 바퀴");
+  assert.ok(!standsOnRamp(p.x, p.z, 0), "첫 바퀴 아래 1층 바닥");
+  assert.ok(!standsOnRamp(5, 5, 0), "띠 밖");
+});
+
+// 사용자 보고(Phase 16 뒤): 회랑을 따라 W만 누르고 오르면 시점이 흔들리며 몇 단계로 당겨짐. CameraRig와 같은 순서로 20초를 흉내 냅니다.
+test("경사로를 W만 눌러 오르는 20초 동안 카메라가 튀지 않고 벽·경사로 안에 들지 않으며, 캐릭터는 위로 오릅니다", () => {
+  const dt = 1 / 60;
+  const start = onRamp(0.05, RAMP.innerRadius + RAMP.width / 2);
+  let state: CharacterState = { ...start, y: rampHeightAt(0.05), vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
+  const view = { yaw: Math.atan2(start.x, start.z) + Math.PI / 2, pitch: FOLLOW_CAMERA.pitch };
+  let clear: ClearState = { value: 1, held: 1, hold: 0 };
+  const slide = (pivot: { x: number; y: number; z: number }, desired: { x: number; y: number; z: number }) =>
+    slideInside(pivot, desired, HALL.wallRadius - FOLLOW_SMOOTH.wall.inset, FOLLOW_SMOOTH.wall.maxSwing);
+  let last: number | null = null;
+  let jumps = 0;
+  let nearest = Infinity;
+  for (let t = 0; t < 20; t += dt) {
+    const before = { x: state.x, z: state.z };
+    const intent = { moveX: Math.sin(view.yaw), moveZ: Math.cos(view.yaw), run: false };
+    state = advanceCharacter(state, intent, () => false, COLLIDERS, CHARACTER, HALL_AREA, dt);
+    if (standsOnRamp(state.x, state.z, state.y)) {
+      view.yaw = followTravelYaw(view.yaw, (state.x - before.x) / dt, (state.z - before.z) / dt, { forward: 1, right: 0 }, 10, dt, FOLLOW_SMOOTH.travel);
+    }
+    const reach = followRig(state, view, FOLLOW_CAMERA.distance, 1, FOLLOW_CAMERA, slide);
+    const blocked = Math.min(clearFraction(reach.pivot, reach.desired, COLLIDERS), hallClearFraction(reach.pivot, reach.desired, true, true));
+    clear = stepClear(clear, Math.max(FOLLOW_MIN_CLEAR, blocked), dt, FOLLOW_SMOOTH.clear);
+    const rig = followRig(state, view, FOLLOW_CAMERA.distance, clear.value, FOLLOW_CAMERA, slide);
+    const d = Math.hypot(rig.position.x - rig.pivot.x, rig.position.y - rig.pivot.y, rig.position.z - rig.pivot.z);
+    if (last !== null && Math.abs(d - last) > 0.3) jumps++;
+    last = d;
+    nearest = Math.min(nearest, d);
+    assert.ok(Math.hypot(rig.position.x, rig.position.z) < HALL.wallRadius, `t ${t.toFixed(2)} 벽 밖`);
+    assert.ok(!rampSolidsHit(rig.position), `t ${t.toFixed(2)} 경사로 판 속`);
+  }
+  assert.equal(jumps, 0);
+  assert.ok(nearest > FOLLOW_CAMERA.distance * 0.8, `가장 가까운 거리 ${nearest}`);
+  assert.ok(state.y > 3, `20초 뒤 높이 ${state.y}`);
+});
+
+function xz(p: { x: number; z: number }): [number, number] {
+  return [p.x, p.z];
+}
+
+/** 점이 경사로 판(난간벽 포함) 속에 있는지 */
+function rampSolidsHit(p: { x: number; y: number; z: number }): boolean {
+  return hallClearFraction(p, p, false, true, 0, 1) < 1;
+}

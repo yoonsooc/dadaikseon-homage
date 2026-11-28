@@ -33,6 +33,7 @@ import {
   rubblePose,
   shatterAt,
   stepHold,
+  holdSecondsFor,
   stepOccupation,
   tierSink,
   towerDownAt,
@@ -56,30 +57,49 @@ const TVS = rubbleInput(
 const PLANS = rubblePlans(TVS, tiers, CHASSIS);
 const TOP = tiers.at(-1)!;
 
-test("길게 누르기: holdSeconds 동안 차고 한 번만 터지며, 떼야 다시 참", () => {
-  let state: HoldState = HOLD_IDLE;
-  let fired = 0;
+test("길게 누르기: 대상의 holdSeconds 동안 차고 한 번만 터지며, 떼야 다시 참(깨기 0.9초, 끊기 1.5초, Phase 17a)", () => {
+  assert.equal(holdSecondsFor("screen"), 0.9);
+  assert.equal(holdSecondsFor("antenna"), 1.5);
+  assert.equal(holdSecondsFor(null), holdSecondsFor("screen"), "대상이 없으면 깨기 값(게이지는 차지 않음)");
+  assert.ok(holdSecondsFor("antenna") > holdSecondsFor("screen"), "탈출을 여는 끊기가 더 길다");
   const dt = 1 / 60;
-  for (let k = 0; k < Math.ceil(BREAK.holdSeconds / dt) - 2; k++) {
-    const step = stepHold(state, true, true, dt);
-    state = step.state;
-    if (step.fired) fired++;
+  for (const target of ["screen", "antenna"] as const) {
+    const seconds = holdSecondsFor(target);
+    let state: HoldState = HOLD_IDLE;
+    let fired = 0;
+    let frames = 0;
+    for (let k = 0; k < Math.ceil(seconds / dt) - 2; k++) {
+      const step = stepHold(state, true, true, dt, seconds);
+      state = step.state;
+      if (step.fired) fired++;
+    }
+    assert.equal(fired, 0, `${target}: ${seconds}초가 되기 전에는 터지지 않음`);
+    assert.ok(state.value > 0.9);
+    for (let k = 0; k < 120; k++) {
+      const step = stepHold(state, true, true, dt, seconds);
+      state = step.state;
+      if (step.fired && fired++ === 0) frames = k;
+    }
+    assert.equal(fired, 1, `${target}: 누른 채로는 한 번만`);
+    assert.ok(frames <= 3, `${target}: 게이지가 다 찬 바로 그 무렵 터짐`);
+    state = stepHold(state, false, true, dt, seconds).state;
+    assert.deepEqual(state, HOLD_IDLE, "떼면 처음으로");
   }
-  assert.equal(fired, 0, "0.5초가 되기 전에는 터지지 않음");
-  assert.ok(state.value > 0.9);
-  for (let k = 0; k < 120; k++) {
-    const step = stepHold(state, true, true, dt);
-    state = step.state;
-    if (step.fired) fired++;
+  // 깨기 값으로 끊기를 누르면 아직 안 터짐(대상마다 다른 값을 써야 함)
+  let early: HoldState = HOLD_IDLE;
+  let firedEarly = false;
+  for (let t = 0; t < holdSecondsFor("screen") + 0.05; t += dt) {
+    const step = stepHold(early, true, true, dt, holdSecondsFor("antenna"));
+    early = step.state;
+    firedEarly ||= step.fired;
   }
-  assert.equal(fired, 1, "누른 채로는 한 번만");
-  state = stepHold(state, false, true, dt).state;
-  assert.deepEqual(state, HOLD_IDLE, "떼면 처음으로");
+  assert.equal(firedEarly, false, "끊기는 0.9초에 터지지 않음");
   // 대상이 사라지면 게이지가 비고 터지지 않음
-  state = stepHold(HOLD_IDLE, true, true, 0.3).state;
+  let state = stepHold(HOLD_IDLE, true, true, 0.3).state;
   const lost = stepHold(state, true, false, 0.3);
   assert.equal(lost.fired, false);
   assert.equal(lost.state.value, 0);
+  state = lost.state;
 });
 
 test("금은 시간에 따라 번지고 끝이 있으며, 버블의 근원은 더 멀리 번짐", () => {

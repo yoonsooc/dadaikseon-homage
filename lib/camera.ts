@@ -113,14 +113,17 @@ export function followRig(
   distance: number,
   clear = 1,
   tuning: RigTuning = FOLLOW_CAMERA,
+  slide?: (pivot: Point3, desired: Point3) => Point3,
 ): FollowRig {
   const pivot = { x: center.x, y: center.y + tuning.lookHeight, z: center.z };
   const offset = followOffset(view.pitch, distance, pivot.y, tuning);
-  const desired = {
+  const straight = {
     x: pivot.x - Math.sin(view.yaw) * offset.back,
     y: pivot.y + offset.up,
     z: pivot.z - Math.cos(view.yaw) * offset.back,
   };
+  // 원작 홀에서는 벽 바깥으로 나갈 자리를 벽을 따라 안쪽으로 비껴 세웁니다(slideInside). 그 밖에서는 그대로입니다.
+  const desired = slide ? slide(pivot, straight) : straight;
   const position = {
     x: pivot.x + (desired.x - pivot.x) * clear,
     y: pivot.y + (desired.y - pivot.y) * clear,
@@ -176,4 +179,112 @@ export function followFov(aspect: number, base: number, portrait: PortraitFov): 
   if (!(aspect < portrait.from)) return base;
   const k = Math.min(1, (portrait.from - aspect) / (portrait.from - portrait.to));
   return base + (portrait.max - base) * k;
+}
+
+/** 막힘 비율을 따라가는 상태. value가 카메라에 쓰는 비율, held는 붙잡아 둔 목표, hold는 남은 붙잡기 시간(s)입니다. */
+export interface ClearState {
+  value: number;
+  held: number;
+  hold: number;
+}
+
+export interface ClearTuning {
+  /** 더 막혔을 때 당기는 빠르기(1/s, 지수 감쇠) */
+  inRate: number;
+  /** 풀렸을 때 물러나는 빠르기(1/s) */
+  outRate: number;
+  /** 마지막으로 더 막힌 뒤 물러나지 않고 기다리는 시간(s) */
+  hold: number;
+}
+
+/**
+ * 한 프레임 뒤의 막힘 비율. open은 이 프레임에 잰 트인 비율(FOLLOW_MIN_CLEAR~1)입니다.
+ * 더 막히면 목표를 바로 낮추고 빠르게(inRate) 당기며, 풀려도 hold초 동안 더 막히지 않아야 목표를 올려 천천히(outRate) 물러납니다.
+ * 전에는 막히면 그 프레임에 바로 붙고 풀리면 천천히 돌아가, 16칸으로 잰 막힘이 칸마다 들락날락하면 시점이 흔들리며 몇 단계로 당겨졌습니다.
+ */
+export function stepClear(state: ClearState, open: number, dt: number, tuning: ClearTuning): ClearState {
+  let held = state.held;
+  let hold = state.hold - dt;
+  if (open <= held) {
+    held = open;
+    hold = tuning.hold;
+  } else if (hold <= 0) {
+    held = open;
+  }
+  const rate = held < state.value ? tuning.inRate : tuning.outRate;
+  const value = held + (state.value - held) * Math.exp(-rate * Math.max(0, dt));
+  return { value, held, hold: Math.max(0, hold) };
+}
+
+/**
+ * 원통 벽(가운데가 원점, 반지름 radius) 안에서 카메라 자리 고르기. desired가 벽 밖이면 기준점(pivot)과의 수평 거리를 지킨 채
+ * 벽을 따라 안쪽으로 비껴 선 자리(반지름 radius의 원 위, 원래 자리에 가까운 쪽)를 돌려줍니다. 높이는 그대로입니다.
+ * 비껴 서는 각(기준점 둘레)은 maxSwing까지이고, 더 비껴야 하면 그 각만큼만 돌리고 나머지는 막힘 비율(당기기)에 맡깁니다.
+ */
+export function slideInside(pivot: Point3, desired: Point3, radius: number, maxSwing: number): Point3 {
+  if (Math.hypot(desired.x, desired.z) <= radius) return desired;
+  const d = Math.hypot(pivot.x, pivot.z);
+  const bx = desired.x - pivot.x;
+  const bz = desired.z - pivot.z;
+  const back = Math.hypot(bx, bz);
+  if (d < 1e-6 || back < 1e-6) return desired;
+  // 두 원(|q| = radius, |q − pivot| = back)의 만나는 점: pivot 방향 성분 along, 옆 성분 ±side
+  const along = (radius * radius - back * back + d * d) / (2 * d);
+  const side2 = radius * radius - along * along;
+  if (side2 < 0) return desired;
+  const ux = pivot.x / d;
+  const uz = pivot.z / d;
+  // 원래 자리가 pivot 방향의 어느 옆에 있는지(오른손 옆 (−uz, ux) 기준)로 가까운 쪽을 고릅니다.
+  const sign = bx * -uz + bz * ux >= 0 ? 1 : -1;
+  const side = Math.sqrt(side2) * sign;
+  const qx = along * ux - side * uz;
+  const qz = along * uz + side * ux;
+  // 원래 방향에서 비낀 각. 상한을 넘으면 그 각만큼만 돌립니다.
+  const from = Math.atan2(bx, bz);
+  let swing = wrapAngle(Math.atan2(qx - pivot.x, qz - pivot.z) - from);
+  if (Math.abs(swing) > maxSwing) swing = Math.sign(swing) * maxSwing;
+  const yaw = from + swing;
+  return { x: pivot.x + Math.sin(yaw) * back, y: desired.y, z: pivot.z + Math.cos(yaw) * back };
+}
+
+/** 각을 (−π, π]로 */
+export function wrapAngle(angle: number): number {
+  const wrapped = (angle + Math.PI) % (Math.PI * 2);
+  return (wrapped <= 0 ? wrapped + Math.PI * 2 : wrapped) - Math.PI;
+}
+
+export interface TravelTuning {
+  rate: number;
+  maxRate: number;
+  minSpeed: number;
+  maxSpeed: number;
+  maxAngle: number;
+  resume: number;
+}
+
+/**
+ * 앞으로 걷는 동안 시점(yaw)을 캐릭터가 실제로 가는 방향(vx, vz, m/s)으로 천천히 돌린 값.
+ * 경사로가 휘어도 시점이 고정되면 캐릭터가 벽에 미끄러지며 카메라가 벽·윗바퀴 쪽으로 돌아가므로, 가는 방향을 따라 카메라를 뒤에 둡니다.
+ * 남은 각에 rate를 곱해 줄이되 maxRate(rad/s)를 넘지 않습니다. 앞으로만 걸을 때(forward > 0, 옆 성분이 작음),
+ * 가는 방향이 시점에서 maxAngle 안일 때, 빠르기가 minSpeed~maxSpeed일 때만 돌리고, 시점을 손으로 돌린 지 resume초가 안 되었으면
+ * (드래그 중이면 sinceTurn = 0) 그대로 둡니다.
+ */
+export function followTravelYaw(
+  yaw: number,
+  vx: number,
+  vz: number,
+  move: { forward: number; right: number },
+  sinceTurn: number,
+  dt: number,
+  tuning: TravelTuning,
+): number {
+  if (dt <= 0 || sinceTurn < tuning.resume) return yaw;
+  if (move.forward <= 0.5 || Math.abs(move.right) > 0.25 * move.forward) return yaw;
+  const speed = Math.hypot(vx, vz);
+  if (speed < tuning.minSpeed || speed > tuning.maxSpeed) return yaw;
+  const diff = wrapAngle(Math.atan2(vx, vz) - yaw);
+  if (Math.abs(diff) > tuning.maxAngle) return yaw;
+  const step = diff * (1 - Math.exp(-tuning.rate * dt));
+  const cap = tuning.maxRate * dt;
+  return yaw + Math.max(-cap, Math.min(cap, step));
 }

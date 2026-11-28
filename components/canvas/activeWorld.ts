@@ -7,7 +7,8 @@ import { buildOriginalTower, originalTowerColliders } from "@/lib/originalTower"
 import { scaffoldSolids } from "@/lib/restoration";
 import { collidersNear } from "@/lib/escape";
 import { useGridStore } from "@/lib/store";
-import { FIELD_TVS } from "@/lib/tvs";
+import { collapsedColliders } from "@/lib/tower";
+import { FIELD_TVS, TOWER_PLINTH } from "@/lib/tvs";
 import { escapeSignals, fallenColliders } from "./escapeSignals";
 import { WORLD_COLLIDERS, WORLD_TARGETS } from "./field";
 
@@ -44,8 +45,11 @@ export function enterWorld(mode: WorldMode): void {
   nearby.key = "";
 }
 
-/** 필드 TV의 충돌체(WORLD_COLLIDERS의 앞쪽). 탈출로 탑이 무너진 뒤에는 탑의 원기둥·디딤돌 대신 무너진 더미가 들어갑니다. */
-const FIELD_COLLIDERS = WORLD_COLLIDERS.slice(0, FIELD_TVS.length);
+/**
+ * 탈출로 탑이 무너진 뒤의 바탕 충돌체: 필드 TV(WORLD_COLLIDERS의 앞쪽)와 받침의 단. 탑의 원기둥·디딤돌 대신 무너진 더미가 들어가고,
+ * 받침은 남습니다(Phase 17a: 전에는 받침도 함께 빠져 무너진 뒤 받침 속을 걸었음).
+ */
+const DOWN_COLLIDERS = collapsedColliders(WORLD_COLLIDERS.slice(0, FIELD_TVS.length), TOWER_PLINTH);
 /** 쓰러진 TV를 고르는 반지름(m): 걷기와 추적 카메라(약 6.6m 뒤)의 가림이 쓰는 거리 */
 const NEAR_RADIUS = 10;
 /** 탑이 무너진 뒤의 C 대상: 필드 TV와 NPC(탑 TV는 더미 속) */
@@ -63,7 +67,7 @@ export function refreshFallen(x: number, z: number): void {
   nearby.key = key;
   nearby.x = x;
   nearby.z = z;
-  const base = escapeSignals.towerDown ? FIELD_COLLIDERS : WORLD_COLLIDERS;
+  const base = escapeSignals.towerDown ? DOWN_COLLIDERS : WORLD_COLLIDERS;
   const extra = [...fallenColliders.overflow, ...fallenColliders.rubble];
   activeWorld.colliders = extra.length === 0 ? base : [...base, ...collidersNear(extra, x, z, NEAR_RADIUS)];
   activeWorld.targets = escapeSignals.towerDown ? TARGETS_DOWN : WORLD_TARGETS;

@@ -60,6 +60,22 @@ test("어느 쪽에서든 고를 수 있는 대상(NPC)은 뒤나 옆에서도 �
   assert.equal(pick(0, 1.5, FACING_SCREEN, [SCREEN, { ...npc, x: 2.4, z: 1.5 }]), "tv");
 });
 
+test("말 걸기 대상(GUIDE, priority)은 범위 안이면 더 가까운 TV보다 먼저, 범위 밖·등 뒤면 TV(Phase 17a)", () => {
+  const guide: Interactable = { ...SCREEN, id: "npc", anySide: true, priority: true };
+  // TV 앞 1m에 서서 TV를 봄. GUIDE가 TV 옆(앞에서 2m, 옆 1m)에 서 있음: TV가 더 가깝지만 GUIDE
+  assert.equal(pick(0, 1, FACING_SCREEN, [SCREEN, { ...guide, x: 1, z: -0.8 }]), "npc");
+  // GUIDE가 TV 바로 앞(캐릭터와 TV 사이)
+  assert.equal(pick(0, 1.5, FACING_SCREEN, [SCREEN, { ...guide, z: 0.6 }]), "npc");
+  // 목록 순서와 상관없음
+  assert.equal(pick(0, 1, FACING_SCREEN, [{ ...guide, x: 1, z: -0.8 }, SCREEN]), "npc");
+  // 말 걸기 범위(range) 밖이면 TV
+  assert.equal(pick(0, 1, FACING_SCREEN, [SCREEN, { ...guide, x: 0.5, z: 1 - INTERACTION.range - 0.1 }]), "tv");
+  // 등 뒤(바라봄 판정 밖)면 TV
+  assert.equal(pick(0, 1, FACING_SCREEN, [SCREEN, { ...guide, z: 2 }]), "tv");
+  // 높이가 다르면(다른 턱) TV
+  assert.equal(pickInteractable({ x: 0, z: 1, yaw: FACING_SCREEN }, [SCREEN, { ...guide, z: 0.2, y: 3 }], INTERACTION), "tv");
+});
+
 test("고장 난 TV 앞에 서면 C의 대상은 없고, 그 TV는 안내에만 나온다", () => {
   const isInert = (id: string) => id === "broken-tv";
   assert.deepEqual(splitTarget("tv", isInert), { nearby: "tv", blocked: null });

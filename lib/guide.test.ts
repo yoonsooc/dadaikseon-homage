@@ -5,7 +5,8 @@ import { GUIDE_LEAD, GUIDE_LINES } from "../config/guide.ts";
 import { TOWER } from "../config/tower.ts";
 import { CHARACTER } from "../config/world.ts";
 import { advanceTalk, guideTopic, leadRoute, leadStep, routeAt, routeLengths, routeProject, speechMs, type GuideContext } from "./guide.ts";
-import { buildTower, flightEntrance, plinthHeightAt, towerPlinth } from "./tower.ts";
+import { separation, type Collider } from "./character.ts";
+import { buildTower, flightEntrance, plinthHeightAt, stairColliders, towerPlinth } from "./tower.ts";
 
 const BASE: GuideContext = { future: true, noise: false, quiet: false, escape: "idle", sentinel: false, occupied: false, broke: false, atAntenna: false };
 
@@ -61,7 +62,9 @@ const PLINTH = towerPlinth(TOWER, tiers);
 const ENTRANCE = flightEntrance(flights[0], tiers, CHARACTER);
 const TOP = tiers.at(-1)!;
 const CUT = { x: Math.sin(flights.at(-1)!.steps.at(-1)!.yaw) * (TOWER.antenna.radius + 0.6), z: Math.cos(flights.at(-1)!.steps.at(-1)!.yaw) * (TOWER.antenna.radius + 0.6) };
-const ROUTE = leadRoute({ x: 0, z: 20 }, flights, tiers, CUT, ENTRANCE, (r) => plinthHeightAt(PLINTH, r));
+const BODY = { radius: CHARACTER.radius, spire: TOWER.antenna.radius };
+const ground = (r: number) => plinthHeightAt(PLINTH, r);
+const ROUTE = leadRoute({ x: 0, z: 20 }, flights, tiers, CUT, ENTRANCE, ground, GUIDE_LEAD, BODY);
 const LENGTHS = routeLengths(ROUTE);
 
 test("앞장서는 길: 땅에서 시작해 계단 어귀 → 디딤돌 → 꼭대기 턱의 차단기 옆에서 끝나고, 오르기만 함", () => {
@@ -80,9 +83,56 @@ test("앞장서는 길: 턱 위의 원호는 위 단의 겉면 바깥, 이 단�
     const r = Math.hypot(p.x, p.z);
     const tier = tiers.findIndex((t) => Math.abs(t.yMax - p.y) < 1e-6);
     if (tier < 0 || tier === tiers.length - 1) continue;
-    if (flights.some((f) => f.steps.some((s) => Math.abs(s.yMax - p.y) < 1e-6 && Math.abs(Math.hypot(Math.sin(s.yaw) * s.radius - p.x, Math.cos(s.yaw) * s.radius - p.z)) < 1e-6))) continue;
+    // 디딤돌 위(윗면에 선 자리와, 그 자리에서 턱 높이로 오른 자리)는 턱이 아님
+    if (flights.some((f) => f.steps.some((s) => Math.abs(Math.atan2(Math.sin(Math.atan2(p.x, p.z) - s.yaw), Math.cos(Math.atan2(p.x, p.z) - s.yaw))) < 1e-6 && r > s.radius - s.halfDepth))) continue;
     assert.ok(r > tiers[tier + 1].outerRadius, `단 ${tier}: r ${r.toFixed(2)} > ${tiers[tier + 1].outerRadius}`);
     assert.ok(r < tiers[tier].outerRadius + 1e-6, `단 ${tier}: r ${r.toFixed(2)} < ${tiers[tier].outerRadius}`);
+  }
+});
+
+// 플레이어와 같은 충돌체(lib/tower의 towerColliders): 단의 원기둥·안테나·디딤돌 상자·받침의 단
+const TIER_SOLIDS: Collider[] = [
+  ...tiers.map((t): Collider => ({ kind: "cylinder", x: 0, z: 0, radius: t.outerRadius, yMin: t.yMin, yMax: t.yMax })),
+  { kind: "cylinder", x: 0, z: 0, radius: TOWER.antenna.radius, yMin: TOP.yMax, yMax: TOP.yMax + TOWER.antenna.height },
+];
+const STEP_SOLIDS = stairColliders(flights);
+const PLINTH_SOLIDS: Collider[] = PLINTH.map((p) => ({ kind: "cylinder", x: 0, z: 0, radius: p.radius, yMin: 0, yMax: p.yMax, step: true }));
+const contains = (c: Collider, x: number, z: number) => separation(c, x, z, 1e-4) !== null;
+
+/** 길의 점 하나를 몸(원기둥)으로 검사: 단의 원기둥·안테나에서 clearance/2 넘게 떨어지고, 발이 어느 고체(단·디딤돌·받침) 속에도 없고, 설 면 위 1m 안 */
+function checkBody(p: { x: number; y: number; z: number }, label: string) {
+  const feet = p.y;
+  const head = p.y + CHARACTER.height;
+  for (const c of TIER_SOLIDS) {
+    if (feet >= c.yMax - 1e-6 || head <= c.yMin) continue;
+    const r = Math.hypot(p.x, p.z);
+    const need = (c.kind === "cylinder" ? c.radius : 0) + CHARACTER.radius + GUIDE_LEAD.clearance / 2;
+    assert.ok(r >= need, `${label}: 탑 원기둥(${c.yMin.toFixed(2)}~${c.yMax.toFixed(2)}) 속 r ${r.toFixed(3)} < ${need.toFixed(3)} (y ${p.y.toFixed(2)})`);
+  }
+  let support = 0;
+  for (const c of [...TIER_SOLIDS, ...STEP_SOLIDS, ...PLINTH_SOLIDS]) {
+    // 설 면은 몸의 발바닥(반지름) 아래 어디든(디딤돌 사이 4cm 틈을 건너는 자리), 고체 속 검사는 몸 가운데
+    if (c.yMax <= feet + 1e-6 && separation(c, p.x, p.z, CHARACTER.radius)) support = Math.max(support, c.yMax);
+    if (!contains(c, p.x, p.z)) continue;
+    assert.ok(feet >= c.yMax - 1e-6 || head <= c.yMin, `${label}: 발(${feet.toFixed(2)})이 고체(${c.kind} ${c.yMin.toFixed(2)}~${c.yMax.toFixed(2)}) 속`);
+  }
+  assert.ok(feet - support <= 1 + 1e-6, `${label}: 설 면(${support.toFixed(2)})보다 ${(feet - support).toFixed(2)}m 위에 떠 있음`);
+}
+
+test("앞장서는 길(Phase 17a): 어디서 시작해도 모든 점이 탑의 원기둥 밖(여유 포함)이고 설 면 위 — 탑을 뚫고 지나가지 않음", () => {
+  const starts = [
+    { x: 0, z: 20 },
+    { x: 0, z: -10.2 }, // NPC.home: 어귀의 반대쪽 받침 위
+    ...Array.from({ length: 8 }, (_, k) => ({ x: Math.sin((k * Math.PI) / 4) * 14, z: Math.cos((k * Math.PI) / 4) * 14 })),
+    { x: Math.sin(2.5) * 9.4, z: Math.cos(2.5) * 9.4 }, // 맨 아래 단 바로 곁(받침 위)
+  ];
+  for (const from of starts) {
+    const route = leadRoute(from, flights, tiers, CUT, ENTRANCE, ground, GUIDE_LEAD, BODY);
+    const lengths = routeLengths(route);
+    const total = lengths.at(-1)!;
+    for (let s = 0; s <= total; s += 0.05) checkBody(routeAt(route, lengths, s), `시작 (${from.x.toFixed(1)}, ${from.z.toFixed(1)}) s ${s.toFixed(2)}`);
+    checkBody(route.at(-1)!, "끝");
+    assert.equal(route.at(-1)!.y, TOP.yMax);
   }
 });
 

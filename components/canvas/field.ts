@@ -87,6 +87,7 @@ export function sidePoint(tv: TvUnit, offset: number): { x: number; y: number; z
 /**
  * NPC의 지금 자리(C 키 대상). 워프할 때 Npc가 고쳐 쓰고, Player의 대상 판정이 읽습니다.
  * 높이는 눈높이로 두어, 같은 바닥에 서 있을 때만 고르게 합니다(타워 턱 위의 NPC를 바닥에서 고르지 않음).
+ * 범위 안이면 더 가까운 TV보다 먼저 골라집니다(priority).
  */
 export const npcSpot: Interactable & { y: number } = {
   id: NPC_ID,
@@ -96,6 +97,8 @@ export const npcSpot: Interactable & { y: number } = {
   normalX: 0,
   normalZ: 1,
   anySide: true,
+  // 말 걸기 범위 안이면 곁의 TV보다 먼저(Phase 17a, lib/interaction의 pickInteractable). 안내 줄·이름표·터치 버튼이 같은 nearbyId를 따름
+  priority: true,
 };
 
 /** C 키로 고를 수 있는 것 전부: 모든 TV와 NPC. npcSpot은 같은 객체라 자리가 바뀌면 그대로 반영됩니다. */

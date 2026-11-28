@@ -1,12 +1,14 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Html } from "@react-three/drei";
+import { CanvasLayerGuard } from "./canvasLayer";
 import { GUIDE_BUBBLE, GUIDE_FACE_RATE } from "@/config/guide";
 import { leadRoute, leadStep, routeAt, routeLengths, routeProject, type RoutePoint } from "@/lib/guide";
 import { plinthHeightAt } from "@/lib/tower";
 import { MathUtils, type Group } from "three";
 import { BUMP, GUIDE } from "@/config/escape";
 import { GUIDE_LEAD } from "@/config/guide";
+import { TOWER } from "@/config/tower";
 import { sidestep } from "@/lib/bump";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
@@ -37,6 +39,8 @@ const MARK_COLOR = "#fde047";
 const BUBBLE_COLOR = "#f8fafc";
 const INK_COLOR = "#18181b";
 /** 안테나로 오르는 길의 어귀(첫 계단 구간의 첫 디딤돌 옆). 7b에서 NPC가 캐릭터와 이 사이에 서서 길을 가리킵니다. */
+/** 앞장서는 길이 비켜 가는 몸: GUIDE는 캐릭터와 같은 몸통 반지름, 꼭대기는 안테나 충돌 원기둥(lib/guide의 leadRoute) */
+const LEAD_BODY = { radius: CHARACTER.radius, spire: TOWER.antenna.radius };
 const STAIRS = TOWER_FLIGHTS[0] ? flightEntrance(TOWER_FLIGHTS[0], TOWER_TIERS, CHARACTER) : { x: 0, z: 9.5 };
 /** 받침 위의 땅 높이(m, 축에서의 반지름 r) */
 const groundAt = (x: number, z: number) => plinthHeightAt(TOWER_PLINTH, Math.hypot(x, z));
@@ -142,7 +146,7 @@ export function Npc({ onStopUser }: NpcProps) {
       if (leading) {
         // 앞장서기(Phase 15b, lib/guide): 계단 → 꼭대기 차단기 옆까지의 길 위에서 캐릭터보다 GUIDE_LEAD.ahead 앞까지 걷고, 서거나 뒤처지면 기다림
         if (!lead.current) {
-          const route = leadRoute(current, TOWER_FLIGHTS, TOWER_TIERS, CUT_POINT, STAIRS, (r) => plinthHeightAt(TOWER_PLINTH, r));
+          const route = leadRoute(current, TOWER_FLIGHTS, TOWER_TIERS, CUT_POINT, STAIRS, (r) => plinthHeightAt(TOWER_PLINTH, r), GUIDE_LEAD, LEAD_BODY);
           lead.current = { route, lengths: routeLengths(route), s: 0, walking: false };
         }
         const plan = lead.current;
@@ -157,8 +161,9 @@ export function Npc({ onStopUser }: NpcProps) {
         plan.s = step.s;
         plan.walking = step.walking;
         const here = routeAt(plan.route, plan.lengths, plan.s);
-        // 옆걸음(Phase 15a): 길이 캐릭터 곁을 지나면 그리는 자리만 비킴
-        const aim = step.walking ? sidestep(here, playerBody, { x: Math.sin(here.yaw), z: Math.cos(here.yaw) }) : { dx: 0, dz: 0 };
+        // 옆걸음(Phase 15a): 길이 캐릭터 곁을 지나면 그리는 자리만 비킴. 탑의 디딤돌·턱 위(땅보다 높음)에서는 비키면 벽 속이나 턱 밖이라 비키지 않음(Phase 17a)
+        const onGround = here.y <= groundAt(here.x, here.z) + 1e-3;
+        const aim = step.walking && onGround ? sidestep(here, playerBody, { x: Math.sin(here.yaw), z: Math.cos(here.yaw) }) : { dx: 0, dz: 0 };
         const reducedStep = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const follow = reducedStep ? 1 : 1 - Math.exp(-BUMP.sidestep.rate * Math.min(delta, 0.1));
         const offset = aside.current;
@@ -166,8 +171,8 @@ export function Npc({ onStopUser }: NpcProps) {
         offset.z += (aim.dz - offset.z) * follow;
         goal = { x: here.x + offset.x, z: here.z + offset.z, yaw: here.yaw };
         Object.assign(current, { x: goal.x, z: goal.z });
-        // 첫 마디(땅 → 계단 어귀)는 받침의 단을 지나므로 길의 직선 높이가 아니라 그 자리의 단 높이에 섬
-        lift = plan.s <= (plan.lengths[1] ?? 0) ? groundAt(here.x, here.z) : here.y;
+        // 길의 높이가 받침의 단·디딤돌·턱 높이를 그대로 따름(Phase 17a: 단이 바뀌는 곳에서 디딤 턱처럼 오르내림)
+        lift = here.y;
         if (step.walking) {
           walking = GUIDE_LEAD.speed;
           face = here.yaw;
@@ -290,6 +295,8 @@ export function Npc({ onStopUser }: NpcProps) {
                 {say.text}
               </p>
             </Html>
+            {/* <Html>이 붙으며 비운 캔버스의 z-index를 되돌림. 없으면 화면 DOM이 탑 앞으로 올라옴(Phase 17a, canvasLayer) */}
+            <CanvasLayerGuard />
           </group>
         )}
         <group visible={talking && !say} position={[0.38, 0.36, 0]}>

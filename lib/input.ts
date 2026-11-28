@@ -23,7 +23,7 @@ const LOOK_KEYS: Record<string, readonly [turn: number, tilt: number]> = {
   KeyR: [0, 1],
   KeyF: [0, -1],
 };
-/** 누르고 있는 동안 게이지가 차는 키(깨기 X, 약 0.5초). 길게 누르기의 판정은 lib/escape의 stepHold */
+/** 누르고 있는 동안 게이지가 차는 키(깨기 X, 깨기 0.9초·끊기 1.5초). 길게 누르기의 판정은 lib/escape의 stepHold */
 const HOLD_KEYS: Record<string, HoldAction> = { KeyX: "break" };
 /** 한 번 누를 때마다 한 번 처리하는 키 */
 const ACTION_KEYS: Record<string, QueuedAction> = { Space: "jump", KeyC: "interact" };

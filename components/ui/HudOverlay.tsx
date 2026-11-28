@@ -11,6 +11,7 @@ import { HUD_TOGGLE_KEYS, readHudPrefs, writeHudPrefs, type HudPrefs } from "@/l
 import { isTyping } from "@/lib/input";
 import { FUTURE_START } from "@/lib/eraTower";
 import { describeReasons } from "@/lib/load";
+import { plateTarget } from "@/lib/hint";
 import { NPC_ID } from "@/lib/npc";
 import { isTvLocked, selectLocked, selectMode, selectOver, useGridStore } from "@/lib/store";
 import { FIELD_TVS, TOWER_TVS, describeScreen, findTv, towerEntrance } from "@/lib/tvs";
@@ -169,7 +170,9 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
   // 줌인한 TV가 있으면 그것을, 걷는 동안에는 커서가 가리키거나 캐릭터 앞에 있는 TV를 보여 줍니다.
   const focused = findTv(focusedId);
   // 고장 난 TV는 C의 대상이 아니지만, 앞에 서거나 커서를 올리면 고장이라고 알려야 하므로 안내에는 나옵니다.
-  const target = focused ?? findTv(hoveredId) ?? findTv(nearbyId) ?? findTv(blockedId);
+  // C의 대상이 GUIDE면 커서 아래의 TV보다 GUIDE의 이름(lib/hint의 plateTarget, Phase 17a)
+  const plate = plateTarget({ focused: focusedId, hovered: hoveredId, nearby: nearbyId, blocked: blockedId }, NPC_ID, (id) => findTv(id) !== undefined);
+  const target = plate?.kind === "tv" ? findTv(plate.id) : undefined;
   const nearby = focused ? undefined : findTv(nearbyId);
   const blocked = focused ? undefined : findTv(blockedId);
   // C 키(터치에서는 상호작용 버튼)의 대상이 TV가 아니라 NPC일 때
@@ -577,7 +580,7 @@ export function HudOverlay({ trends, feed }: HudOverlayProps) {
               <kbd>C</kbd>
               <span>{interactHint}</span>
             </li>
-            {/* 깨기: 7b·7c에서 탑 화면 앞이나 안테나에서 X를 길게(약 0.5초). 대상이 없으면 흐리게 */}
+            {/* 깨기: 7b·7c에서 탑 화면 앞이나 안테나에서 X를 길게(깨기 0.9초, 끊기 1.5초: lib/escape의 holdSecondsFor). 대상이 없으면 흐리게 */}
             {future && (
               <li data-active={breakable && !occupied ? "true" : undefined} title="길게 눌러 깨기. 안테나에서는 신호 끊기">
                 <kbd>X</kbd>

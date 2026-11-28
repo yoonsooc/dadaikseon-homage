@@ -23,6 +23,12 @@ export const playerBody: CharacterState = {
 export const followView = { yaw: HALL.spawn.yaw as number, pitch: FOLLOW_CAMERA.pitch as number };
 
 /**
+ * 방문자가 시점을 손으로 돌리는지. dragging은 시점을 잡은 포인터가 눌려 있는 동안, lastTurn은 마지막으로 드래그·Q/E/R/F로 돌린 시각
+ * (performance.now() 초)입니다. CameraRig의 경사로 시점 따라 돌기(lib/camera의 followTravelYaw)가 이것을 보고 멈춥니다.
+ */
+export const viewInput = { dragging: false, lastTurn: -Infinity };
+
+/**
  * 카메라가 줌인·복귀 비행이나 인트로 중인지(active). CameraRig가 쓰고, 도착을 기다려야 하는 쪽(검증 등)이 읽습니다.
  * intro는 인트로의 진행률(0~1, 이징 전)이고 인트로가 없으면 -1입니다.
  */

@@ -7,7 +7,7 @@ import { MAX_FRAME, advanceCharacter } from "@/lib/character";
 import { resolveMovers, type Mover } from "@/lib/bump";
 import { BUMP } from "@/config/escape";
 import { BOT } from "@/lib/crowd";
-import { HOLD_IDLE, atAntenna, escapeGroundSpot, stepHold } from "@/lib/escape";
+import { HOLD_IDLE, atAntenna, escapeGroundSpot, holdSecondsFor, stepHold } from "@/lib/escape";
 import { attachKeyboard, consume, readHold, readLook, readMove, resetInput } from "@/lib/input";
 import { pickInteractable, splitTarget } from "@/lib/interaction";
 import { NPC_ID } from "@/lib/npc";
@@ -24,7 +24,7 @@ import { activeWorld, refreshFallen } from "./activeWorld";
 import { breakScreen, breakSignals, buzz, escapeSignals, moverSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
 import { standPoint } from "./field";
-import { followView, playerBody } from "./playerBody";
+import { followView, playerBody, viewInput } from "./playerBody";
 
 /** 안테나 밑동의 차단기(CutPoint)의 월드 자리(Phase 13d). 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). */
 export const CUT_POINT = (() => {
@@ -143,7 +143,12 @@ export function Player({ onInteract }: PlayerProps) {
       const pinned = locked || before.occupied;
       // Q/E/R/F는 시점만 돌립니다. 이동 방향이 시점 기준이라 이동보다 먼저 적용하고,
       // 멈췄다 돌아온 긴 프레임에 시점이 한꺼번에 돌지 않게 시간을 자릅니다.
-      if (!locked) Object.assign(followView, turnView(followView, readLook(), Math.min(delta, MAX_FRAME)));
+      if (!locked) {
+        const look = readLook();
+        // 키로 시점을 돌리면 경사로의 시점 따라 돌기를 잠시 멈춥니다(CameraRig, viewInput).
+        if (look.turn !== 0 || look.tilt !== 0) viewInput.lastTurn = performance.now() / 1000;
+        Object.assign(followView, turnView(followView, look, Math.min(delta, MAX_FRAME)));
+      }
 
       // 카메라가 보는 방향 기준의 입력을 월드 좌표로 옮깁니다. 정면 (sin, cos), 오른쪽 (-cos, sin).
       // A/D는 시점을 돌리지 않는 순수한 좌우 이동입니다.
@@ -183,8 +188,8 @@ export function Player({ onInteract }: PlayerProps) {
       const screenIndex = noiseOn && !antenna && nearby?.startsWith("tw-") ? TOWER_INDEX.get(nearby) : undefined;
       const breakable = pinned ? null : antenna ? "antenna" : screenIndex !== undefined ? "screen" : null;
       if (breakable !== store.breakable) store.setBreakable(breakable);
-      // 느린 프레임(초당 몇 장)에서도 누른 시간이 벽시계와 맞게 0.25초까지 셈
-      const hold = stepHold(breakSignals.hold, readHold(), breakable !== null, Math.min(delta, 0.25));
+      // 느린 프레임(초당 몇 장)에서도 누른 시간이 벽시계와 맞게 0.25초까지 셈. 누르는 시간은 대상마다(깨기 0.9초, 끊기 1.5초)
+      const hold = stepHold(breakSignals.hold, readHold(), breakable !== null, Math.min(delta, 0.25), holdSecondsFor(breakable));
       breakSignals.hold = hold.state;
       if (hold.fired) {
         buzz();

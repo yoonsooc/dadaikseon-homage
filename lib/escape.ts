@@ -27,11 +27,18 @@ export interface HoldState {
 
 export const HOLD_IDLE: HoldState = { value: 0, latched: false };
 
+export type HoldTarget = keyof typeof BREAK.holdSeconds;
+
+/** 길게 누르기 대상(탑 화면 깨기 screen, 차단기 신호 끊기 antenna)마다 누르고 있어야 하는 시간(s). 게이지·터치 버튼·안내가 함께 씀 */
+export function holdSecondsFor(target: HoldTarget | null, config = BREAK): number {
+  return config.holdSeconds[target ?? "screen"];
+}
+
 /**
  * 한 프레임의 길게 누르기. 대상이 있고(available) 누르고 있으면 holdSeconds 동안 0 → 1로 차고, 1에 닿는 프레임에 fired가 참입니다.
  * 떼거나 대상이 없어지면 바로 0. 터진 뒤에는 손을 뗄 때까지 다시 차지 않습니다(누른 채 다음 화면으로 걸어가도 저절로 깨지 않음).
  */
-export function stepHold(state: HoldState, held: boolean, available: boolean, dt: number, holdSeconds: number = BREAK.holdSeconds): { state: HoldState; fired: boolean } {
+export function stepHold(state: HoldState, held: boolean, available: boolean, dt: number, holdSeconds: number = BREAK.holdSeconds.screen): { state: HoldState; fired: boolean } {
   if (!held) return { state: HOLD_IDLE, fired: false };
   if (state.latched || !available) return { state: { value: 0, latched: state.latched }, fired: false };
   const value = Math.min(1, state.value + Math.max(0, dt) / holdSeconds);

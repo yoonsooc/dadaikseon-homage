@@ -18,6 +18,7 @@ import {
   stairColliders,
   tierCoreRadius,
   towerColliders,
+  collapsedColliders,
   towerPlinth,
   plinthTop,
   plinthGround,
@@ -1053,6 +1054,28 @@ test("받침의 단(디딤 턱)은 바깥 땅에서 점프 없이 걸어 맨 윗
   for (let i = 0; i < 180; i++) state = stepCharacter(state, input, colliders, CHARACTER, WORLD.radius, DT);
   assert.ok(Math.abs(state.y - PLINTH_TOP) < 1e-6, `받침 꼭대기(${PLINTH_TOP}) 위, 지금 ${state.y}`);
   assert.equal(state.jumpsUsed, 0);
+});
+
+test("탑이 무너진 뒤(collapsedColliders, Phase 17a)에도 받침의 단은 디딤 턱으로 남고, 탑의 단·안테나·디딤돌은 빠진다", () => {
+  const field = [{ kind: "box" as const, x: 30, z: 0, halfX: 0.5, halfZ: 0.5, yaw: 0, yMin: 0, yMax: 1 }];
+  const down = collapsedColliders(field, PLINTH);
+  assert.deepEqual(down.slice(0, field.length), field, "필드 TV는 그대로");
+  const standing = towerColliders(tiers, TOWER.antenna, flights, PLINTH).filter((c) => c.step);
+  assert.deepEqual(down.filter((c) => c.step), standing, "받침의 원기둥이 무너지기 전과 같음(step 포함)");
+  assert.equal(down.length, field.length + PLINTH.length, "탑의 단·안테나·디딤돌은 없음");
+  // 받침 바깥 땅에서 축 쪽으로 걸으면 점프 없이 맨 윗단에 오르고, 탑이 없으니 맨 윗단 안쪽까지 들어감
+  const outer = PLINTH[0].radius + 1;
+  let state: CharacterState = { x: 0, y: 0, z: outer, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true, jumpsUsed: 0 };
+  const input: CharacterInput = { moveX: 0, moveZ: -1, run: false, jump: false };
+  const heights = new Set<number>();
+  for (let i = 0; i < 180; i++) {
+    state = stepCharacter(state, input, down, CHARACTER, WORLD.radius, DT);
+    heights.add(+state.y.toFixed(6));
+  }
+  assert.equal(state.y, PLINTH_TOP, `받침 꼭대기(${PLINTH_TOP}) 위, 지금 ${state.y}`);
+  assert.equal(state.jumpsUsed, 0);
+  assert.deepEqual([...heights].sort((a, b) => a - b), [0, ...PLINTH.map((step) => step.yMax)]);
+  assert.ok(state.z < tiers[0].outerRadius, "무너진 탑 자리(맨 아래 단 안쪽)까지 받침 위를 걸음");
 });
 
 test("탑의 단·디딤돌은 step이 아니어서 단 높이가 더블점프보다 높다는 불변식이 그대로다", () => {

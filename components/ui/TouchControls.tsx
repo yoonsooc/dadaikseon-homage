@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
 import { TOUCH_HUD } from "@/config/world";
 import { touchControlsOpacity } from "@/lib/touchHud";
-import { BREAK } from "@/config/escape";
+import { holdSecondsFor } from "@/lib/escape";
 import { NPC } from "@/config/npc";
 import { queue, setStick, setTouchBreak, setTouchTilt, stickVector } from "@/lib/input";
 import { NOISE_START } from "@/lib/noise";
@@ -116,7 +116,7 @@ function JumpButton({ pinned }: { pinned: boolean }) {
 }
 
 /**
- * 깨기 버튼(키보드의 X). 누르고 있는 동안(약 0.5초) 둘레의 게이지가 차고 다 차면 앞의 탑 화면이 깨집니다(안테나에서는 신호 끊기).
+ * 깨기 버튼(키보드의 X). 누르고 있는 동안(깨기 0.9초, 끊기 1.5초: lib/escape의 holdSecondsFor) 둘레의 게이지가 차고 다 차면 앞의 탑 화면이 깨집니다(안테나에서는 신호 끊기).
  * 판정은 Player가 하고(lib/escape의 stepHold), 여기서는 누르고 있는지만 씁니다. 키보드·화면 낭독기의 클릭은 그만큼 누른 것으로 칩니다.
  */
 function BreakButton({ target, pinned }: { target: "screen" | "antenna" | null; pinned: boolean }) {
@@ -129,7 +129,7 @@ function BreakButton({ target, pinned }: { target: "screen" | "antenna" | null; 
     },
     [],
   );
-  const note = pinned ? "잠김" : target === "antenna" ? "신호 끊기" : target ? "길게" : "탑 화면 앞";
+  const note = pinned ? "잠김" : target === "antenna" ? `${holdSecondsFor(target)}초 끊기` : target ? `${holdSecondsFor(target)}초 꾹` : "탑 화면 앞";
   return (
     <button
       type="button"
@@ -159,7 +159,7 @@ function BreakButton({ target, pinned }: { target: "screen" | "antenna" | null; 
         // 키보드(Enter·Space)·화면 낭독기: 그만큼 누르고 있던 것으로
         setTouchBreak(true);
         window.clearTimeout(release.current);
-        release.current = window.setTimeout(() => setTouchBreak(false), BREAK.holdSeconds * 1000 + 150);
+        release.current = window.setTimeout(() => setTouchBreak(false), holdSecondsFor(target) * 1000 + 150);
       }}
     >
       <HoldGauge className="touch-gauge" />

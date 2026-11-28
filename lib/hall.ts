@@ -186,3 +186,10 @@ export function rescuePoint(x: number, z: number): { x: number; z: number } {
   const angle = Math.hypot(x, z) > 1e-6 ? azimuth(x, z) : 0;
   return { x: Math.sin(angle) * ERA_SWITCH.rescueRadius, z: Math.cos(angle) * ERA_SWITCH.rescueRadius };
 }
+
+/** 발 높이 feet로 (x, z)에 선 몸이 경사로 판 위에 있는지(띠 안이고, 어느 바퀴의 윗면과 tolerance 안). 추적 카메라의 시점 따라 돌기가 씁니다. */
+export function onRamp(x: number, z: number, feet: number, tolerance = 0.15): boolean {
+  const r = Math.hypot(x, z);
+  if (r < RAMP.innerRadius || r > RAMP_OUTER) return false;
+  return rampSweeps(x, z).some((sweep) => Math.abs(rampHeightAt(sweep) - feet) <= tolerance);
+}
