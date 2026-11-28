@@ -187,8 +187,11 @@ function closePanel() {
 
 /**
  * 개인정보처리방침. 정적 HTML에 처음부터 들어 있고(검색·JS 없이도 읽힘) 주소 끝이 #privacy일 때 판으로 보입니다.
- * 연락처는 사용자가 채울 자리표시입니다([연락처]).
+ * 문의는 저장소의 GitHub 이슈(CONTACT_URL)로 받습니다. 이슈는 공개이므로 공개되면 곤란한 내용은 적지 말아 달라고 함께 적습니다.
  */
+/** 문의 창구: 공개 저장소의 GitHub 이슈(이메일을 드러내지 않음) */
+const CONTACT_URL = "https://github.com/yoonsooc/dadaikseon-homage/issues";
+
 export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
   const open = useSyncExternalStore(
     subscribeHash,
@@ -259,8 +262,13 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
         <p>YouTube에서 받은 목록은 날마다 다시 받고, 30일이 넘은 목록은 쓰지 않습니다. 화면의 날짜는 목록을 받은 날입니다.</p>
         <h3>문의</h3>
         <p>
-          연락처: <span className="privacy-placeholder">[연락처]</span>
+          연락처:{" "}
+          <a href={CONTACT_URL} target="_blank" rel="noopener noreferrer">
+            GitHub 이슈
+          </a>{" "}
+          ({CONTACT_URL})
         </p>
+        <p>GitHub 이슈는 누구나 볼 수 있으므로 공개되면 곤란한 내용(개인정보 등)은 적지 말아 주세요.</p>
         <p lang="en" className="privacy-en">
           This site uses YouTube API Services. By using its YouTube features you agree to the{" "}
           <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">

@@ -2552,11 +2552,6 @@ html[data-shift-act="open"] .shift-chip {
   color: #fff;
 }
 
-.privacy-placeholder {
-  background: rgb(255 200 0 / 0.18);
-  padding: 0 0.3rem;
-}
-
 .privacy-en {
   margin-top: 1rem;
   color: var(--color-studio-300);
