@@ -26,7 +26,7 @@ import {
 // - PrivacyPanel: 주소 끝이 #privacy이면 열리는 개인정보처리방침 판. 어디서든 <a href="#privacy">로 엽니다.
 
 
-export type FeedInfo = Pick<VideoFeed, "label" | "fetchedAt">;
+export type FeedInfo = Pick<VideoFeed, "label" | "fetchedAt" | "shortLabel">;
 
 /**
  * 공식 로고(700×250 그림, 흰 글자). 그림을 고치지 않고 높이만 정하며 비율은 그대로입니다.
@@ -72,7 +72,9 @@ export function LegalLinks({
     <div className="hud-legal flex flex-col items-end gap-1">
       {onScreen && (
         <div className="flex items-center gap-2">
-          <span className="hud-legal-caption">{feedCaption(feed)}</span>
+          <span className="hud-legal-caption" title={feedCaption(feed)}>
+            {feedCaption(feed, true)}
+          </span>
           <YouTubeMark href="https://www.youtube.com/" height={markHeight} />
         </div>
       )}

@@ -1,5 +1,7 @@
 // YouTube Data API v3 `videos?chart=mostPopular` 응답에서 화면에 쓸 수 있는 영상만 고릅니다.
 // 네트워크와 캐시는 lib/trends.ts가 맡고, 여기는 순수 함수라 node --test로 검증합니다.
+// Phase 17b부터 빌드는 검색(lib/searchFeed)을 쓰므로 parseMostPopular는 부르지 않습니다(인기 급상승으로 되돌릴 때를 위해 테스트와 함께 남김).
+// parseMadeForKids는 고정 영상의 아동용 조회에 그대로 씁니다.
 import type { TrendVideo } from "../config/trends.ts";
 
 const VIDEO_ID = /^[\w-]{11}$/;

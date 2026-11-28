@@ -1,5 +1,5 @@
 // 영상 목록의 계약(Phase 14e). 탑·하늘의 Trend 화면과 필드 TV가 쓰는 영상은 모두 이 모양 하나로 들어옵니다.
-// 지금은 빌드 때 lib/trends.ts가 YouTube Data API에서 받아 이 모양으로 만들고 HTML에 굽습니다. 나중에 별도 서버가
+// 지금은 빌드 때 lib/trends.ts가 YouTube Data API 검색(Phase 17b)으로 받아 이 모양으로 만들고 HTML에 굽습니다. 나중에 별도 서버가
 // 실행 중에 JSON으로 내려줄 때도 같은 모양이면 되고, 그 JSON은 parseFeed로 검사한 뒤에 씁니다(계약은 docs/deploy.md 7절).
 // node --test로 검증하므로 config/trends.ts 말고는 import하지 않습니다.
 import type { TrendVideo } from "../config/trends.ts";
@@ -9,10 +9,12 @@ export const FEED_VERSION = 1;
 
 export interface VideoFeed {
   version: typeof FEED_VERSION;
-  /** 어디서 왔는지(로그·보고용). 예: "youtube:mostPopular:KR", "fallback" */
+  /** 어디서 왔는지(로그·보고용). 예: "youtube:search:KR", "fallback" */
   source: string;
-  /** 화면에 적는 출처 이름. 예: "YouTube 인기 급상승" */
+  /** 출처 이름(개인정보처리방침 판에 그대로 적음). 예: "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과" */
   label: string;
+  /** HUD 한 줄에 적는 짧은 이름(없으면 label). 예: "검색어 3개의 결과". 판 번호를 올리지 않는 선택 칸입니다(Phase 17b). */
+  shortLabel?: string;
   /** 목록을 받은 시각(ISO 8601). 모르면 null. 화면의 "… 기준" 날짜이고, 30일 안에 새로 받아야 합니다(III.E.4). */
   fetchedAt: string | null;
   /** 탑·하늘의 Trend 화면에 쓰는 영상(받은 차례 그대로, 다시 줄 세우지 않음) */
@@ -55,10 +57,12 @@ export function parseFeed(payload: unknown, limit: number): VideoFeed | null {
   if (!feed || typeof feed !== "object" || feed.version !== FEED_VERSION) return null;
   if (typeof feed.source !== "string" || typeof feed.label !== "string" || feed.label.trim() === "") return null;
   const fetchedAt = typeof feed.fetchedAt === "string" && !Number.isNaN(Date.parse(feed.fetchedAt)) ? feed.fetchedAt : null;
+  const shortLabel = typeof feed.shortLabel === "string" && feed.shortLabel.trim() !== "" ? feed.shortLabel.trim() : undefined;
   return {
     version: FEED_VERSION,
     source: feed.source,
     label: feed.label.trim(),
+    ...(shortLabel ? { shortLabel } : {}),
     fetchedAt,
     videos: readVideos(feed.videos, Number.POSITIVE_INFINITY)
       .filter((video) => video.madeForKids !== true)
@@ -75,10 +79,14 @@ export function feedDate(fetchedAt: string | null): string | null {
   return new Date(ms + 9 * 3600 * 1000).toISOString().slice(0, 10);
 }
 
-/** 화면에 적는 한 줄: "YouTube 인기 급상승 · 2026-11-28 기준". 날짜를 모르면 이름만 */
-export function feedCaption(feed: Pick<VideoFeed, "label" | "fetchedAt">): string {
+/**
+ * 화면에 적는 한 줄: "검색어 3개의 결과 · 2026-11-28 기준". 날짜를 모르면 이름만.
+ * short가 true이면(HUD) 짧은 이름을, 아니면(개인정보처리방침 판) 전체 이름을 씁니다.
+ */
+export function feedCaption(feed: Pick<VideoFeed, "label" | "fetchedAt" | "shortLabel">, short = false): string {
+  const label = short && feed.shortLabel ? feed.shortLabel : feed.label;
   const date = feedDate(feed.fetchedAt);
-  return date ? `${feed.label} · ${date} 기준` : feed.label;
+  return date ? `${label} · ${date} 기준` : label;
 }
 
 /** 받은 지 며칠 지났는지(내림). 모르면 null. 30일을 넘기면 목록을 새로 받거나 지워야 합니다. */

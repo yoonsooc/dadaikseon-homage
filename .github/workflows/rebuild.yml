@@ -25,6 +25,8 @@ jobs:
       - run: npm run build
         env:
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+          # 검색어를 코드 없이 바꾸려면 저장소의 Actions 변수(vars) VIDEO_QUERIES에 "검색어1|검색어2|검색어3"을 넣습니다. 없으면 config/trends.ts 기본값
+          VIDEO_QUERIES: ${{ vars.VIDEO_QUERIES }}
       - name: 빌드 결과에 키 문자열이 없는지 확인
         run: |
           if [ -n "$K" ] && grep -rqF "$K" out; then echo "API key found in out/"; exit 1; fi

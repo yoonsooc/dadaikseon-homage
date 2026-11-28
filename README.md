@@ -25,7 +25,7 @@
 
 - **이 프로젝트에서 만든 것**: 3D 모델(CRT 다섯 크기, LCD, 봇 「방울」, 캐릭터 「숨은 나」, 군중과 GUIDE, 2026 화면, 안테나)과 화면 그림(gradient, 시험 신호, 노이즈 장면), 탑 전체 그림 세 장. 원작의 영상·사진·로고는 쓰지 않았고, 탑과 홀은 공개 자료의 글을 읽고 다시 만든 것입니다(치수 일부는 추정).
 - **질감**: Poly Haven의 `concrete_floor_worn_001`, `blue_metal_plate`(CC0). 줄눈·테라초·미장 결은 코드로 만들었습니다.
-- **영상**: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube 인기 급상승 영상의 썸네일과 재생(저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰며 아래 "YouTube" 절의 규칙을 따릅니다.
+- **영상**: Blender Studio(Blender Foundation)의 오픈 무비(작품마다 크리에이티브 커먼즈 저작자 표시), YouTube에서 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'로 찾은 영상의 썸네일과 재생(빌드 때 검색한 결과를 받은 차례대로, 저작권은 각 게시자, YouTube 임베드). YouTube 화면은 YouTube API Services를 쓰며 아래 "YouTube" 절의 규칙을 따릅니다.
 - **YouTube 로고**: `public/brand/developed-with-youtube-sentence-case-light.png`는 YouTube API 브랜딩 안내(developers.google.com/youtube/terms/branding-guidelines)에서 받은 공식 "developed with YouTube" 로고 원본입니다(고치지 않고 크기만 정해 씀). 이 저장소의 라이선스 대상이 아니고 YouTube 브랜딩 규칙을 따릅니다.
 - **약관과 개인정보**: [YouTube 서비스 약관](https://www.youtube.com/t/terms), 이 사이트의 개인정보처리방침은 페이지 안의 판(`/#privacy`, HUD 오른쪽 위 링크)입니다.
 - **사실의 출처**(자막의 근거, 페이지 마지막 판에도 있음): 성신여자대학교 논문(pp.44–57), The Korea Times(2019-09-15, 2022-09-19), 서울신문(2022 인터뷰), 에스콰이어 코리아(2022), 뉴시스(2023). 목록은 `config/era.ts`의 `ERA_CREDITS`입니다.
@@ -52,7 +52,8 @@ npm run lint
 ```
 
 - 정적 내보내기에서는 `next start`를 쓸 수 없어 `npm run preview`로 빌드 결과를 봅니다. Cloudflare Pages처럼 `/`는 `index.html`로, 없는 주소는 `404.html`을 상태 404로 줍니다. 사이트는 한 장이라 `out/`의 페이지는 `index.html`과 `404.html`뿐입니다.
-- 타워의 Trend 화면에 실제 인기 급상승 영상을 띄우려면 `env.example`을 `.env.local`로 복사하고 `YOUTUBE_API_KEY`를 채웁니다. 키가 없어도 `config/trends.ts`의 고정 목록(Blender 오픈 무비 12편)으로 동작합니다. 키를 넣고 빌드하면 로그에 `[trends] 인기 급상승(KR) 50편 중 …` 줄이 한 번 나옵니다. 키는 빌드 때만 서버 쪽 코드에서 읽고 `out/`에 들어가지 않습니다.
+- 타워의 Trend 화면에 실제 YouTube 검색 결과를 띄우려면 `env.example`을 `.env.local`로 복사하고 `YOUTUBE_API_KEY`를 채웁니다. 키가 없어도 `config/trends.ts`의 고정 목록(Blender 오픈 무비 12편)으로 동작합니다. 키를 넣고 빌드하면 로그에 검색어마다 `[trends] 검색어 'AI generated video'(KR, safeSearch strict) 50편 중 …` 줄이 나옵니다(로컬에서 12시간 안에 다시 빌드하면 `[trends] 로컬 캐시(…)` 한 줄). 키는 빌드 때만 서버 쪽 코드에서 읽고 `out/`에 들어가지 않습니다.
+- 검색어는 `config/trends.ts`의 기본값(`AI generated video`, `AI 영상`, `정치 뉴스`)이고, 빌드 환경 변수 `VIDEO_QUERIES="검색어1|검색어2"`로 코드 없이 바꿀 수 있습니다(최대 5개, 자세한 것은 `docs/deploy.md`의 "검색어 바꾸기").
 
 ## 조작
 
@@ -206,7 +207,7 @@ npm run lint
 | 종류 | 모습 | 조작 |
 | --- | --- | --- |
 | gradient | `content/gradients`의 10종. TV마다 색 판·반전·색조가 다름 | 줌인, 전원, `Feed URL`, Full |
-| Trend | 인기 급상승 영상의 썸네일. 줌인하면 재생 | 같음 |
+| Trend | YouTube 검색 결과(검색어 3개) 영상의 썸네일. 줌인하면 재생 | 같음 |
 | 지지직 | 신호 없는 CRT의 흑백 노이즈(코드로 그림, 동작 줄이기에서는 정지 그림) | 같음 |
 | 깨짐 | 금 간 유리 그림 4종. 정지 그림 | 없음(고장 난 TV) |
 | 꺼짐 | 검은 유리. 줌인해서 켜면 gradient | 같음 |
@@ -218,16 +219,17 @@ npm run lint
 - **고치지 않음**: YouTube 썸네일과 플레이어 위에는 주사선·비네트·유리 반사·시야각 어둡게·안내 글자·색 필터·색조·안개·둥근 모서리를 얹지 않습니다. 7b 노이즈(깜빡임·색조·복제·버블)·7c 꺼짐·깨기·탈출·미래 장면처럼 화면에 효과가 걸리는 동안은 YouTube 화면을 TV마다 정해진 우리 gradient 판으로 **먼저 바꾸고** 효과는 그 그림에만 겁니다(`lib/youtubePolicy`의 `mayShowThumbnail`·`substituteTile`). 같은 썸네일은 Trend 화면 수(50)보다 목록이 짧을 때만 여러 화면에 겹쳐 보입니다.
 - **플레이어**: 줌인한 TV 하나에서만 띄웁니다(동시에 자동 재생하는 플레이어는 많아야 하나). 화면에 그려지는 크기가 200×200px 아래면 띄우지 않고(Phase 14e 측정: 1600×1000 CSS px 창에서 896×672, 390×844 휴대폰 흉내에서 304×228 CSS px), 플레이어가 떠 있는 동안 겹치는 HUD(한 줄 안내·고지·시기 표시 등)는 숨깁니다. Referer는 `strict-origin-when-cross-origin`입니다.
 - **아동용 영상**: 빌드 때 `status.madeForKids`를 받아 아동용이면 목록에서 빼고, 아동용이 아님이 확인된 영상만 재생합니다. 필드 TV의 기본 영상과 고정 목록도 빌드 때 함께 조회합니다(할당량 1). **붙여 넣은 주소(Feed URL)는 정적 사이트에서 조회할 수 없어 썸네일만 보이고 재생하지 않습니다**(HUD에 "YouTube에서 보기" 링크).
-- **출처 표시**: 썸네일이 보이는 동안 HUD 오른쪽 위에 공식 로고(누르면 YouTube)와 "YouTube 인기 급상승 · YYYY-MM-DD 기준", 줌인한 YouTube TV에는 HUD 아래 띠에 로고·제목·YouTube에서 보기, 마지막 판 크레딧에 로고·약관·개인정보처리방침 링크가 있습니다.
+- **출처 표시**: 썸네일이 보이는 동안 HUD 오른쪽 위에 공식 로고(누르면 YouTube)와 "검색어 3개의 결과 · YYYY-MM-DD 기준"(전체 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'는 개인정보처리방침 판과 크레딧에), 줌인한 YouTube TV에는 HUD 아래 띠에 로고·제목·YouTube에서 보기, 마지막 판 크레딧에 로고·약관·개인정보처리방침 링크가 있습니다.
 - **약관·개인정보**: 처음 온 방문자에게 한 줄 고지("이 사이트는 YouTube API Services를 사용합니다 · YouTube 약관 · 개인정보처리방침", 닫으면 localStorage `grid-system:youtube-notice`). 개인정보처리방침은 `/#privacy`로 여는 판이고 연락처는 **`[연락처]` 자리표시**입니다(배포 전에 채움).
 - **목록의 계약**: 영상 목록은 `lib/trends.ts` 하나가 만들고 모양은 `lib/videoFeed`의 `VideoFeed`입니다. 나중에 실행 중 JSON으로 바꿀 때의 계약은 `docs/deploy.md` 7절.
 - **30일**: 목록은 예약 재빌드로 날마다 새로 받고, 받은 지 30일이 넘은 목록이면 장면이 썸네일·플레이어를 띄우지 않습니다(`components/canvas/youtubeGate`). 썸네일은 `i.ytimg.com`에서 바로 받고 `out/`에 복사하지 않습니다.
 
 ### Trend와 API 키
 
-- 키가 있으면 YouTube Data API v3의 인기 급상승 차트(`regionCode` `KR`)에서 임베드할 수 있는 공개 영상만 골라 씁니다. **빌드할 때 한 번만** 읽고 그 목록이 페이지 HTML에 들어갑니다. 빌드는 페이지를 여러 워커로 나눠 그리는데, 한 워커만 API를 부르고 나머지는 그 결과를 읽습니다.
+- 키가 있으면 YouTube Data API v3로 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'를 차례로 찾고(`search.list`, `type=video`·`videoEmbeddable=true`·`regionCode=KR`·`relevanceLanguage=ko`·`maxResults=50`·`safeSearch=strict`, 결과가 10편 아래인 검색어만 `moderate`로 다시), `videos.list?part=status,snippet`(50개씩)로 아동용·임베드 불가·비공개 영상을 뺍니다(Phase 17b). 검색어 안의 차례는 받은 그대로 두고 검색어 차례대로 이어 붙이며(다시 줄 세우지 않음), 탑의 Trend 화면이 50대라 검색어마다 앞에서 16편까지만 쓰고 앞 검색어에서 쓴 영상은 건너뜁니다. 값은 `config/trends.ts`의 `TRENDS.search`, 계산은 `lib/searchFeed.ts`. **빌드할 때 한 번만** 읽고 그 목록이 페이지 HTML에 들어갑니다. 빌드는 페이지를 여러 워커로 나눠 그리는데, 한 워커만 API를 부르고 나머지는 그 결과를 읽습니다.
 - 키가 없거나 호출이 실패하면 빌드는 멈추지 않고 `FALLBACK_TRENDS`(Blender 오픈 무비 12편)를 씁니다. 개발 서버에서는 서버를 켠 뒤 처음 한 번 읽고 끌 때까지 같은 목록을 씁니다.
 - 키는 요청 주소가 아니라 `X-Goog-Api-Key` 헤더로 보냅니다(주소에 넣으면 `.next/cache`에 남습니다).
+- **할당량**: 빌드 한 번에 약 304단위(`search.list` 100 × 3 + `videos.list` 1 × 최대 3 + 고정 영상 1, 하루 기본 10,000). 로컬에서는 받은 지 12시간이 안 된 결과를 `node_modules/.cache/grid-video-feed.json`(git 무시, 키는 담지 않음)에서 다시 쓰고, CI(`CI` 환경 변수, GitHub Actions)에서는 늘 새로 받습니다. 캐시를 써도 `fetchedAt`은 실제로 받은 시각이라 30일 규칙과 기준일이 맞습니다. 바로 새로 받으려면 그 파일을 지웁니다.
 - 임베드 가능 여부는 API의 `status.embeddable`로, 아동용 여부는 `status.madeForKids`로 거릅니다(아동용은 뺌).
 
 ## 노이즈(7b)와 질문(7c)

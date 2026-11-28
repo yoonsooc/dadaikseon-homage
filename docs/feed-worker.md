@@ -6,10 +6,14 @@
 
 | 단계 | 하는 일 | 새로 생기는 것 | 얻는 것 | 못 하는 것 |
 | --- | --- | --- | --- | --- |
-| **0. 빌드 때 검색**(권장 시작점) | `lib/trends.ts`의 `getVideoFeed()`가 인기 급상승 대신 검색어 몇 개로 `search.list` → `videos.list`(아동용·임베드 여부)를 부름 | 없음(코드 수십 줄). 매일 재빌드(GitHub Actions)는 어차피 필요 | 서버 없음, 키는 빌드 환경에만 | 목록은 하루 한 번만 바뀜. 붙여 넣은 주소의 아동용 확인은 여전히 못 함 |
+| **0. 빌드 때 검색**(권장 시작점, **2026-11-28 구현**, Phase 17b) | `lib/trends.ts`의 `getVideoFeed()`가 인기 급상승 대신 검색어 몇 개로 `search.list` → `videos.list`(아동용·임베드 여부)를 부름 | 없음(코드 수십 줄). 매일 재빌드(GitHub Actions)는 어차피 필요 | 서버 없음, 키는 빌드 환경에만 | 목록은 하루 한 번만 바뀜. 붙여 넣은 주소의 아동용 확인은 여전히 못 함 |
 | **1. Worker 하나** | Cron으로 몇 시간마다 검색해 KV에 저장, `GET /feed`로 JSON을 줌. `GET /video?id=`로 붙여 넣은 주소의 아동용·임베드 여부를 알려 줌 | Worker 1개, KV 1개, 비밀 변수 1개 | 재빌드 없이 목록이 바뀜. 붙여 넣은 주소 재생을 다시 켤 수 있음 | (해커톤 범위에서는 충분) |
 
 0단계로 시작하고, 붙여 넣은 주소 재생이 필요하거나 하루보다 자주 바꾸고 싶을 때 1단계로 옮기는 것을 권합니다. 두 단계 모두 클라이언트 쪽 계약(`VideoFeed`)이 같아 장면 코드는 바뀌지 않습니다.
+
+**0단계 구현(2026-11-28, Phase 17b)**: 검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'(이 차례), 조건은 3절 "검색어와 표시 이름" 그대로(`safeSearch=strict`, 결과가 10편 아래인 검색어만 `moderate`로 다시. 첫 빌드에서는 세 검색어 모두 strict로 50·47·50편). 값은 `config/trends.ts`의 `TRENDS.search`, 순수 계산은 `lib/searchFeed.ts`, 호출과 캐시는 `lib/trends.ts`. 표시 이름은 3절 표의 검색어별 이름을 하나로 합친 "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과"(HUD는 짧게 "검색어 3개의 결과", `VideoFeed.shortLabel`). 탑의 Trend 화면이 50대라 검색어마다 앞 16편까지 씁니다. 빌드당 약 304단위, 로컬 12시간 캐시, CI는 늘 새로 받음(`docs/deploy.md` 4절). 과정은 `docs/report/1126/phase-17.md`의 17b.
+
+검색어는 빌드 환경 변수 `VIDEO_QUERIES`("|"로 나눔)로 코드 없이 바꿀 수 있습니다(`docs/deploy.md`의 "검색어 바꾸기").
 
 ## 2. 언어: JavaScript
 

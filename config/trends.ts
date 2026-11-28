@@ -13,14 +13,33 @@ export interface TrendVideo {
 }
 
 export const TRENDS = {
-  /** YouTube Data API의 인기 급상승 차트를 가져올 지역 */
+  /** 검색할 지역(search.list의 regionCode) */
   regionCode: "KR",
-  /** 한 번에 받아 오는 개수(API 상한 50). 임베드할 수 없는 영상을 걸러 내고 남은 것을 씁니다. */
+  /** 검색어 하나에서 받아 오는 개수(API 상한 50). 아동용·임베드 불가 영상을 걸러 내고 남은 것을 씁니다. */
   maxResults: 50,
   /** 응답을 기다리는 한도(ms). 넘기면 고정 목록으로 대체합니다. */
   timeoutMs: 8000,
-  /** 화면에 적는 목록의 출처 이름(목록 옆에 받은 날짜를 붙임, lib/videoFeed의 feedCaption) */
-  label: "YouTube 인기 급상승",
+  /**
+   * 빌드 때 검색(Phase 17b, docs/feed-worker.md 0단계). 검색어 차례대로 search.list를 부르고, 받은 차례를 바꾸지 않고 이어 붙입니다(정책 III.C.5).
+   * 화면에는 검색어를 그대로 적고, 영상이나 게시자를 "AI Slop"이나 한쪽 정치색으로 부르지 않습니다.
+   */
+  search: {
+    /** 기본 검색어. 빌드 환경 변수 VIDEO_QUERIES("|"로 나눔)가 있으면 그것을 씁니다(lib/searchFeed의 searchQueries) */
+    queries: ["AI generated video", "AI 영상", "정치 뉴스"],
+    /** VIDEO_QUERIES로 받는 검색어의 상한: 개수(검색어 하나에 할당량 100)와 한 검색어의 글자 수 */
+    maxQueries: 5,
+    maxQueryLength: 80,
+    relevanceLanguage: "ko",
+    /** 먼저 쓰는 safeSearch. 결과가 minStrictResults편보다 적은 검색어만 fallbackSafeSearch로 한 번 더 찾습니다(할당량 100 더). */
+    safeSearch: "strict",
+    fallbackSafeSearch: "moderate",
+    minStrictResults: 10,
+  },
+  /** 빌드 결과를 로컬에서 다시 쓰는 캐시(git이 무시하는 자리). CI(process.env.CI)에서는 늘 새로 받습니다. 키는 담지 않습니다. */
+  cache: {
+    file: "node_modules/.cache/grid-video-feed.json",
+    maxAgeMs: 12 * 3600 * 1000,
+  },
   /** 고정 목록을 쓸 때의 출처 이름 */
   fallbackLabel: "고정 목록 · Blender 오픈 무비(YouTube)",
 } as const;

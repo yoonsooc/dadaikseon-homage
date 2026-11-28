@@ -67,3 +67,14 @@ test("아동용 여부 찾기는 목록과 고정 영상을 함께 본다", () =
   assert.equal(index.has("bbbbbbbbbbb"), false);
   assert.equal(index.has("zzzzzzzzzzz"), false);
 });
+
+test("짧은 이름(shortLabel)은 HUD에서만 쓰고, 계약을 읽을 때 남긴다(Phase 17b)", () => {
+  const feed = { label: "검색어 'A' · 'B'의 결과", shortLabel: "검색어 2개의 결과", fetchedAt: "2026-11-28T03:00:00Z" };
+  assert.equal(feedCaption(feed), "검색어 'A' · 'B'의 결과 · 2026-11-28 기준");
+  assert.equal(feedCaption(feed, true), "검색어 2개의 결과 · 2026-11-28 기준");
+  assert.equal(feedCaption({ label: "고정 목록", fetchedAt: null }, true), "고정 목록");
+  const parsed = parseFeed({ version: FEED_VERSION, source: "youtube:search:KR", ...feed, videos: [], fixed: [] }, 50);
+  assert.equal(parsed?.shortLabel, "검색어 2개의 결과");
+  const plain = parseFeed({ version: FEED_VERSION, source: "fallback", label: "x", shortLabel: "  ", fetchedAt: null, videos: [], fixed: [] }, 50);
+  assert.equal(plain && "shortLabel" in plain, false);
+});

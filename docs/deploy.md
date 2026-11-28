@@ -2,7 +2,7 @@
 
 이 사이트는 정적 내보내기(`next.config.ts`의 `output: "export"`)로 빌드합니다. `npm run build`가 `out/` 폴더에 한 장짜리 페이지(`index.html`)와 `404.html`, JS·CSS·글꼴(`_next/`), `public/`에서 복사한 모델·질감·KTX2 전사기(`models/` 약 5.3MB, `textures/` 약 1.2MB, `basis/`)를 쓰고, 그 폴더를 그대로 정적 호스팅에 올립니다. 실행 중인 서버는 없습니다(2026-11-28 빌드에서 `out/` 약 15MB).
 
-- 빌드 때 정해지는 것: gradient 10종(`content/gradients`), 타워의 Trend 썸네일(YouTube 인기 급상승 50편), 시기 자막과 출처(`config/era.ts`). 글 주소(`/posts/…`)는 다다익선 오마주로 바꾸며 없앴습니다(사이트는 `/` 한 장). **Trend 목록은 빌드할 때 한 번 받아 HTML에 고정됩니다.** 새 목록을 띄우려면 다시 빌드합니다(아래 4절 예약 재빌드).
+- 빌드 때 정해지는 것: gradient 10종(`content/gradients`), 타워의 Trend 썸네일(YouTube 검색 결과, 검색어 3개 × 16편, Phase 17b), 시기 자막과 출처(`config/era.ts`). 글 주소(`/posts/…`)는 다다익선 오마주로 바꾸며 없앴습니다(사이트는 `/` 한 장). **Trend 목록은 빌드할 때 한 번 받아 HTML에 고정됩니다.** 새 목록을 띄우려면 다시 빌드합니다(아래 4절 예약 재빌드).
 - 방문자의 브라우저에서 정해지는 것: 하늘의 낮·밤(현지 시각, `<head>`의 인라인 스크립트), 렌더러(WebGPU 또는 WebGL2), 장면 상태 전부.
 - Cloudflare 화면의 메뉴 이름과 기본값은 바뀔 수 있습니다. 표시한 곳은 **배포 전에 Cloudflare 문서로 확인**합니다. 이 문서는 2026-11-21에 썼고, 실제로 배포해 보지는 않았습니다.
 
@@ -64,9 +64,11 @@ npm run preview -- --port 3211   # 포트 지정(PORT=3211 npm run preview 도 �
 
 ## 4. 예약 재빌드(Trend 목록 새로 받기)
 
-정적 내보내기라 Trend 목록은 빌드한 때의 것입니다. 하루 한 번 다시 빌드하면 충분합니다(인기 급상승 차트는 하루에 몇 번 바뀌지만, 이 사이트에서는 썸네일 그림이 바뀌는 정도입니다).
+정적 내보내기라 Trend 목록은 빌드한 때의 것입니다. 하루 한 번 다시 빌드하면 충분합니다(검색 결과는 하루에도 바뀌지만, 이 사이트에서는 썸네일 그림이 바뀌는 정도입니다).
 
-**이 예약 재빌드는 정책상 필요합니다**(YouTube API Services Developer Policies III.E.4: 인증 없이 받은 API 데이터는 30일 안에 새로 받거나 지움). 목록(영상 ID·제목·아동용 여부)은 빌드한 HTML에 들어가므로, 날마다 다시 빌드해 새 목록으로 바꿉니다. 재빌드가 멈춰 목록이 30일을 넘기면 장면은 YouTube 썸네일·플레이어를 띄우지 않고 우리 gradient를 보여 줍니다(`components/canvas/youtubeGate`의 `FEED_MAX_AGE_DAYS`). 그래도 HTML 안의 목록은 남으므로, 재빌드를 오래 멈출 때는 키 없이 다시 빌드해(고정 목록) 올리거나 사이트를 내립니다. 화면에는 "YouTube 인기 급상승 · YYYY-MM-DD 기준"처럼 받은 날짜를 함께 적습니다(III.E.4.f). 썸네일은 `i.ytimg.com`에서 바로 받고 빌드 결과에 복사하지 않습니다.
+**이 예약 재빌드는 정책상 필요합니다**(YouTube API Services Developer Policies III.E.4: 인증 없이 받은 API 데이터는 30일 안에 새로 받거나 지움). 목록(영상 ID·제목·아동용 여부)은 빌드한 HTML에 들어가므로, 날마다 다시 빌드해 새 목록으로 바꿉니다. 재빌드가 멈춰 목록이 30일을 넘기면 장면은 YouTube 썸네일·플레이어를 띄우지 않고 우리 gradient를 보여 줍니다(`components/canvas/youtubeGate`의 `FEED_MAX_AGE_DAYS`). 그래도 HTML 안의 목록은 남으므로, 재빌드를 오래 멈출 때는 키 없이 다시 빌드해(고정 목록) 올리거나 사이트를 내립니다. 화면에는 "검색어 3개의 결과 · YYYY-MM-DD 기준"처럼 받은 날짜를 함께 적습니다(III.E.4.f, 전체 검색어는 개인정보처리방침 판).
+
+**할당량과 캐시**(Phase 17b): 빌드 한 번에 약 304단위를 씁니다(`search.list` 100 × 검색어 3 + `videos.list` 1 × 최대 3번 + 고정 영상 1, `strict` 결과가 10편 아래인 검색어가 있으면 그 검색어마다 100 더). 하루 기본 10,000단위라 예약 재빌드 하루 1번은 넉넉하지만, 로컬에서 여러 번 빌드하면 빨리 닳습니다. 그래서 로컬 빌드는 받은 지 12시간이 안 된 결과를 `node_modules/.cache/grid-video-feed.json`(git 무시)에서 다시 씁니다. **CI(`CI` 환경 변수가 있을 때, GitHub Actions는 `CI=true`)에서는 캐시를 보지 않고 늘 새로 받습니다.** 캐시에는 목록(`VideoFeed`)과 검색어만 들어가고 키는 들어가지 않으며, `fetchedAt`은 실제로 받은 시각 그대로라 30일 규칙이 맞습니다. 빌드 뒤 키 확인(`grep -rlF`)은 `out/`·`.next/`와 이 캐시 파일까지 봅니다. Cloudflare Pages의 Git 연결 빌드도 `CI`를 넣는지는 확인하지 않았습니다(빌드 환경은 매번 새로 받으므로 캐시 파일이 없음). 썸네일은 `i.ytimg.com`에서 바로 받고 빌드 결과에 복사하지 않습니다.
 
 Git 연결 프로젝트(3-A)는 **deploy hook**을 씁니다.
 
@@ -128,6 +130,14 @@ jobs:
 
 빌드 횟수: 하루 한 번이면 한 달 30번 정도입니다. Pages 무료 요금제의 월 빌드 한도 안이고(배포 전에 Cloudflare 문서로 확인), YouTube API 할당량(기본 하루 10,000단위)에서는 하루 1단위입니다.
 
+### 검색어 바꾸기(코드 없이)
+
+빌드 환경 변수 `VIDEO_QUERIES`에 검색어를 `|`로 나눠 넣으면(예: `AI generated video|AI 영상|정치 뉴스`) 그 검색어로 검색합니다. 없거나 비어 있으면 `config/trends.ts`의 `TRENDS.search.queries` 기본값을 씁니다(`lib/searchFeed`의 `searchQueries`: 앞뒤 공백 제거, 겹친 것 빼기, 최대 5개·한 검색어 80자). 검색어 하나에 할당량 100이 들므로 5개면 빌드 한 번에 약 504단위입니다.
+
+- GitHub Actions(매일 재빌드): 저장소 설정의 Actions **Variables**(비밀이 아니므로 Secrets가 아님)에 `VIDEO_QUERIES`를 넣습니다. 워크플로가 `vars.VIDEO_QUERIES`로 넘깁니다. 바꾼 뒤 다음 예약 실행이나 수동 실행(workflow_dispatch)부터 반영됩니다.
+- 로컬: `VIDEO_QUERIES="딥페이크|AI 뉴스" npm run build`. 검색어가 바뀌면 12시간 캐시는 쓰지 않고 새로 받습니다(캐시가 검색어 목록을 기억함).
+- 화면에는 검색어를 그대로 적습니다(HUD는 "검색어 N개의 결과", 처리방침에 전체). 특정 게시자를 낙인찍는 말("AI Slop" 등)이나 한쪽 정치색을 검색어 이름으로 쓰지 않습니다.
+
 ## 5. 배포한 뒤 확인할 것
 
 | 확인 | 방법 | 기대 |
@@ -135,7 +145,7 @@ jobs:
 | 첫 화면 | `https://<이름>.pages.dev/` | 장면과 타워, HUD. 우측 상단 렌더러 표시가 WebGPU(지원 브라우저) |
 | WebGL2 대체 경로 | `/?renderer=webgl` | 같은 장면이 WebGL2로 |
 | 낮·밤 | `/?time=14`, `/?time=night` | 배경과 HUD 톤이 첫 화면부터 바뀜(서버 없이 인라인 스크립트가 칠함) |
-| Trend 썸네일 | 타워를 봄. 빌드 로그 | 빌드 로그에 `[trends] 인기 급상승(KR) 50편 중 …` 한 줄. 썸네일 50대 |
+| Trend 썸네일 | 타워를 봄. 빌드 로그 | 빌드 로그에 검색어마다 `[trends] 검색어 '…'(KR, safeSearch strict) 50편 중 …` 한 줄과 `[trends] 탑에 모두 48편 …` 한 줄. 썸네일 50대(48편, 둘은 겹침) |
 | 모델·질감 | 개발자 도구 네트워크에서 `models/*.glb`, `textures/*.ktx2`, `basis/basis_transcoder.wasm` | 모두 200. 불러오기 화면이 끝나고 원작 탑이 보임 |
 | 휴대폰 | 실제 휴대폰에서 `/` | 터치 조작이 뜨고 불러오기가 끝남(휴대폰 등급: 해상도 배율 상한, LOD1, 작은 질감) |
 | 없는 주소 | `curl -sI https://<이름>.pages.dev/nope` | 상태 404, 본문은 404 페이지(`out/404.html`) |
@@ -166,7 +176,8 @@ Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, �
 {
   "version": 1,
   "source": "server:query",
-  "label": "검색어 'AI generated'의 결과",
+  "label": "검색어 'AI generated video' · 'AI 영상' · '정치 뉴스'의 결과",
+  "shortLabel": "검색어 3개의 결과",
   "fetchedAt": "2026-11-28T03:00:00Z",
   "videos": [{ "videoId": "11자리ID", "title": "제목", "madeForKids": false }],
   "fixed": [{ "videoId": "11자리ID", "title": "제목", "madeForKids": false }]
@@ -177,7 +188,8 @@ Pages는 `404.html`이 있으면 없는 주소에 그 파일을 404로 주고, �
 | --- | --- |
 | `version` | 계약 판 번호(지금 1). 다르면 읽지 않음 |
 | `source` | 출처 꼬리표(로그용) |
-| `label` | 화면에 적는 출처 이름. 날짜와 함께 "label · YYYY-MM-DD 기준"으로 보임 |
+| `label` | 출처 이름. 날짜와 함께 "label · YYYY-MM-DD 기준"으로 개인정보처리방침 판에 보임 |
+| `shortLabel` | (선택, Phase 17b) HUD 한 줄에 쓰는 짧은 이름. 없으면 `label`. 선택 칸이라 판 번호는 그대로 1 |
 | `fetchedAt` | API에서 받은 시각(ISO 8601). 30일이 지나면 장면이 YouTube 화면을 띄우지 않음 |
 | `videos` | 탑·하늘 Trend 화면의 영상. **서버가 받은 차례 그대로**(클라이언트는 다시 줄 세우지 않음). `madeForKids`가 true인 영상은 빠지고, false인 영상만 재생 |
 | `fixed` | 목록 밖 고정 영상(필드 TV 기본 영상 등)의 아동용 여부 |
