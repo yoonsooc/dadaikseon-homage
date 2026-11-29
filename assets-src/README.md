@@ -1,6 +1,6 @@
 # assets-src: 원작 탑의 모델 원본
 
-원작 탑(1988~2022, TV 1,003대)에 쓰는 CRT 다섯 크기(25·20·14·10·6인치, 검정·은색, LOD 두 단계)와 복원 때 들어간 LCD 두 가지, 7b 노이즈의 봇 「방울」을 Blender 스크립트로 만들고, 앱이 내려받는 압축 모델(`public/models/*.glb`)로 바꾸는 곳입니다. 스크립트는 Phase 10의 에셋 작업에서 가져왔고(내려받은 에셋·애드온 없이 빈 장면에서 만듦), 글자와 로고는 없습니다.
+원작 탑(1988~2022, TV 1,003대)에 쓰는 CRT 다섯 크기(25·20·14·10·6인치, 검정·은색, LOD 두 단계)와 복원 때 들어간 LCD 두 가지, 노이즈 장면의 봇 「방울」을 Blender 스크립트로 만들고 앱이 내려받는 압축 모델(`public/models/*.glb`)로 바꾸는 곳입니다. 스크립트는 에셋 작업에서 가져왔고(내려받은 에셋·애드온 없이 빈 장면에서 만듦), 글자와 로고는 없습니다.
 
 ## 다시 만들기
 
@@ -11,25 +11,25 @@ node assets-src/build-web.mjs --only=screen2026,antenna2026   # 그 모델만 �
 node assets-src/build-web.mjs --webp   # 비교용: KTX2 대신 WebP 텍스처(MODELS_OUT=<폴더>로 다른 곳에 씀)
 ```
 
-- Blender 원본은 `assets-src/build/`에 생기고 git이 무시합니다(CRT·LCD GLB 22개 21.4MB, 텍스처 PNG가 파일마다 들어 있음. Phase 13b에 봇 원본 네 개와 `bot_human.json`을 저장소 밖 Phase 10 작업 폴더에서 복사해 넣음, 약 1.8MB).
+- Blender 원본은 `assets-src/build/`에 생기고 git이 무시합니다(CRT·LCD GLB 22개 21.4MB, 텍스처 PNG가 파일마다 들어 있음. 봇 원본 네 개와 `bot_human.json`을 저장소 밖 에셋 작업 폴더에서 복사해 넣음, 약 1.8MB).
 - 필요한 것: Blender 5.3(`/opt/homebrew/bin/blender`, 다르면 `BLENDER=` 환경 변수), `npm install`(아래 개발 의존성).
 
 | 파일 | 하는 일 |
 | --- | --- |
 | `assetlib.py` | 공용: 프로파일 로프트, 디테일, UV 패킹, Cycles 베이크, PNG·GLB 내보내기, LOD UV 옮기기 |
 | `crt_family.py` | CRT 다섯 크기(`--sizes`, `--stage geo`로 형상만 빠르게) |
-| `bot_human.py` | 7b 노이즈의 봇 「방울」(Phase 10의 에셋 작업에서 사용자가 고른 사람형, 골반 고친 판 2). 단단한 노드 열 개(스키닝 없음), 키 0.62m, 밝은 색·검은 색 × LOD0·LOD1, 클립 `Run`(0.6초)·`Tumble`(1.0초). 출력과 함께 `bot_human.json`(관절·클립·삼각형)을 씀 |
-| `lcd.py` | LCD 모듈 두 가지(10·6인치 자리). 아직 장면에 쓰지 않음(Phase 12의 LCD 교체) |
-| `screen2026.py` | 미래 탑의 2026 화면(Phase 13d, Fable): 5mm 베젤 평면 네 가지·1800R 곡면 두 가지 × 흑연·은색 × LOD 둘, 사양 `screen2026.json`. 앱은 은색 `flat32`·`curved34`의 Body만 씀 |
-| `antenna2026.py` | 미래 탑 꼭대기의 안테나(Phase 13d, Fable): 10m, 4,292 삼각형, 차단기(CutBox·Lever·Signal)·CutPoint·Beacon, 사양 `antenna2026.json`. 앱은 0.8배(8m)로 세움 |
+| `bot_human.py` | 노이즈 장면의 봇 「방울」(에셋 작업에서 사용자가 고른 사람형, 골반 고친 판 2). 단단한 노드 열 개(스키닝 없음), 키 0.62m, 밝은 색·검은 색 × LOD0·LOD1, 클립 `Run`(0.6초)·`Tumble`(1.0초). 출력과 함께 `bot_human.json`(관절·클립·삼각형)을 씀 |
+| `lcd.py` | LCD 모듈 두 가지(10·6인치 자리). 아직 장면에 쓰지 않음(복원의 LCD 교체용) |
+| `screen2026.py` | 미래 탑의 2026 화면(Fable): 5mm 베젤 평면 네 가지·1800R 곡면 두 가지 × 흑연·은색 × LOD 둘, 사양 `screen2026.json`. 앱은 은색 `flat32`·`curved34`의 Body만 씀 |
+| `antenna2026.py` | 미래 탑 꼭대기의 안테나(Fable): 10m, 4,292 삼각형, 차단기(CutBox·Lever·Signal)·CutPoint·Beacon, 사양 `antenna2026.json`. 앱은 0.8배(8m)로 세움 |
 | `manifest.py` | 원본을 다시 읽어 치수·화면 사각형·삼각형·텍스처를 `build/manifest.json`에 적음 |
 | `build-web.mjs` | 앱용 모델: 크기마다 GLB 하나, KTX2 텍스처 + meshopt 지오메트리. `model-specs.json`도 씀 |
 | `model-specs.json` | 앱이 쓰는 치수·화면 자리. `config/originalTower.ts`의 값과 같은지 `lib/originalTower.test.ts`가 확인 |
 
 ## 모델 규약(앱이 기대하는 것)
 
-- 2026 화면(`public/models/screen2026.glb`, Phase 13d): 노드 `Body_flat`(flat32), `Body_curved`(curved34), 은색 트림 시트 한 벌(512²). Screen·Glow·Mount와 LOD1은 넣지 않습니다. 원본은 Fable의 작업 폴더에서 `assets-src/build/`로 복사(`screen2026_flat32_silver.glb`, `screen2026_curved34_silver.glb`, `screen2026.json`). 앱은 그림 자리(0.96 × 0.72m)에 베젤 안쪽을 맞춰 늘립니다(`components/canvas/panelBodies.ts`).
-- 안테나(`public/models/antenna2026.glb`, Phase 13d): 원본 노드 계층 그대로(위치 양자화 안 함), 텍스처 1024². 앱은 움직이지 않는 Body 노드를 합치고 Lever·Signal·Beacon만 따로 그립니다(`components/canvas/models.ts`의 `loadAntennaModel`). `scripts`는 Fable의 `assetlib.py`와 같은 파일(저장소의 것과 내용이 같음)을 씁니다.
+- 2026 화면(`public/models/screen2026.glb`): 노드 `Body_flat`(flat32), `Body_curved`(curved34), 은색 트림 시트 한 벌(512²). Screen·Glow·Mount와 LOD1은 넣지 않습니다. 원본은 Fable의 작업 폴더에서 `assets-src/build/`로 복사(`screen2026_flat32_silver.glb`, `screen2026_curved34_silver.glb`, `screen2026.json`). 앱은 그림 자리(0.96 × 0.72m)에 베젤 안쪽을 맞춰 늘립니다(`components/canvas/panelBodies.ts`).
+- 안테나(`public/models/antenna2026.glb`): 원본 노드 계층 그대로(위치 양자화 안 함), 텍스처 1024². 앱은 움직이지 않는 Body 노드를 합치고 Lever·Signal·Beacon만 따로 그립니다(`components/canvas/models.ts`의 `loadAntennaModel`). `scripts`는 Fable의 `assetlib.py`와 같은 파일(저장소의 것과 내용이 같음)을 씁니다.
 
 - 봇(`public/models/bot.glb`): 밝은 색 하나만 넣습니다(앱이 인스턴스 색으로 짙은 회색도 만듦). 노드 `Root > Pelvis > Torso > Head·ArmL·ArmR`, `Pelvis > LegL > ShinL`, `Pelvis > LegR > ShinR`와 같은 계층의 `…_lod1`. 노드 원점이 관절이고 쉬는 자세의 회전은 모두 단위입니다. 재질 `Body`(baseColor·normal·ORM)와 `Glow`(발광, 텍스처 없음). 클립은 LOD0 노드만 가리키고, 앱(`components/canvas/botModel.ts`)이 클립을 고르게 뽑아 부품마다의 행렬로 바꾼 뒤 LOD1에도 씁니다. 관절 자리를 지키려고 위치는 양자화하지 않고(노멀·UV만), 노멀 맵은 512 → 256으로 줄입니다(`build-web.mjs`).
 
@@ -40,7 +40,7 @@ node assets-src/build-web.mjs --webp   # 비교용: KTX2 대신 WebP 텍스처(M
 
 ## 압축(build-web.mjs)
 
-- 원본은 파일마다 텍스처를 품어 같은 PNG가 여러 번 들어 있습니다. 크기마다 네 파일(검정·은색 × LOD0·LOD1)을 한 GLB로 합치고, 검정·은색이 함께 쓰는 normal과 LOD1의 텍스처는 하나로 합칩니다(`dedup`).
+- 원본은 파일마다 텍스처를 품어 같은 PNG가 여러 번 들어 있습니다. 크기마다 네 파일(검정·은색 × LOD0·LOD1)을 한 GLB로 합치고 검정·은색이 함께 쓰는 normal과 LOD1의 텍스처는 하나로 합칩니다(`dedup`).
 - 텍스처는 KTX2(Basis Universal): baseColor와 ORM은 ETC1S, normal은 UASTC + zstd. 런타임에서 렌더러가 지원하는 압축 형식(BC7·ASTC·ETC2 등)으로 바뀌어 GPU 메모리도 줄어듭니다. 전사기는 `public/basis/`(three.js의 `examples/jsm/libs/basis`에서 복사, 약 0.58MB)입니다.
 - 지오메트리는 `EXT_meshopt_compression` + `KHR_mesh_quantization`. 앱은 three.js의 `MeshoptDecoder`로 풉니다.
 - 인코더는 시스템 프로그램(toktx 등)이 아니라 npm 패키지입니다.
