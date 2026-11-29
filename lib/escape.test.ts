@@ -220,7 +220,7 @@ test("단은 위에서부터 주저앉고 판의 충돌체는 판 두께씩 쌓�
 test("쓰러진 TV 더미를 밟고 오름: 옆으로는 막히고 더블점프로 올라섬", () => {
   // 가장 낮게 누운 TV 하나(윗면이 한 번 점프보다 높고 더블점프보다 낮음)
   const SINGLE = CHARACTER.jumpSpeed ** 2 / (2 * CHARACTER.gravity);
-  // 땅은 탑 밑 받침(Phase 16a)의 단 윗면이거나 바닥입니다. 그 땅에 바로 놓인 TV를 고르고, 오르기는 그 땅을 0으로 옮겨 봅니다.
+  // 땅은 탑 밑 받침의 단 윗면이거나 바닥입니다. 그 땅에 바로 놓인 TV를 고르고, 오르기는 그 땅을 0으로 옮겨 봅니다.
   const groundOf = (p: (typeof PLANS)[number]) => groundAt(Math.hypot(p.rest.position[0], p.rest.position[2]), tiers);
   const plan = PLANS.find((p) => {
     const c = rubbleCollider(p);
@@ -321,7 +321,7 @@ test("끊은 직후: 카메라가 차단기를 잠깐 비춘 뒤 높은 자리�
     assert.ok(step < 1.2, `E ${e.toFixed(2)}: 한 프레임 ${step.toFixed(2)}m`);
     last = now;
   }
-  // 멈춘 뒤 물러나기(Phase 14a): 가장 빠를 때 초속 12m 아래(옛 1.3초에 약 27m, 초속 30m 넘음)이고 실제로 30m 가까이 물러남
+  // 멈춘 뒤 물러나기: 가장 빠를 때 초속 12m 아래(옛 1.3초에 약 27m, 초속 30m 넘음)이고 실제로 30m 가까이 물러남
   const at = (e: number) => escapeShot(e, follow, 0.7, [0.8, TOP.yMax, 0.5], TOP.yMax, breaker).shot.position;
   let peak = 0;
   for (let e = hold.seconds; e < ESCAPE.blackout[0] + 0.2; e += 1 / 120) {
@@ -389,9 +389,9 @@ test("둘레의 충돌체만 고름", () => {
   for (const c of near) assert.ok(Math.hypot(c.x, c.z) <= 3 + (c.kind === "box" ? Math.hypot(c.halfX, c.halfZ) : c.radius) + 1e-9);
 });
 
-// Phase 16c: 7b의 하늘 판·문을 없애며 그 걷힘(gateFade)의 검사도 뺐습니다. 하늘 스크린의 숨김은 그대로 지킵니다.
+// 7b의 하늘 판·문을 없애며 그 걷힘(gateFade)의 검사도 뺐습니다. 하늘 스크린의 숨김은 그대로 지킵니다.
 test("결말의 새벽에 하늘 스크린이 숨음: 새벽만의 함수, 되감으면 다시 보임(Phase 14a)", () => {
-  // 하늘 스크린(Phase 14a): 새벽 전·되감은 뒤(0)에는 보이고, 새벽 하늘이 밝아지기 전(skyHide, 0.1 아래)에 숨음
+  // 하늘 스크린: 새벽 전·되감은 뒤(0)에는 보이고, 새벽 하늘이 밝아지기 전(skyHide, 0.1 아래)에 숨음
   assert.equal(skyScreensShown(0), true);
   assert.equal(skyScreensShown(ESCAPE.dawn.skyHide), false);
   assert.equal(skyScreensShown(1), false);
@@ -437,7 +437,7 @@ test("더미의 화면: 바뀌는 순간은 탑의 금 간 화면 그대로(0)�
   }
 });
 
-// Phase 17h: 탑이 다 무너진 뒤 단·턱에 얹혀 있던 블록·넘친 TV가 공중에 떠 있던 버그
+// 탑이 다 무너진 뒤 단·턱에 얹혀 있던 블록·넘친 TV가 공중에 떠 있던 버그
 test("무너짐이 끝나면 블록·넘친 TV·더미 조각 어느 것도 바로 아래 받침보다 높이 떠 있지 않다", () => {
   const TOL = 0.06;
   const cellOf = (x: number, z: number) => `${Math.round(x / ESCAPE.cell)},${Math.round(z / ESCAPE.cell)}`;
@@ -491,7 +491,7 @@ test("무너짐이 끝나면 블록·넘친 TV·더미 조각 어느 것도 바�
   });
 });
 
-// 17 뒤: 탈출이 시작될 때 아직 떨어지던 블록(계산식 비·몸)이 노이즈 시계가 멈춰 공중에 남던 버그. 모든 상태의 블록을 넣고 무너짐 끝·7c까지 봄
+// 탈출이 시작될 때 아직 떨어지던 블록(계산식 비·몸)이 노이즈 시계가 멈춰 공중에 남던 버그. 모든 상태의 블록을 넣고 무너짐 끝·7c까지 봄
 test("탈출 첫 자세가 어떤 상태든(떨어지던 비, 턱에 쉰 것, 몸으로 쉰 것, 큰 점프로 쌓인 것) 무너진 뒤 받침보다 떠 있지 않다", () => {
   const TOL = 0.06;
   const half = NOISE.spam.size[1] / 2;

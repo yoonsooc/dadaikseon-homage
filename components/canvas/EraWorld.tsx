@@ -48,7 +48,7 @@ function collectTextures(groups: Array<Group | null>): void {
     group?.traverse((object) => {
       const material = (object as Mesh).material as (Material & { map?: Texture | null }) | Material[] | undefined;
       for (const m of Array.isArray(material) ? material : material ? [material] : []) {
-        // 색 맵과 표면의 노멀·거칠기·AO 맵(Phase 14b)
+        // 색 맵과 표면의 노멀·거칠기·AO 맵
         const slots = m as Material & { map?: Texture | null; normalMap?: Texture | null; roughnessMap?: Texture | null; aoMap?: Texture | null };
         for (const map of [slots.map, slots.normalMap, slots.roughnessMap, slots.aoMap]) {
           if (map && map.image && !warmTextures.seen.has(map)) {
@@ -89,7 +89,7 @@ interface EraWorldProps {
  * 경계를 넘을 때의 연출(lib/transition)은 여기서 시간을 셉니다: EraScroll이 시작하면 매 프레임 stepShift로 A(eraShift.amount)를 내고,
  * 끝나거나 건너뛰면 idle로 돌립니다. A가 정하는 것: 묶음 보이기, 홀이 어두워짐, 자라는 탑이 캐릭터를 밀어냄, 흰 번쩍임·동작 줄이기의 암전.
  * 연출이 없으면 A는 진행률만의 함수(경계 앞 0, 뒤 1)라 되감기도 그대로 거꾸로 갑니다.
- * 미래에서 홀로 돌아올 때(되감기를 시작할 때) 캐릭터가 홀 밖이나 경사로 아래에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다(시나리오 3절).
+ * 미래에서 홀로 돌아올 때(되감기를 시작할 때) 캐릭터가 홀 밖이나 경사로 아래에 있으면 0.4초 암전하는 동안 가장 가까운 홀 안 바닥으로 옮깁니다.
  * 우선순위 -2: 캐릭터 이동(Player, -1)보다 먼저 돌아 같은 프레임의 이동이 새 세계의 영역을 씁니다.
  */
 export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: futureScene, extras, tower, npc }: EraWorldProps) {
@@ -159,7 +159,7 @@ export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: f
     if (originalGroup.current) originalGroup.current.visible = shifting ? a < MORPH.handover : a <= 0;
     if (future.current) future.current.visible = a > 0;
     if (extrasGroup.current) extrasGroup.current.visible = swapped;
-    // 탈출 결말(Phase 13c)로 탑이 무너지면 무너진 더미(Escape)가 대신 그립니다
+    // 탈출 결말로 탑이 무너지면 무너진 더미(Escape)가 대신 그립니다
     if (towerGroup.current) towerGroup.current.visible = swapped && !escapeSignals.towerDown;
     if (npcGroup.current) npcGroup.current.visible = a >= 1;
 
@@ -173,7 +173,7 @@ export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: f
         if (pushed) Object.assign(playerBody, pushed);
         // 경사로 위에 있었다면 경사로가 사라지므로 같은 자리의 바닥으로 내림(연출 중이면 흰 번쩍임에 가려짐)
         if (playerBody.y > 0.05) Object.assign(playerBody, { y: 0, vy: 0, grounded: true, jumpsUsed: 0 });
-        // 탑 밑의 받침(Phase 16a) 위면 그 단의 디딤면 안, 그 단의 높이에 세움(받침 안에 박히지 않게, 흰 번쩍임·암전에 가려짐)
+        // 탑 밑의 받침 위면 그 단의 디딤면 안, 그 단의 높이에 세움(받침 안에 박히지 않게, 흰 번쩍임·암전에 가려짐)
         const r = Math.hypot(playerBody.x, playerBody.z);
         const ground = plinthGround(TOWER_PLINTH, r, CHARACTER.radius);
         if (ground.y > 0 && r > 1e-6) {
@@ -191,7 +191,7 @@ export function EraWorld({ hall: hallScene, ramp: rampScene, original, future: f
       }
     }
 
-    // 자라는 탑이 캐릭터를 바깥으로 밀어냄(탑 표면의 속도로, 경사로 안쪽 끝보다 더 밀지 않음, 시나리오 3절)
+    // 자라는 탑이 캐릭터를 바깥으로 밀어냄(탑 표면의 속도로, 경사로 안쪽 끝보다 더 밀지 않음)
     if (shift.phase === "forward") {
       const pushed = pushFromTower(playerBody.x, playerBody.z, playerBody.y, towerReachAt(MORPH_PLAN, a), CHARACTER.radius, RAMP.innerRadius);
       if (pushed) Object.assign(playerBody, pushed);

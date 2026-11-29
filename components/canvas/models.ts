@@ -84,7 +84,7 @@ let pendingLcd: Promise<LcdModels> | null = null;
 let ktx2: KTX2Loader | null = null;
 
 /**
- * 모든 모델·표면 질감이 함께 쓰는 로더. KTX2 전사기는 한 번 만들어 페이지가 끝날 때까지 둡니다(Phase 14d).
+ * 모든 모델·표면 질감이 함께 쓰는 로더. KTX2 전사기는 한 번 만들어 페이지가 끝날 때까지 둡니다.
  * 예전에는 쓰는 쪽이 모두 끝나면 놓았는데, 불러오기 뒤에 늦게 읽는 모델(봇·사람·안테나)이 전사기(js + wasm 약 0.5MB)를
  * 다시 받고 다시 컴파일했습니다(휴대폰 에뮬레이션에서 불러오기 뒤 약 3초에 한 번 더). release는 부르는 쪽의 짝을 맞추려고 남깁니다.
  */
@@ -98,7 +98,7 @@ function sharedLoader(renderer: object): { loader: GLTFLoader; release: () => vo
   return { loader, release: () => {} };
 }
 
-/** 따로 쓰는 KTX2 텍스처 하나(바닥·경사로·밟는 상자의 표면, Phase 14b: components/canvas/surfaces). 모델과 같은 전사기를 함께 씁니다. */
+/** 따로 쓰는 KTX2 텍스처 하나(바닥·경사로·밟는 상자의 표면, components/canvas/surfaces). 모델과 같은 전사기를 함께 씁니다. */
 export function loadKtx2Texture(renderer: object, url: string): Promise<Texture> {
   const { release } = sharedLoader(renderer);
   const loader = ktx2;
@@ -182,7 +182,7 @@ export function loadBotModel(renderer: object): Promise<{ scene: Object3D; anima
 const pendingRigid = new Map<string, Promise<{ scene: Object3D; animations: AnimationClip[] }>>();
 
 /**
- * 사람 모형 GLB 하나를 읽습니다. 단단한 노드 모형(peopleModel·rigidFigure)과 스키닝 모형(Phase 15b의 skinnedFigure: hero_skinned·guide_skinned)이 함께 씁니다.
+ * 사람 모형 GLB 하나를 읽습니다. 단단한 노드 모형(peopleModel·rigidFigure)과 스키닝 모형(skinnedFigure: hero_skinned·guide_skinned)이 함께 씁니다.
  * 스키닝 모형은 한 곳에서만 쓰므로 복제하지 않고 그 장면을 그대로 씁니다(복제하면 SkeletonUtils가 필요함).
  * 같은 주소는 한 번만 받습니다. 실패하면 다음에 다시 받을 수 있게 지웁니다.
  */
@@ -199,7 +199,7 @@ export function loadRigidGlb(renderer: object, url: string): Promise<{ scene: Ob
   return pending;
 }
 
-// ---------- Phase 13d: 미래 탑의 2026 화면과 꼭대기 안테나(Fable의 screen2026·antenna2026) ----------
+// ---------- 미래 탑의 2026 화면과 꼭대기 안테나(Fable의 screen2026·antenna2026) ----------
 
 export interface PanelModels {
   /** 평면(flat32)·곡면(curved34) Body. 원점 바닥 가운데, 정면 +Z(assets-src/build/screen2026.json). 탄젠트는 뺐습니다(지오메트리를 합칠 때 속성을 맞춤). */

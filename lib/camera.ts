@@ -172,7 +172,7 @@ export interface PortraitFov {
 }
 
 /**
- * 추적 카메라의 세로 시야각(도). 세로 시야각을 고정하면 세로 화면(390×844, 비 0.46)의 가로 시야가 약 20°뿐이라 홀이 답답해 보여서(Phase 16b),
+ * 추적 카메라의 세로 시야각(도). 세로 시야각을 고정하면 세로 화면(390×844, 비 0.46)의 가로 시야가 약 20°뿐이라 홀이 답답해 보여서,
  * 화면 비가 from에서 to로 좁아지는 동안 base에서 max까지 고르게 넓힙니다. 가로 화면은 base 그대로입니다.
  */
 export function followFov(aspect: number, base: number, portrait: PortraitFov): number {
@@ -220,8 +220,13 @@ export function stepClear(state: ClearState, open: number, dt: number, tuning: C
  * 원통 벽(가운데가 원점, 반지름 radius) 안에서 카메라 자리 고르기. desired가 벽 밖이면 기준점(pivot)과의 수평 거리를 지킨 채
  * 벽을 따라 안쪽으로 비껴 선 자리(반지름 radius의 원 위, 원래 자리에 가까운 쪽)를 돌려줍니다. 높이는 그대로입니다.
  * 비껴 서는 각(기준점 둘레)은 maxSwing까지이고, 더 비껴야 하면 그 각만큼만 돌리고 나머지는 막힘 비율(당기기)에 맡깁니다.
+ *
+ * 원래 자리가 기준점에서 바깥(벽) 쪽 바로 뒤에 가까우면(벽을 등지고 탑을 볼 때) 비낄 쪽이 정해지지 않습니다. 옆 성분의 부호로만
+ * 고르면 시점·자리가 조금만 흔들려도 왼쪽 끝 ↔ 오른쪽 끝으로 한 프레임에 건너뛰었습니다(탑이 화면 오른쪽 ↔ 왼쪽으로 튐).
+ * 그래서 옆 성분이 blend(바깥 방향과 이루는 각의 sin) 안이면, 원래 방향 그대로 벽 안쪽까지 당긴 자리와 비껴 선 자리를
+ * 옆 성분에 따라 부드럽게 섞습니다. 옆 성분이 0이면 당긴 자리 하나라서 어느 쪽에서 다가와도 이어집니다.
  */
-export function slideInside(pivot: Point3, desired: Point3, radius: number, maxSwing: number): Point3 {
+export function slideInside(pivot: Point3, desired: Point3, radius: number, maxSwing: number, blend = 0): Point3 {
   if (Math.hypot(desired.x, desired.z) <= radius) return desired;
   const d = Math.hypot(pivot.x, pivot.z);
   const bx = desired.x - pivot.x;
@@ -244,7 +249,20 @@ export function slideInside(pivot: Point3, desired: Point3, radius: number, maxS
   let swing = wrapAngle(Math.atan2(qx - pivot.x, qz - pivot.z) - from);
   if (Math.abs(swing) > maxSwing) swing = Math.sign(swing) * maxSwing;
   const yaw = from + swing;
-  return { x: pivot.x + Math.sin(yaw) * back, y: desired.y, z: pivot.z + Math.cos(yaw) * back };
+  const slid = { x: pivot.x + Math.sin(yaw) * back, y: desired.y, z: pivot.z + Math.cos(yaw) * back };
+  if (blend <= 0 || d >= radius) return slid;
+  // 옆 성분(바깥 방향과 이루는 각의 sin)이 blend 이상이면 비껴 선 자리 그대로
+  const lateral = Math.abs(bx * -uz + bz * ux) / back;
+  if (lateral >= blend) return slid;
+  // 원래 방향 그대로 벽(반지름 radius) 안쪽까지 당긴 자리: |pivot + t·b̂| = radius의 양의 해
+  const dx = bx / back;
+  const dz = bz / back;
+  const along2 = pivot.x * dx + pivot.z * dz;
+  const reach = Math.min(back, -along2 + Math.sqrt(along2 * along2 + radius * radius - d * d));
+  const pulled = { x: pivot.x + dx * reach, z: pivot.z + dz * reach };
+  const u = lateral / blend;
+  const w = u * u * (3 - 2 * u);
+  return { x: pulled.x + (slid.x - pulled.x) * w, y: desired.y, z: pulled.z + (slid.z - pulled.z) * w };
 }
 
 /** 각을 (−π, π]로 */

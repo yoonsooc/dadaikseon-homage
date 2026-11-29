@@ -296,7 +296,7 @@ html[data-noise="quiet"] .studio-backdrop::after {
   opacity: calc(1 - var(--dawn, 0));
 }
 
-/* 탈출 결말의 새벽(Phase 13d-3): 신호를 끊고 탑이 무너지면 어두운 정적이 새벽빛으로 걷힙니다. 불투명도는 <html>의 --dawn(0~1,
+/* 탈출 결말의 새벽: 신호를 끊고 탑이 무너지면 어두운 정적이 새벽빛으로 걷힙니다. 불투명도는 <html>의 --dawn(0~1,
    components/canvas/Noise가 E만의 함수 lib/escape의 escapeDawn으로 씀)이라 되감기·건너뛰기에서 맞고, 동작 줄이기에서는 끝 값으로 바로 섭니다.
    위쪽이 열리는 빛(꼭대기의 밝은 자리)과 지평선의 따뜻한 띠. 색은 config/escape의 ESCAPE.dawn.fog와 어울리게 골랐습니다. */
 .escape-dawn {
@@ -407,12 +407,12 @@ html[data-noise="quiet"] .studio-backdrop::after {
   border: 0;
 }
 
-/* YouTube 썸네일은 고치지 않고 보여 줍니다(Phase 14e, 정책 III.I.4: 색 필터 없음). 4:3 썸네일이 4:3 화면에 그대로 맞습니다. */
+/* YouTube 썸네일은 고치지 않고 보여 줍니다(정책 III.I.4: 색 필터 없음). 4:3 썸네일이 4:3 화면에 그대로 맞습니다. */
 .crt-poster {
   object-fit: contain;
 }
 
-/* YouTube 화면(썸네일·플레이어)에는 화면 장식을 얹지 않습니다(Phase 14e, RMF "Overlays and frames"):
+/* YouTube 화면(썸네일·플레이어)에는 화면 장식을 얹지 않습니다(RMF "Overlays and frames"):
    비네트(::after)를 끄고, 둥근 모서리로 플레이어의 귀퉁이가 잘리지 않게 합니다. 주사선·어둡게·반사·안내 글자는 TvScreen이 그리지 않습니다. */
 .crt-screen[data-kind="youtube"] {
   border-radius: 0;
@@ -869,7 +869,7 @@ html[data-sky-tone="light"] .hud-rule {
   flex: none;
 }
 
-/* TV 빠른 목록 아래의 닫기(Phase 17c). 목록은 키보드로만 여므로 닫는 키를 함께 적습니다. */
+/* TV 빠른 목록 아래의 닫기. 목록은 키보드로만 여므로 닫는 키를 함께 적습니다. */
 .hud-menu-close {
   display: inline-flex;
   min-height: 2.25rem;
@@ -894,7 +894,7 @@ html[data-sky-tone="light"] .hud-rule {
   outline: none;
 }
 
-/* TV 목록 건너뛰기 버튼(Phase 17c): 평소에는 화면 밖(낭독기·Tab만 닿음), 키보드 포커스를 받으면 오른쪽 위에 나타납니다.
+/* TV 목록 건너뛰기 버튼: 평소에는 화면 밖(낭독기·Tab만 닿음), 키보드 포커스를 받으면 오른쪽 위에 나타납니다.
    머리말 흐름 밖(absolute)이라 나타나도 --hud-top이 바뀌지 않습니다. */
 .hud-skip {
   position: absolute;
@@ -932,7 +932,7 @@ html[data-sky-tone="light"] .hud-rule {
   color: var(--color-studio-300);
 }
 
-/* 손짓 안내 다시 보기(터치 기기, Phase 17c): 링크 줄 끝의 작은 "?" */
+/* 손짓 안내 다시 보기(터치 기기): 링크 줄 끝의 작은 "?" */
 .hud-help {
   justify-content: center;
   padding-inline: 0;
@@ -1038,7 +1038,7 @@ html[data-sky-tone="light"] .hud-rule {
   align-items: center;
 }
 
-/* Phase 13c: 복잡한 장면에 묻히지 않게 불투명한 판, 아이콘 + 글자, 56px 이상. 누를 수 없는 까닭은 버튼 안 작은 글자(.touch-note)로도 보입니다. */
+/* 복잡한 장면에 묻히지 않게 불투명한 판, 아이콘 + 글자, 56px 이상. 누를 수 없는 까닭은 버튼 안 작은 글자(.touch-note)로도 보입니다. */
 .touch-button {
   position: relative;
   display: flex;
@@ -1470,16 +1470,16 @@ html[data-boot="failed"][data-era-caption] .era-section:not([data-last]) .era-ca
 }
 
 /* 마지막 구간을 JS가 맡은 뒤(<html data-era-caption>): 질문과 원문을 담은 판(.era-final)을 화면 가운데에 고정합니다. 끝까지 내리면 판이
-   위로 밀려 올라가 화면 위쪽에 걸치던 문제(Phase 13a 뒤 사용자 지적)를 없앤 것입니다. 판은 HUD 머리말 아래와 켜기·끄기 버튼 위 사이의
+   위로 밀려 올라가 화면 위쪽에 걸치던 문제(사용자 지적)를 없앤 것입니다. 판은 HUD 머리말 아래와 켜기·끄기 버튼 위 사이의
    가운데에 서고, 그보다 길면 판 안에서 스크롤합니다(끝에 닿으면 페이지 스크롤로 이어짐). 마지막 구간이 지금 자막일 때만 보이고,
-   판 안의 최소화 버튼(components/ui/EraFinalToggle, Phase 17h)으로 접으면(<html data-era-final="off">) 장면만 남습니다. 구획은 판이 흐름에서 빠지므로
+   판 안의 최소화 버튼(components/ui/EraFinalToggle)으로 접으면(<html data-era-final="off">) 장면만 남습니다. 구획은 판이 흐름에서 빠지므로
    다른 구간과 같은 몫의 스크롤 길이(구간 길이 × 화면 수)에 화면 하나를 더한 높이입니다(진행률 1은 맨 아래까지 내린 위치). */
 html[data-era-caption] .era-section[data-last] {
   min-height: calc((var(--era-span) * var(--era-screens) + 1) * 100svh);
   padding-bottom: 0;
 }
 
-/* Phase 17c: 판을 크게(데스크톱은 HUD 머리말 아래부터 켜기·끄기 버튼 위까지, 휴대폰은 위 띠 아래부터 터치 버튼 위까지) 키우고,
+/* 판을 크게(데스크톱은 HUD 머리말 아래부터 켜기·끄기 버튼 위까지, 휴대폰은 위 띠 아래부터 터치 버튼 위까지) 키우고,
    테두리 있는 상자 대신 가장자리가 투명하게 사라지는 어두운 면으로 바꿨습니다. 가로 가장자리는 배경 그라디언트가, 세로 가장자리는
    마스크가 흐리게 하므로 스크롤하는 글도 위·아래 끝에서 서서히 사라집니다. 글은 늘 가장자리 흐림(--final-fade-*)보다 안쪽에 섭니다.
    대비: 흰 하늘 위에서도 면이 약 rgb(46 46 49)라 본문 #f4f4f5 약 11:1. 판의 사각형이 곧 보이는 범위라 HUD와 겹침을 그대로 잽니다(14c 규칙).
@@ -1538,7 +1538,7 @@ html[data-era-caption] .era-section[data-last] .era-final .era-message {
   font-size: 0.98rem;
 }
 
-/* 넓은 화면: 출처·크레딧이 따로 여는 판으로 옮겨 가(Phase 17e) 판에는 질문과 원문만 남습니다. 판의 크기(17c)는 그대로 두고,
+/* 넓은 화면: 출처·크레딧이 따로 여는 판으로 옮겨 가 판에는 질문과 원문만 남습니다. 판의 크기는 그대로 두고,
    글 줄이 너무 길어지지 않게 가운데 48rem 열에 세웁니다. */
 @media (min-width: 64rem) and (not (pointer: coarse)) {
   html[data-era-caption] .era-final > .era-caption {
@@ -1547,7 +1547,7 @@ html[data-era-caption] .era-section[data-last] .era-final .era-message {
   }
 }
 
-/* 7c 판 안의 출처·레퍼런스 링크(Phase 17e) */
+/* 7c 판 안의 출처·레퍼런스 링크 */
 html[data-era-caption] .era-final .era-final-refs {
   font-size: 0.85rem;
 }
@@ -1575,7 +1575,7 @@ html[data-era-caption] .era-section[data-last] .era-final .era-caption {
 }
 
 /* 켜기·끄기 버튼: JS가 있을 때만, 마지막 구간이 지금 자막일 때만 보입니다.
-   Phase 17e: 아래 가운데·위 가운데는 추적 카메라의 캐릭터(화면 가운데 아래, 데스크톱은 세로 약 60~96%)를 가렸으므로 옆으로 뺐습니다.
+   아래 가운데·위 가운데는 추적 카메라의 캐릭터(화면 가운데 아래, 데스크톱은 세로 약 60~96%)를 가렸으므로 옆으로 뺐습니다.
    데스크톱은 오른쪽 아래(시기 진행 표시의 열, 화면 아래 여백 위), 터치 기기는 왼쪽 조이스틱 바로 위입니다. 캐릭터는 늘 가로 가운데에
    서므로(카메라가 캐릭터를 겨눔) 양 옆 끝의 열은 시점을 위아래로 바꿔도 캐릭터와 겹치지 않습니다. 누르는 칸 44px은 그대로입니다. */
 .era-final-restore,
@@ -1583,7 +1583,7 @@ html[data-era-caption] .era-section[data-last] .era-final .era-caption {
   display: none;
 }
 
-/* Phase 17h: 찾기 어려웠던 화살표 하나(17c) 대신, 판 안 오른쪽 위의 "— 최소화"와 최소화한 동안만 보이는 "질문 보기 ▲" 알약.
+/* 찾기 어려웠던 화살표 하나 대신, 판 안 오른쪽 위의 "— 최소화"와 최소화한 동안만 보이는 "질문 보기 ▲" 알약.
    이름은 aria-label("질문 최소화"·"질문 보기")과 aria-expanded, 누르는 칸은 높이 44px 이상입니다.
    최소화 버튼은 판(스크롤하는 칸)의 첫 칸이고 sticky라 글을 내려도 오른쪽 위에 남습니다. 아래 여백을 음수로 둬 글을 밀어내리지 않습니다. */
 html[data-era-caption] .era-final-minimize {
@@ -1664,12 +1664,12 @@ html[data-era-zoom] .era-final-restore {
 
 @media (pointer: coarse) {
   html[data-era-caption] .era-final {
-    /* 위 가운데의 화살표 버튼이 왼쪽 아래로 옮겨 가(Phase 17e) 그 자리(4.25rem)를 비울 까닭이 없어졌습니다. */
+    /* 위 가운데의 화살표 버튼이 왼쪽 아래로 옮겨 가 그 자리(4.25rem)를 비울 까닭이 없어졌습니다. */
     --final-top: calc(var(--hud-top, 7rem) + 1rem);
     --final-fade-x: 1rem;
     --final-fade-y: 1.75rem;
-    /* 아래쪽 터치 조작의 가장 높은 버튼(7b·7c의 깨기 버튼, Phase 13c) 바로 위에서 끝남. Phase 16b에서 버튼을 78%로 줄인 뒤
-       그 위 끝은 390×844에서 화면 아래로부터 291px(안전 영역 1rem 포함)이라, 1rem 여유를 두고 18.5rem 위에서 끝냅니다(Phase 17c 재측정).
+    /* 아래쪽 터치 조작의 가장 높은 버튼(7b·7c의 깨기 버튼) 바로 위에서 끝남. 버튼을 78%로 줄인 뒤
+       그 위 끝은 390×844에서 화면 아래로부터 291px(안전 영역 1rem 포함)이라, 1rem 여유를 두고 18.5rem 위에서 끝냅니다.
        이전 값(+ 7.25 + 8.2 + 5 + 0.75rem)은 줄이기 전 버튼 높이라 판 아래와 버튼 사이가 64px 비었습니다. */
     --final-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 18.5rem);
     /* 오른쪽은 시기 진행 표시(폭 4.5rem)를 비웁니다. 판의 세로 범위가 진행 표시와 겹치기 때문입니다. */
@@ -1680,7 +1680,7 @@ html[data-era-zoom] .era-final-restore {
   }
 
   /* 터치: 왼쪽 조이스틱(아래 여백 + 7.25rem 위, 8rem를 78%로) 바로 위 0.75rem. 7c 판의 아래 끝(--final-bottom 18.5rem)보다 낮고
-     조이스틱 위 끝보다 높아 둘 다와 겹치지 않습니다(Phase 17e 재측정은 보고서). */
+     조이스틱 위 끝보다 높아 둘 다와 겹치지 않습니다. */
   html[data-era-caption] .era-final-restore {
     top: auto;
     right: auto;
@@ -1689,7 +1689,7 @@ html[data-era-zoom] .era-final-restore {
   }
 
   /* 판이 떠 있는 동안(7c가 지금 자막, 판 켬, 줌인 아님) 터치 기기의 한 줄 안내는 숨깁니다. 터치에서는 안내가 조작 버튼 위 가운데라
-     판 가운데 글 위에 겹쳤습니다(Phase 14c). 판을 끄면(글 숨기기) 다시 보입니다. 데스크톱은 안내가 HUD 아래 묶음(--hud-bottom) 안이라 겹치지 않습니다. */
+     판 가운데 글 위에 겹쳤습니다. 판을 끄면(글 숨기기) 다시 보입니다. 데스크톱은 안내가 HUD 아래 묶음(--hud-bottom) 안이라 겹치지 않습니다. */
   html[data-era-caption="7c"]:not([data-era-final="off"]):not([data-era-zoom]) .hud-hint {
     display: none;
   }
@@ -1715,7 +1715,7 @@ html[data-era-zoom] .era-final-restore {
    지금 시기는 흰 판에 검은 글자(19:1)와 큰 점으로 켭니다. 나머지 글자는 #f4f4f5에 어두운 판(0.62)이라 뒤가 흰색이어도 5.0:1입니다.
    HUD(10)보다 아래라 열린 메뉴가 이 위를 덮습니다. 불러오는 동안·인트로 중에는 HUD처럼 숨깁니다. */
 .era-progress {
-  /* 지나온 쪽·지금 자리의 강조색(Phase 17e). 흰 하늘 위에서도 보이게 어두운 테두리와 함께 씁니다. 잉크 글자와 대비 약 13:1 */
+  /* 지나온 쪽·지금 자리의 강조색. 흰 하늘 위에서도 보이게 어두운 테두리와 함께 씁니다. 잉크 글자와 대비 약 13:1 */
   --era-accent: #67e8f9;
   position: fixed;
   top: 50%;
@@ -1734,7 +1734,7 @@ html[data-era-zoom] .era-final-restore {
 }
 
 /* 막대의 가운데는 오른쪽에서 11px. 눈금의 점(22px 칸의 가운데)도 같은 자리입니다.
-   Phase 17e: 남은 쪽은 흐린 흰 선, 지나온 쪽(채움)은 강조색의 굵은 선이고, 지금 자리 표식(.era-head-dot, Phase 17g부터 빨간 화살표)이 채움의 끝을 따라갑니다. */
+   남은 쪽은 흐린 흰 선, 지나온 쪽(채움)은 강조색의 굵은 선이고, 지금 자리 표식(.era-head-dot, 빨간 화살표)이 채움의 끝을 따라갑니다. */
 .era-track {
   position: absolute;
   top: 0;
@@ -1759,7 +1759,7 @@ html[data-era-zoom] .era-final-restore {
 }
 
 /* 지금 자리 표식: 막대 위에서 shown을 따라 이어서 움직이는 마름모(눈금에서만 뛰지 않음). 눈금 점보다 크고 위에 그립니다. */
-/* 지금 자리 표식(Phase 17g): 막대 왼쪽에서 막대를 가리키는 빨간 삼각 화살표(테두리로 그린 삼각형). 밝은 홀과 어두운 장면 모두에서
+/* 지금 자리 표식: 막대 왼쪽에서 막대를 가리키는 빨간 삼각 화살표(테두리로 그린 삼각형). 밝은 홀과 어두운 장면 모두에서
    읽히도록 짙은 그림자 테두리를 겹으로 줍니다. 막대 가운데는 오른쪽에서 11px이고 화살 끝은 그 2px 왼쪽에 섭니다. */
 .era-head-dot {
   position: absolute;
@@ -1856,7 +1856,7 @@ html[data-era-zoom] .era-final-restore {
   box-shadow: 0 0 0 3px rgb(11 11 13 / 0.45);
 }
 
-/* 스크롤 안내(Phase 17e, components/ui/EraScroll·lib/eraRail). 데스크톱은 진행 표시 바로 아래, 터치 기기는 바로 위(아래는 터치 버튼).
+/* 스크롤 안내(components/ui/EraScroll·lib/eraRail). 데스크톱은 진행 표시 바로 아래, 터치 기기는 바로 위(아래는 터치 버튼).
    진행 표시의 열 안이라 7c 판(오른쪽 8rem·터치 5.5rem을 비움)·자막·터치 버튼과 겹치지 않고, 진행 표시와 함께 YouTube 플레이어가
    떠 있으면 숨습니다(PLAYER_GUARD의 .era-progress). 마지막 구간(7c)에서는 띄우지 않습니다. */
 .era-hint {
@@ -1982,8 +1982,8 @@ html[data-era-zoom] .era-final-restore {
    바뀌는 순간(components/canvas/EraWorld). 장면 묶음(.studio-backdrop) 안이라 캔버스 위, HUD·자막 아래에 놓입니다.
    불투명도는 매 프레임 장면이 쓰므로 전환 효과(transition)를 두지 않습니다. */
 /* z-index: drei의 <Html occlude="blending">(필드·타워 TV의 DOM 화면)이 캔버스에 z-index 8,388,635를, DOM 화면에 그 범위(최대 16,777,271)를
-   주므로 그보다 위에 둡니다(장면 묶음 안의 쌓임 맥락이라 HUD·자막은 여전히 위). Phase 11에서는 이 값이 없어 미래 세계에서 막이 캔버스 아래에
-   깔려 보이지 않았습니다(Phase 13a에서 발견). */
+   주므로 그보다 위에 둡니다(장면 묶음 안의 쌓임 맥락이라 HUD·자막은 여전히 위). 이 값이 없으면 미래 세계에서 막이 캔버스 아래에
+   깔려 보이지 않습니다. */
 .era-blackout,
 .era-flash {
   position: absolute;
@@ -1994,7 +1994,7 @@ html[data-era-zoom] .era-final-restore {
   pointer-events: none;
 }
 
-/* 번쩍임은 순백 단색(꼭대기에서 불투명 1)이라 그 사이의 탑·세계 교체가 비치지 않습니다(Phase 13a 다듬기). 충돌의 흰 막(0.35)도 같은 막입니다. */
+/* 번쩍임은 순백 단색(꼭대기에서 불투명 1)이라 그 사이의 탑·세계 교체가 비치지 않습니다. 충돌의 흰 막(0.35)도 같은 막입니다. */
 .era-flash {
   background: #ffffff;
 }
@@ -2218,7 +2218,7 @@ html[data-shift-act="open"] .shift-chip {
   }
 }
 
-/* ---------- Phase 13c: 안내 줄, 길게 누르기 게이지, 점령 잠금, 손짓 안내 ---------- */
+/* ---------- 안내 줄, 길게 누르기 게이지, 점령 잠금, 손짓 안내 ---------- */
 /* 지금 할 수 있는 일 한 줄(components/ui/HudHelp의 ContextHint, lib/hint). 데스크톱은 키 안내 위, 터치는 조작 버튼 위 가운데 */
 .hud-hint {
   display: inline-flex;
@@ -2429,7 +2429,7 @@ html[data-shift-act="open"] .shift-chip {
   }
 }
 
-/* ---------- YouTube 출처·약관·개인정보처리방침(Phase 14e) ---------- */
+/* ---------- YouTube 출처·약관·개인정보처리방침 ---------- */
 /* 로고는 공식 그림을 고치지 않고 크기만 정합니다(가장 눈에 띄는 요소가 되지 않게 작게). */
 .yt-mark {
   display: inline-flex;
@@ -2557,19 +2557,19 @@ html[data-shift-act="open"] .shift-chip {
   color: var(--color-studio-300);
 }
 
-/* 출처·레퍼런스 판(Phase 17e, components/ui/ReferencesPanel). 개인정보처리방침 판의 겉모양을 그대로 쓰고 폭만 조금 넓힙니다. */
+/* 출처·레퍼런스 판(components/ui/ReferencesPanel). 개인정보처리방침 판의 겉모양을 그대로 쓰고 폭만 조금 넓힙니다. */
 .refs-sheet {
   width: min(46rem, 100%);
 }
 
-/* 판 안의 큰 묶음 제목(레퍼런스·출처·YouTube·만든 것과 쓴 것·AI 모델 사용, Phase 17g): 칸 제목(h4)보다 분명히 크게 */
+/* 판 안의 큰 묶음 제목(레퍼런스·출처·YouTube·만든 것과 쓴 것·AI 모델 사용): 칸 제목(h4)보다 분명히 크게 */
 .refs-sheet .privacy-head h2 {
   font-size: 1.35rem;
 }
 
 .refs-body h3 {
   margin-top: 1.8rem;
-  /* 밑줄과 아래 글 사이(Phase 17h: 붙어 보였음). 데스크톱·휴대폰 모두 본문 글자 크기의 약 1em */
+  /* 밑줄과 아래 글 사이(붙어 보였음). 데스크톱·휴대폰 모두 본문 글자 크기의 약 1em */
   margin-bottom: 1rem;
   padding-bottom: 0.35rem;
   border-bottom: 1px solid rgb(255 255 255 / 0.22);
@@ -2643,7 +2643,7 @@ html[data-shift-act="open"] .shift-chip {
   height: auto;
 }
 
-/* 캡처 모드(`?youtube=off`, Phase 17g): 레퍼런스의 YouTube 썸네일 자리에 두는 우리 그림(썸네일과 같은 4:3) */
+/* 캡처 모드(`?youtube=off`): 레퍼런스의 YouTube 썸네일 자리에 두는 우리 그림(썸네일과 같은 4:3) */
 .refs-capture-tile {
   display: block;
   width: min(100%, 22rem);
@@ -2674,7 +2674,7 @@ html[data-yt-player="on"] .era-progress,
   visibility: hidden !important;
 }
 
-/* 스크롤 안내(Phase 17e)는 보일 때 visibility: visible이라 부모(.era-progress)의 숨김을 물려받지 않으므로 따로 숨깁니다.
+/* 스크롤 안내는 보일 때 visibility: visible이라 부모(.era-progress)의 숨김을 물려받지 않으므로 따로 숨깁니다.
    안내는 줌인 중에 뜨지 않지만(lib/eraRail의 막힘), 플레이어 앞에 아무것도 두지 않는다는 규칙을 CSS로도 지킵니다. */
 html[data-yt-player="on"] .era-hint,
 [data-yt-clear] .era-hint {
@@ -2688,7 +2688,7 @@ html[data-yt-player="on"] .era-hint,
   }
 }
 
-/* GUIDE의 말풍선(Phase 15b, components/canvas/Npc.tsx의 drei <Html>). 머리 위 점에서 위로 띄우고 휴대폰에서도 읽히게 글자를 줄이지 않음.
+/* GUIDE의 말풍선(components/canvas/Npc.tsx의 drei <Html>). 머리 위 점에서 위로 띄우고 휴대폰에서도 읽히게 글자를 줄이지 않음.
    스크린 리더용 글은 HUD 한 줄(GUIDE — “…”)이 맡아 여기는 aria-hidden. YouTube 플레이어가 떠 있으면 숨김(PLAYER_GUARD에도 있음). */
 .guide-bubble-anchor {
   pointer-events: none;
@@ -2728,7 +2728,7 @@ html[data-yt-player="on"] .guide-bubble,
   visibility: hidden;
 }
 
-/* 차단기 쪽 화면 끝 화살표(Phase 17f, components/ui/GuideArrow). 자리(translate)·각(rotate)은 스크립트가 매 프레임 씁니다.
+/* 차단기 쪽 화면 끝 화살표(components/ui/GuideArrow). 자리(translate)·각(rotate)은 스크립트가 매 프레임 씁니다.
    점 하나가 화면 가장자리 안쪽(GUIDE_MARK.arrow.margin)에 서고, 화살촉은 차단기 쪽, 거리는 그 아래. 깜빡이지 않습니다. */
 .guide-arrow {
   position: absolute;
@@ -2776,7 +2776,7 @@ html[data-yt-player="on"] .guide-arrow {
   visibility: hidden;
 }
 
-/* ---------- Phase 16b: 터치 기기의 HUD를 줄여 장면을 넓게 ----------
+/* ---------- 터치 기기의 HUD를 줄여 장면을 넓게 ----------
    항목의 자리는 lib/touchHud의 hudPlacement가 정하고(HudOverlay가 class로 옮김), 여기서는 기기(pointer: coarse)에 따라 보이기만 고릅니다.
    데스크톱(pointer: fine)은 이 묶음의 영향을 받지 않습니다(hud-fine-only는 데스크톱에서 그대로 보임). */
 @media (pointer: coarse) {
@@ -2802,7 +2802,7 @@ html[data-yt-player="on"] .guide-arrow {
   letter-spacing: 0.06em;
 }
 
-/* 터치 기기의 약관·개인정보 링크(Phase 17c): 메뉴 대신 YouTube 로고 아래 작은 글자로 늘 보이고, 손가락이 닿는 높이(44px)입니다. */
+/* 터치 기기의 약관·개인정보 링크: 메뉴 대신 YouTube 로고 아래 작은 글자로 늘 보이고, 손가락이 닿는 높이(44px)입니다. */
 @media (pointer: coarse) {
   .hud-legal-links {
     font-size: 0.75rem;
@@ -2826,7 +2826,7 @@ html[data-yt-player="on"] .guide-arrow {
   }
 
   /* 조작 버튼: 78%로 줄이고(가장 작은 버튼도 56px), 반투명. 오른쪽 묶음은 화면 오른쪽 아래 모서리를 기준으로 함께 줄여 사이가 그대로입니다.
-     7c 판의 --final-bottom은 줄인 뒤의 버튼 위 끝(Phase 17c 재측정)에 맞춰 있습니다. 이 배율을 키우면 그 값도 다시 잽니다. */
+     7c 판의 --final-bottom은 줄인 뒤의 버튼 위 끝에 맞춰 있습니다. 이 배율을 키우면 그 값도 다시 잽니다. */
   .touch-controls > * {
     opacity: var(--touch-opacity, 1);
     transition: opacity 0.6s ease;
@@ -2916,4 +2916,11 @@ html[data-yt-player="on"] .guide-arrow {
   .hud-hint[data-stale="true"] {
     transition: none;
   }
+}
+
+/* 마우스로 장면을 끄는 동안(CameraRig가 <html data-look-drag>를 둠)에는 자막·HUD 글자가 선택되어 하이라이트되지 않게 합니다. */
+html[data-look-drag],
+html[data-look-drag] * {
+  user-select: none;
+  -webkit-user-select: none;
 }

@@ -33,7 +33,7 @@ export interface TowerConfig {
   stairs?: TowerStairsConfig;
   /** 없으면 큰 TV를 두지 않습니다. */
   big?: TowerBigConfig;
-  /** 탑 밑의 둥근 계단식 받침(Phase 16a). 없으면 맨 아래 단이 바닥(y 0)에서 시작합니다. 값의 뜻은 config/tower.ts에 적어 두었습니다. */
+  /** 탑 밑의 둥근 계단식 받침. 없으면 맨 아래 단이 바닥(y 0)에서 시작합니다. 값의 뜻은 config/tower.ts에 적어 두었습니다. */
   plinth?: TowerPlinthConfig;
 }
 
@@ -215,7 +215,7 @@ const STAND_MARGIN = 0.06;
 
 /** 단별 치수와 한 줄의 대수 */
 export function towerTiers(config: TowerConfig, chassis: ChassisSize): TowerTier[] {
-  // 받침(Phase 16a)이 있으면 맨 아래 단은 받침 위에서 시작합니다.
+  // 받침이 있으면 맨 아래 단은 받침 위에서 시작합니다.
   let y = plinthTop(config);
   return config.tiers.map((tier, index) => {
     const width = chassis.width * tier.scale;
@@ -601,13 +601,13 @@ export function towerColliders(
   return colliders;
 }
 
-/** 받침의 단(Phase 16a): 단마다 바닥부터 그 단 윗면까지의 원기둥. 디딤 턱(step)이라 땅에 선 캐릭터가 걸어서 올라섭니다(Phase 15b, CHARACTER.stepUp) */
+/** 받침의 단: 단마다 바닥부터 그 단 윗면까지의 원기둥. 디딤 턱(step)이라 땅에 선 캐릭터가 걸어서 올라섭니다(CHARACTER.stepUp) */
 export function plinthColliders(plinth: readonly PlinthStep[]): Collider[] {
   return plinth.map((step): Collider => ({ kind: "cylinder", x: 0, z: 0, radius: step.radius, yMin: 0, yMax: step.yMax, step: true }));
 }
 
 /**
- * 탈출로 탑이 무너진 뒤(towerDown)의 바탕 충돌체(Phase 17a): 필드 TV와 받침의 단. 탑의 단·안테나·디딤돌·큰 TV는 더미가 대신하고,
+ * 탈출로 탑이 무너진 뒤(towerDown)의 바탕 충돌체: 필드 TV와 받침의 단. 탑의 단·안테나·디딤돌·큰 TV는 더미가 대신하고,
  * 받침은 그대로 남아(더미가 그 위에 쌓임) 그 위를 걷고 디딤 턱으로 오릅니다.
  */
 export function collapsedColliders(field: readonly Collider[], plinth: readonly PlinthStep[]): Collider[] {

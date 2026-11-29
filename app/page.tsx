@@ -11,8 +11,8 @@ import { PRIVACY_HASH, YOUTUBE_LOGO, YOUTUBE_TERMS_URL } from "@/lib/youtubePoli
  * 한 장짜리 페이지. 시기(구간)마다 구획 하나를 쌓은 긴 스크롤 문서이고, 3D 캔버스는 뒤에 고정되어 있습니다.
  * 자막은 빌드 때 정적 HTML로 들어가는 진짜 글자라 3D나 JS 없이도 읽고 고를 수 있습니다. JS가 돌면 영화 자막처럼 화면 아래
  * 가운데(터치 기기는 위 가운데) 한 자리에서 지금 자막만 보입니다(globals.css, components/ui/EraScroll).
- * 마지막 구간의 질문과 메시지 원문은 화면 가운데에 고정한 판 하나이고, 판 안의 최소화 버튼과 "질문 보기" 버튼으로 접고 펼칩니다(components/ui/EraFinalToggle, Phase 17h).
- * 출처·크레딧과 레퍼런스는 어느 시기에서든 #references로 여는 판입니다(Phase 17e, components/ui/ReferencesPanel). 글은 이 파일의
+ * 마지막 구간의 질문과 메시지 원문은 화면 가운데에 고정한 판 하나이고, 판 안의 최소화 버튼과 "질문 보기" 버튼으로 접고 펼칩니다(components/ui/EraFinalToggle).
+ * 출처·크레딧과 레퍼런스는 어느 시기에서든 #references로 여는 판입니다(components/ui/ReferencesPanel). 글은 이 파일의
  * 정적 HTML에 그대로 있어 JS 없이도 문서 끝에서 읽힙니다.
  * 스크롤 위치를 진행률로 바꾸는 일은 components/ui/EraScroll이 구획(`[data-era]`)의 위치를 재서 합니다.
  */
@@ -66,7 +66,7 @@ export default function Home() {
                       <p>{ERA_MESSAGE.closing}</p>
                       <p className="era-disclaimer">{ERA_MESSAGE.disclaimer}</p>
                     </article>
-                    {/* 출처·크레딧과 레퍼런스는 어느 시기에서든 여는 판으로 옮겼습니다(Phase 17e, 아래 ReferencesPanel). */}
+                    {/* 출처·크레딧과 레퍼런스는 어느 시기에서든 여는 판으로 옮겼습니다(아래 ReferencesPanel). */}
                     <p className="era-caption era-final-refs">
                       <a href={REFERENCES_HASH}>{REFERENCES_TITLE} 보기</a>
                     </p>
@@ -87,7 +87,7 @@ export default function Home() {
   );
 }
 
-/** 공식 YouTube 로고(고치지 않고 크기만, 투명한 여백만큼 음의 여백). 누르면 YouTube로 갑니다(Phase 14e). */
+/** 공식 YouTube 로고(고치지 않고 크기만, 투명한 여백만큼 음의 여백). 누르면 YouTube로 갑니다. */
 function YouTubeLogoLink({ height }: { height: number }) {
   const k = height / YOUTUBE_LOGO.height;
   const inset = YOUTUBE_LOGO.inset;
@@ -130,7 +130,7 @@ function ReferenceFigure({ image, title, href }: { image: ReferenceImage; title:
 }
 
 /**
- * 출처·레퍼런스 판의 글(Phase 17e). 레퍼런스(config/references.ts), 출처·알림·크레딧(config/era.ts의 ERA_CREDITS), YouTube 출처.
+ * 출처·레퍼런스 판의 글. 레퍼런스(config/references.ts), 출처·알림·크레딧(config/era.ts의 ERA_CREDITS), YouTube 출처.
  * YouTube 썸네일은 고치지 않고(덮개·필터·자르기 없음) i.ytimg.com에서 바로 받아 영상으로 가는 링크로만 씁니다.
  * 〈다다익선〉 칸의 그림은 이 사이트의 1988 장면을 찍은 렌더이고, 디지몬 칸에는 그림이 없습니다.
  */
@@ -142,7 +142,7 @@ function ReferencesBody() {
         {REFERENCES.map((reference) => (
           <li key={reference.id} className="refs-item" data-ref={reference.id}>
             {reference.image && reference.image.kind === "youtube" && (
-              // 캡처 모드(`?youtube=off`, Phase 17g)에서는 YouTube 썸네일 대신 우리 그림(gradient 판)과 글만 둡니다.
+              // 캡처 모드(`?youtube=off`)에서는 YouTube 썸네일 대신 우리 그림(gradient 판)과 글만 둡니다.
               <YouTubeContent
                 fallback={
                   <figure className="refs-figure refs-figure-off" data-kind="capture">
@@ -192,7 +192,7 @@ function ReferencesBody() {
       {ERA_CREDITS.disclaimer.map((line) => (
         <p key={line}>{line}</p>
       ))}
-      {/* YouTube 출처와 약관·개인정보처리방침(Phase 14e). 로고는 공식 그림 그대로이고 누르면 YouTube로 갑니다. */}
+      {/* YouTube 출처와 약관·개인정보처리방침. 로고는 공식 그림 그대로이고 누르면 YouTube로 갑니다. */}
       <h3>YouTube</h3>
       <p className="era-youtube">
         <YouTubeContent>
@@ -211,7 +211,7 @@ function ReferencesBody() {
           <li key={line}>{line}</li>
         ))}
       </ul>
-      {/* AI 모델 사용(Phase 17g): docs/model-use-cases.md를 한 줄씩 줄인 것. 사용량 숫자는 적지 않습니다. */}
+      {/* AI 모델 사용: docs/model-use-cases.md를 한 줄씩 줄인 것. 사용량 숫자는 적지 않습니다. */}
       <h3>{AI_MODELS_TITLE}</h3>
       <ul className="refs-ai">
         {AI_MODELS.map((item) => (

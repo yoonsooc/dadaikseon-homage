@@ -194,7 +194,7 @@ test("큰 TV 앞의 어느 칸에 서도 C 키의 대상은 그 큰 TV다", () =
   for (const tv of ground) {
     assert.equal(tv.targets?.length, tv.size);
     for (let offset = 0; offset < tv.size; offset++) {
-      // 덮은 열마다, 그 열의 방향으로 벽에서 1.4m 떨어져 벽을 보고 섭니다(받침의 맨 위 단, Phase 16a).
+      // 덮은 열마다, 그 열의 방향으로 벽에서 1.4m 떨어져 벽을 보고 섭니다(받침의 맨 위 단).
       const yaw = ((tv.column + offset) / tiers[0].columns) * Math.PI * 2;
       const stand = { ...at(yaw, tiers[0].outerRadius + TOWER.standOff), yaw: yaw + Math.PI, y: PLINTH_TOP };
       assert.equal(pickInteractable(stand, targets, INTERACTION), tv.id, `${tv.id}의 ${offset}번째 열 앞`);
@@ -239,7 +239,7 @@ test("필드 TV는 타워 밖, 세계 안에 있고 서로 떨어져 있다", ()
   assert.ok(Math.hypot(WORLD.spawn.x, WORLD.spawn.z) > tiers[0].outerRadius + CHARACTER.radius);
 });
 
-// ---------- 필드 TV 묶음(Phase 16b) ----------
+// ---------- 필드 TV 묶음 ----------
 /** 필드 TV의 충돌 상자(components/canvas/field.ts와 같은 식) */
 const FIELD_BOXES = INITIAL_MONITORS.map((monitor) => ({
   kind: "box" as const,
@@ -372,7 +372,7 @@ test("계단이 없는 곳에서는 타워를 통과하지 못하고 더블점�
   const angle = awayFromStairs(0);
   const foot = tiers[0].outerRadius;
   const inward = { moveX: -Math.sin(angle), moveZ: -Math.cos(angle) };
-  // 맨 아래 단 둘레의 바닥은 받침의 맨 위 단(Phase 16a)입니다. 그 디딤면 바깥쪽에서 출발합니다.
+  // 맨 아래 단 둘레의 바닥은 받침의 맨 위 단입니다. 그 디딤면 바깥쪽에서 출발합니다.
   const far = at(angle, PLINTH.at(-1)!.radius - CHARACTER.radius - 0.1);
   const blocked = simulate(standing(far.x, far.z, PLINTH_TOP), 4, () => ({ ...inward, run: true }));
   assert.ok(Math.abs(Math.hypot(blocked.x, blocked.z) - (foot + CHARACTER.radius)) < 0.01, `축에서 ${Math.hypot(blocked.x, blocked.z)}`);
@@ -571,7 +571,7 @@ test("줌인할 때 서는 자리는 바닥이나 아래 단의 턱 위이고, �
     const stand = towerStandPoint(tv, tiers, CHARACTER, TOWER.standOff, flights, BIG_BOXES, PLINTH);
     const radius = Math.hypot(stand.x, stand.z);
     const below = tiers[tv.tier - 1];
-    // 맨 아래 단은 받침의 맨 위 단(Phase 16a) 위입니다.
+    // 맨 아래 단은 받침의 맨 위 단 위입니다.
     assert.equal(stand.y, below ? below.yMax : PLINTH_TOP, tv.id);
     // 서 있는 높이에서 어떤 단이나 디딤돌에도 박히지 않고, 발밑에는 그 단(또는 바닥)이 있습니다.
     for (const collider of colliders) {
@@ -624,7 +624,7 @@ test("계단 어귀는 첫 디딤돌 바로 옆의 같은 바닥이고, 거기�
 test("밀려 나온 TV에 줌인해도 떨어지지 않고, NPC가 옆에 서는 자리는 디딤돌 밖의 같은 바닥이다", () => {
   for (const tv of tvs.filter((item) => item.pushed > 0)) {
     const stand = towerStandPoint(tv, tiers, CHARACTER, TOWER.standOff, flights, BIG_BOXES, PLINTH);
-    // 그 TV가 서 있는 바닥과 같은 높이: 맨 아래 단은 받침의 맨 위 단(Phase 16a), 그 위는 아래 단의 턱입니다.
+    // 그 TV가 서 있는 바닥과 같은 높이: 맨 아래 단은 받침의 맨 위 단, 그 위는 아래 단의 턱입니다.
     assert.equal(stand.y, tiers[tv.tier].yMin, tv.id);
     if (tv.tier === 0) {
       // 화면 정면의 바닥. 밀려 나온 만큼 더 물러나 화면까지의 거리가 다른 TV와 같습니다.
@@ -732,7 +732,7 @@ function flightLegs(index: number, arrive: "straight" | "arc"): Leg[] {
 }
 
 test("밀려 나온 TV를 밟아 바닥에서 맨 위 턱까지 더블점프로 오른다", (t) => {
-  // 맨 아래 구간의 어귀에서 바깥으로 2m 떨어진 받침의 맨 위 단(Phase 16a)에서 걸어 들어옵니다. 받침을 오르는 것은 다음 테스트가 봅니다.
+  // 맨 아래 구간의 어귀에서 바깥으로 2m 떨어진 받침의 맨 위 단에서 걸어 들어옵니다. 받침을 오르는 것은 다음 테스트가 봅니다.
   const entrance = flightEntrance(flights[0], tiers, CHARACTER);
   const out = Math.hypot(entrance.x, entrance.z);
   const start = standing((entrance.x / out) * (out + 2), (entrance.z / out) * (out + 2), PLINTH_TOP);
@@ -883,7 +883,7 @@ test("빠른 메뉴의 타워 입구는 정면에서 가장 가까운, 켜져 �
 });
 
 test("눈높이에 가장 가까운 줄은 C 키가 고르는 줄과 같다: 3줄짜리 단에서는 맨 아랫줄", () => {
-  // 높이는 세계 좌표입니다. 맨 아래 단은 받침(Phase 16a) 위에 있으므로 받침 위에 선 눈높이로 봅니다.
+  // 높이는 세계 좌표입니다. 맨 아래 단은 받침 위에 있으므로 받침 위에 선 눈높이로 봅니다.
   assert.equal(nearestRow(tiers[0], CHASSIS, tiers[0].yMin + INTERACTION.eyeHeight), 0);
   assert.equal(nearestRow(tiers[0], CHASSIS, tiers[0].yMin + CHASSIS.height * 1.5), 1);
   assert.equal(nearestRow(tiers[0], CHASSIS, 100), tiers[0].rows - 1);
@@ -974,7 +974,7 @@ test("큰 TV의 화면: 3×3은 전부 Trend, 2×2는 두 대가 깨짐이고 �
   assert.deepEqual(tally(noTrend, (id) => big.sizes[id] === 2), { broken: 2, gradient: 20 });
 });
 
-// ---------- 받침(Phase 16a) ----------
+// ---------- 받침 ----------
 
 test("받침은 둥근 계단 2~3단이고, 맨 아래 단 TV를 0.6~0.9m 올리며, 단마다 한 번 점프로 오르고 설 수 있다", () => {
   assert.ok(PLINTH.length >= 2 && PLINTH.length <= 3, `단 수 ${PLINTH.length}`);
@@ -1007,7 +1007,7 @@ test("받침 바깥 바닥에서 단마다 점프해 맨 위 단까지 오르고
   assert.equal(climbed.state.y, PLINTH_TOP);
   assert.deepEqual(climbed.landings, [0, ...PLINTH.map((step) => step.yMax)]);
 
-  // Phase 15b: 받침의 단은 디딤 턱(step)이라 점프하지 않고 축 쪽으로 걸어도 한 단씩(0.25m) 올라서 맨 위에 섭니다(전에는 첫 단의 옆면에 막혔음).
+  // 받침의 단은 디딤 턱(step)이라 점프하지 않고 축 쪽으로 걸어도 한 단씩(0.25m) 올라서 맨 위에 섭니다(전에는 첫 단의 옆면에 막혔음).
   // 오르는 동안 높이는 단의 윗면만 거치고(사이 높이에 뜨지 않음) 점프를 쓰지 않으며, 맨 위 단 안쪽의 탑 맨 아래 단 옆면에서는 막힙니다.
   let state = start;
   const heights = new Set<number>();
@@ -1037,7 +1037,7 @@ test("받침 위에 세우는 자리(plinthGround)는 한 단의 디딤면 안�
   }
 });
 
-// ---------- Phase 15b: 받침의 단은 걸어서 오르고, 탑의 단은 여전히 더블점프보다 높다 ----------
+// ---------- 받침의 단은 걸어서 오르고, 탑의 단은 여전히 더블점프보다 높다 ----------
 
 test("받침의 단(디딤 턱)은 바깥 땅에서 점프 없이 걸어 맨 윗단까지 오른다", () => {
   assert.ok(PLINTH.length > 0);

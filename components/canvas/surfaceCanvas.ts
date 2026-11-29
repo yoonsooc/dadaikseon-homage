@@ -1,7 +1,7 @@
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import { chipAt, diamondCell, diamondKey, hash2, tileFbm } from "@/lib/surface";
 
-// 원작 홀 쪽 표면의 색 그림(Phase 14b). 받는 파일 없이 캔버스에 픽셀 단위로 그립니다(512²에 수십 ms, 처음 한 번).
+// 원작 홀 쪽 표면의 색 그림. 받는 파일 없이 캔버스에 픽셀 단위로 그립니다(512²에 수십 ms, 처음 한 번).
 // - 테라초: 바탕색에 박힌 돌 조각(큰 것·작은 것), 넓은 얼룩. 마름모 줄눈을 켜면 홀 바닥 타일(타일마다 밝기가 조금씩 다름)
 // - 미장: 바탕색에 넓은 얼룩과 뿜칠 알갱이. 판 줄을 켜면 천장의 거푸집 판
 // 굴곡(노멀)은 공용 KTX2(terrazzo_normal, plaster_normal)라 조각 자리와 굴곡이 꼭 맞지는 않습니다(연마한 면이라 거의 평평함).

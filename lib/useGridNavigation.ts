@@ -25,7 +25,7 @@ export function useGridNavigation() {
     if (isTvLocked(state)) return;
     // 고장 난 TV(깨진 화면)는 클릭·탭·C·빠른 메뉴 어느 길로도 줌인하지 않습니다.
     if (isBroken(state.screens[tv.id])) return;
-    // 깨기(X)로 금이 간 탑 화면, 탈출로 무너진 탑의 TV도 마찬가지입니다(Phase 13c).
+    // 깨기(X)로 금이 간 탑 화면, 탈출로 무너진 탑의 TV도 마찬가지입니다.
     if (breakSignals.cracked.has(tv.id) || (escapeSignals.towerDown && tv.kind === "tower")) return;
     state.focus(tv.id);
   }, []);

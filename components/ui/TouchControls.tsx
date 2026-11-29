@@ -241,7 +241,7 @@ interface TouchControlsProps {
  * 조작 잠금은 그 입력을 읽는 쪽(Player, activateTv)에 이미 있어 그대로 적용됩니다.
  */
 /**
- * 조작 버튼의 불투명도(Phase 16b, lib/touchHud의 touchControlsOpacity). 화면을 만지지 않은 채 TOUCH_HUD.idleMs가 지나면 흐려지고,
+ * 조작 버튼의 불투명도(lib/touchHud의 touchControlsOpacity). 화면을 만지지 않은 채 TOUCH_HUD.idleMs가 지나면 흐려지고,
  * 어디든 다시 만지거나 누를 대상(wake)이 바뀌면 돌아옵니다. 누르고 있는 손가락이 있으면 흐려지지 않습니다.
  */
 function useIdleOpacity(wake: string): number {

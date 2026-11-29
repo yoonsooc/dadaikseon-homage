@@ -1,4 +1,4 @@
-// 탈출 결말의 "갇혀 있던 사람들"이 무너진 더미를 지나 걸어 나오는 길(Phase 13d-2). React·three 없이 순수 계산만 합니다.
+// 탈출 결말의 "갇혀 있던 사람들"이 무너진 더미를 지나 걸어 나오는 길. React·three 없이 순수 계산만 합니다.
 //
 // 더미는 바닥 격자의 높이 마당(cell마다 그 위에 선 사람의 발 높이)으로 바꿉니다. 내려앉은 TV 상자는 사람의 반 폭(pad)만큼 부풀려 그 윗면 높이를,
 // 주저앉은 턱 판은 축에서의 거리로 판 높이를 줍니다. 길은 그 마당 위의 최단 경로(거리 + 높이 + 오르내림의 값, 사람마다 자기 방위의 부채꼴 안)라
@@ -79,7 +79,7 @@ export interface RouteCost {
   height: number;
   /** 1m 오르내리는 값 */
   climb: number;
-  /** 길이 오를 수 있는 가장 높은 발 높이(m, Phase 14a). 이보다 높은 칸은 지나지 않음(없으면 제한 없음) */
+  /** 길이 오를 수 있는 가장 높은 발 높이(m). 이보다 높은 칸은 지나지 않음(없으면 제한 없음) */
   maxHeight?: number;
 }
 
@@ -357,7 +357,7 @@ export function personLook(j: number, variants: readonly LookVariant[], palette:
   return { variant, gear: v.gear, colors };
 }
 
-/** 정해 둔 차림(Phase 14a, NPC): 변형 id와 기본 슬롯 색으로 sleeve·forearm·shin·gear까지 채웁니다(personLook과 같은 짝). 없는 변형이면 첫 변형 */
+/** 정해 둔 차림(NPC): 변형 id와 기본 슬롯 색으로 sleeve·forearm·shin·gear까지 채웁니다(personLook과 같은 짝). 없는 변형이면 첫 변형 */
 export function fixedLook(id: string, variants: readonly LookVariant[], base: { skin: string; hair: string; top: string; bottom: string; shoe: string; accent: string }): PersonLook {
   const variant = Math.max(0, variants.findIndex((v) => v.id === id));
   const v = variants[variant];

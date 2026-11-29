@@ -38,7 +38,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // gradient 정의는 content/gradients에서, Trend 목록은 YouTube Data API에서 빌드할 때 한 번 받습니다.
   // 사이트는 정적 내보내기라 둘 다 HTML에 고정되고, 바꾸려면 다시 빌드합니다(docs/deploy.md의 예약 재빌드).
   const gradients = getGradients();
-  // 영상 목록의 출처는 lib/trends.ts 하나이고 모양은 lib/videoFeed의 계약(VideoFeed)입니다(Phase 14e).
+  // 영상 목록의 출처는 lib/trends.ts 하나이고 모양은 lib/videoFeed의 계약(VideoFeed)입니다.
   const feed = await getVideoFeed();
 
   return (
@@ -48,7 +48,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* 파싱 중에 동기로 돌아 첫 페인트 전에 끝납니다(Next 문서 「Preventing Flash」의 Themes 방식). */}
         <script dangerouslySetInnerHTML={{ __html: SKY_BOOT }} />
         {/* JS가 꺼져 있으면 불러오기 덮개를 걷을 코드가 돌지 않으므로 덮개를 숨겨, 정적 HTML의 시기 자막과 메시지 원문이 보이게 합니다.
-            출처·레퍼런스 판(Phase 17e)도 JS 없이는 열 수 없으므로 문서 끝에 그대로 펼칩니다. */}
+            출처·레퍼런스 판도 JS 없이는 열 수 없으므로 문서 끝에 그대로 펼칩니다. */}
         <noscript>
           <style>{".boot-screen{display:none}.refs-panel[hidden]{display:block!important;position:static!important;background:none!important}"}</style>
         </noscript>
@@ -59,7 +59,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* 3D 캔버스는 화면에 고정되어 뒤에 깔리고, 그 위로 페이지(시기별 구획, app/page.tsx)가 스크롤됩니다. */}
         <SceneLoader gradients={gradients} feed={feed} />
         <HudOverlay trends={feed.videos} />
-        {/* 개인정보처리방침(Phase 14e). 새 주소 없이 이 페이지의 #privacy로 여는 판이고, HUD가 잠긴 동안에도 열립니다. */}
+        {/* 개인정보처리방침. 새 주소 없이 이 페이지의 #privacy로 여는 판이고, HUD가 잠긴 동안에도 열립니다. */}
         <PrivacyPanel feed={{ label: feed.label, shortLabel: feed.shortLabel, fetchedAt: feed.fetchedAt }} />
         {/* 스크롤 위치를 시기 진행률로 바꿔 스토어에 쓰고, 줌인·인트로 동안 스크롤을 잠그고, 오른쪽 진행 표시를 그립니다. */}
         <EraScroll />

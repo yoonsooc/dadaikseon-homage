@@ -40,7 +40,7 @@ import { applyBody, useTowerBodies } from "./panelBodies";
 // LCD는 브라운관과 같은 상자(원점·치수)라 같은 자세 식을 씁니다. 그래서 연출의 첫 모습이 재점등(6)이 끝난 탑(브라운관 + LCD)과 같습니다.
 // 화면: 1,003장의 판을 합친 동적 BufferGeometry 하나(드로 콜 1). 자리는 매 프레임 꼭짓점에 쓰고, 그림 자리(UV)와 밝기(꼭짓점 색)는 단계가
 // 바뀐 판만 씁니다. 그림은 아틀라스 CanvasTexture 한 장(gradient 넷의 정지 프레임 + 지지직 + 흰색 + 검정)이고 재질은 내장 MeshBasicMaterial
-// (vertexColors)이라 두 렌더러에서 같습니다. 인스턴스마다 UV를 바꾸는 일은 내장 재질로 할 수 없어 "인스턴싱 우선"의 예외입니다(AGENTS.md, 보고서 14장).
+// (vertexColors)이라 두 렌더러에서 같습니다. 인스턴스마다 UV를 바꾸는 일은 내장 재질로 할 수 없어 "인스턴싱 우선"의 예외입니다.
 // 떨어지는 102대는 떨어져 나간 뒤 물리(CollapsePhysics)의 자세를, 물리가 없으면 탄도(lib/collapse)를 따릅니다(번쩍임에 탑과 함께 사라짐).
 
 const CHASSIS_GEOMETRY = createTowerChassisGeometry();
@@ -91,7 +91,7 @@ function atlasV(rect: Rect, v: number): number {
 }
 
 /**
- * 탑 전체 그림 세 장(Phase 14c): 멀리서 탑 실루엣(아래 폭 약 17m, 위로 좁아지는 계단꼴) 안에서 한눈에 읽히도록 단색 바탕에 굵은 도형 하나씩.
+ * 탑 전체 그림 세 장: 멀리서 탑 실루엣(아래 폭 약 17m, 위로 좁아지는 계단꼴) 안에서 한눈에 읽히도록 단색 바탕에 굵은 도형 하나씩.
  * 메시지(다다익선 → 과유불급)를 따라 셋: 0 지켜보는 눈(파랑 바탕, 흰 눈, 노란 홍채), 1 쏟아지는 알림(보라 바탕, 겹친 흰 말풍선과 주황 배지 999+),
  * 2 넘치는 잔(짙은 청록 바탕, 흰 잔에서 주황 물이 넘쳐 흘러내림). 특정 상표의 로고를 닮은 도형(빨강·흰 동심원 과녁 등)은 쓰지 않습니다.
  * 좌표는 미터(가로 −WHOLE_HALF ~ WHOLE_HALF, 세로 0 ~ top)로 그리고 칸에 늘려 넣습니다. 그러면 탑 위에서 원이 둥글게 보입니다.
@@ -119,7 +119,7 @@ function drawPosters(ctx: CanvasRenderingContext2D) {
   paint(0, () => {
     ctx.fillStyle = "#1238ff";
     ctx.fillRect(-W, 0, 2 * W, top);
-    // 눈은 나선 경사로(먼 자리에서 탑 아래 약 1/3을 두름) 위, 단 반지름이 약 4.7m인 높이에 둡니다(Phase 14c 사진: 아래에 두면 경사로에 가림)
+    // 눈은 나선 경사로(먼 자리에서 탑 아래 약 1/3을 두름) 위, 단 반지름이 약 4.7m인 높이에 둡니다(아래에 두면 경사로에 가림)
     const cy = 17.5;
     const half = 4.9;
     const lid = 3;
@@ -367,7 +367,7 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
   const sheet = useMemo(() => createAtlas(), []);
   const screenMaterial = useMemo(() => new MeshBasicMaterial({ map: sheet.texture, vertexColors: true, toneMapped: false }), [sheet]);
   const chassisMaterial = useMemo(() => new MeshStandardMaterial({ ...CHASSIS }), []);
-  // 미래 TV 섀시: 2026 화면 모델이 오면 평면 패널(흑연색)로 바꿉니다(Phase 13d). 미래 탑의 곡면·밟는 상자·은색은 흰 번쩍임의 꼭대기(swapAt)에 바뀌어 보이지 않습니다.
+  // 미래 TV 섀시: 2026 화면 모델이 오면 평면 패널(흑연색)로 바꿉니다. 미래 탑의 곡면·밟는 상자·은색은 흰 번쩍임의 꼭대기(swapAt)에 바뀌어 보이지 않습니다.
   const panelBodies = useTowerBodies();
   useEffect(() => {
     if (panelBodies) applyBody(chassis.current, panelBodies.flat, panelBodies.graphite);

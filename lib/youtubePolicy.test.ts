@@ -76,7 +76,7 @@ test("플레이어는 줌인한 TV에서, 켠 영상이고, 효과가 없고, �
   for (const key of ["focused", "streaming", "thumbnails", "fits"] as const) {
     assert.equal(playbackAllowed({ ...ok, [key]: false }), false, key);
   }
-  // 아동용 영상도 재생(Phase 17c): 추적·분석·광고가 없고 youtube-nocookie.com
+  // 아동용 영상도 재생: 추적·분석·광고가 없고 youtube-nocookie.com
   assert.equal(playbackAllowed({ ...ok, madeForKids: true }), true);
   // 붙여 넣은 주소(아동용 여부를 모름)는 띄우지 않음
   assert.equal(playbackAllowed({ ...ok, madeForKids: null }), false);
@@ -106,7 +106,7 @@ test("붙여 넣은 영상은 서버가 상태를 조회했고 임베드할 수 
   assert.equal(playbackAllowed({ ...ok, madeForKids: checkedMadeForKids({ madeForKids: false, embeddable: true }) }), true);
   assert.equal(playbackAllowed({ ...ok, madeForKids: checkedMadeForKids({ madeForKids: false, embeddable: false }) }), false);
   assert.equal(playbackAllowed({ ...ok, madeForKids: checkedMadeForKids({ madeForKids: null, embeddable: null }) }), false);
-  // 효과·크기 규칙(14e)은 붙여 넣은 영상에도 그대로
+  // 효과·크기 규칙은 붙여 넣은 영상에도 그대로
   assert.equal(playbackAllowed({ ...ok, fits: false, madeForKids: checkedMadeForKids({ madeForKids: true, embeddable: true }) }), false);
 });
 

@@ -16,7 +16,7 @@ import { CUT_TARGET } from "./Player";
 const LEDGE_Y = TOWER_TIERS.at(-1)?.yMax ?? 0;
 
 /**
- * 차단기 표시(Phase 17f). GUIDE가 앞장서 걷는 대신 제자리에서 차단기를 가리키고(Npc), 그 줄부터 끊기 전까지 여기서 길을 알립니다:
+ * 차단기 표시. GUIDE가 앞장서 걷는 대신 제자리에서 차단기를 가리키고(Npc), 그 줄부터 끊기 전까지 여기서 길을 알립니다:
  * 차단기(CutBox) 위로 선 가는 빛기둥과 그 둘레의 고리(내장 meshBasicMaterial, 더하기 섞기·안개 끔, 땅에서도 보임),
  * 그리고 차단기가 화면 밖일 때 HUD의 화면 끝 화살표에 쓸 자리·각·거리(guideSignals).
  * 빛기둥은 3Hz 이하로 천천히 숨 쉬고(lib/guide의 beamLevel) 동작 줄이기에서는 멈춘 밝기입니다.

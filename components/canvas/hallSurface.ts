@@ -4,7 +4,7 @@ import { SURFACE } from "@/config/surface";
 import { uvRepeat } from "@/lib/surface";
 import { plasterTexture, terrazzoTexture } from "./surfaceCanvas";
 
-// 원작 홀 집안의 색 그림(Phase 14b): 바닥·경사로의 테라초, 벽·천장·무너지는 조각의 미장. 원작 홀의 갈색 타일과 거친 연베이지 벽의 색은 그대로입니다.
+// 원작 홀 집안의 색 그림: 바닥·경사로의 테라초, 벽·천장·무너지는 조각의 미장. 원작 홀의 갈색 타일과 거친 연베이지 벽의 색은 그대로입니다.
 
 /** 테라초 조각 색: 홀 바닥은 크림·짙은 갈색·흰 조각, 경사로는 회색·흰·따뜻한 조각 */
 const CHIPS = {

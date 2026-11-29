@@ -1,4 +1,4 @@
-// Phase 15a: 사람·NPC·봇과 캐릭터의 부딪힘, 걷는 사람이 캐릭터를 비켜 가는 옆걸음. three.js·DOM에 기대지 않아 node --test로 검증합니다.
+// 사람·NPC·봇과 캐릭터의 부딪힘, 걷는 사람이 캐릭터를 비켜 가는 옆걸음. three.js·DOM에 기대지 않아 node --test로 검증합니다.
 // 걷기 충돌체(lib/character의 Collider)는 밟고 설 수 있는 단단한 것이라, 매 프레임 움직이는 원기둥은 따로 둡니다(머리 위에 서지 않음).
 // 값은 config/escape.ts의 BUMP입니다.
 

@@ -51,7 +51,7 @@ test("봇 수는 일정 간격마다 두 배이고 기기 상한을 넘지 않�
   assert.ok(NOISE.bots.pool.desktop <= 24 && NOISE.bots.pool.phone <= NOISE.bots.pool.desktop);
 });
 
-test("봇은 걷기보다 느려 캐릭터가 언제든 빠져나감(시나리오 3절)", () => {
+test("봇은 걷기보다 느려 캐릭터가 언제든 빠져나감", () => {
   assert.ok(NOISE.bots.maxSpeed < 3.2);
 });
 

@@ -22,7 +22,7 @@ export const REMOVED_SLOT = new Map(REMOVED.map((item, k) => [item.unit, k]));
  * - live 1: 물리 몸이 있어 그 자세를 씀.
  * - rested 1: 물리로 떨어져 쉬는 자세(rest, 원점 자세)를 적어 두었음. 계산식 자세(removedPose)가 쌓인 자리 대신 이것을 씀
  *   (다시 달기·되감기가 그 자리에서 이어짐). 5c의 내려놓는 순간 앞으로 되감으면 지움.
- * - 몸을 지운 순간의 자세(from)와 시각(since)에서 계산식 자세로 blendSeconds 동안 섞음(시나리오 6절의 보간).
+ * - 몸을 지운 순간의 자세(from)와 시각(since)에서 계산식 자세로 blendSeconds 동안 섞음.
  */
 export const restorePhysics = {
   ready: false,

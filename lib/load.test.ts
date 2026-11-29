@@ -340,7 +340,7 @@ test("실제 부하 점수는 노이즈를 뺀 최댓값", () => {
   assert.equal(realLoadScore({ frame: 1.2, streams: 0.3 }), 1.2);
 });
 
-// Phase 17h: 화면이 켜져 있지 않은데(7c의 꺼진 화면, 탈출, 우리 그림, 캡처 모드) Overload가 뜨던 버그
+// 화면이 켜져 있지 않은데(7c의 꺼진 화면, 탈출, 우리 그림, 캡처 모드) Overload가 뜨던 버그
 test("부하는 보이거나 재생되는 화면만 세고, 7c 질문·탈출 동안은 초과를 알리지 않는다", () => {
   const seven: Record<string, number> = {};
   for (let i = 0; i < LIMIT + 1; i++) seven[`tw-0-0-0${i}`] = i;

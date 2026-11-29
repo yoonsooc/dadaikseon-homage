@@ -150,7 +150,7 @@ function StudioFog({ pullback, color }: { pullback: number; color: string }) {
     fog.current?.color.lerpColors(calm, FOG_OVER, mix.current);
     // 7c 질문: 노이즈가 한순간에 멈추므로 보간 없이 바로 어둡게
     if (noiseSignals.state.quiet) fog.current?.color.copy(FOG_QUIET);
-    // 탈출 결말의 새벽: 그 색에서 새벽 안개로(Phase 13d-3)
+    // 탈출 결말의 새벽: 그 색에서 새벽 안개로
     if (eraLight.dawn > 0) fog.current?.color.lerp(FOG_DAWN, eraLight.dawn);
   });
 
@@ -205,7 +205,7 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
   const hemi = useRef<HemisphereLight>(null);
   const key = useRef<DirectionalLight>(null);
   const rims = useRef<Array<DirectionalLight | null>>([]);
-  // 탈출 결말의 새벽(eraLight.dawn, Phase 13d-3)에는 그 값에서 ESCAPE.dawn의 절대값·색으로 섞습니다(밤에도 새벽이 밝아 옴).
+  // 탈출 결말의 새벽(eraLight.dawn)에는 그 값에서 ESCAPE.dawn의 절대값·색으로 섞습니다(밤에도 새벽이 밝아 옴).
   const calm = useMemo(
     () => ({ sky: new Color(palette.hemiSky), ground: new Color(palette.hemiGround) }),
     [palette.hemiSky, palette.hemiGround],
@@ -214,7 +214,7 @@ function StudioLighting({ palette }: { palette: SkyPalette }) {
     const k = eraLight.factor;
     const d = eraLight.dawn;
     const dawn = ESCAPE.dawn;
-    // 장면의 밝기 몫(Phase 17f): 아래 하늘빛·키 라이트와 같은 식. 캐릭터의 어둠 속 빛(Player)이 읽음
+    // 장면의 밝기 몫: 아래 하늘빛·키 라이트와 같은 식. 캐릭터의 어둠 속 빛(Player)이 읽음
     eraLight.level = lightLevel(k, d, palette, dawn);
     if (hemi.current) {
       hemi.current.intensity = MathUtils.lerp(palette.hemiIntensity * k, dawn.hemiIntensity, d);
@@ -360,10 +360,10 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         restore: restorePhysics,
         // 7b 노이즈·7c 질문: 상태(state), 봇 무리(crowd: removeBot·occupancy를 붙일 곳), 물리 몸(physics), 복제·낙하 계획의 수(plan)
         noise: { signals: noiseSignals, physics: noisePhysics, plan: NOISE_PLAN },
-        // Phase 13c: 탈출(signals: 시각 elapsed·towerDown·건너뛰기 skip), 깨기(breaks: 게이지 hold·깬 화면 breaks·금 간 cracked),
+        // 탈출(signals: 시각 elapsed·towerDown·건너뛰기 skip), 깨기(breaks: 게이지 hold·깬 화면 breaks·금 간 cracked),
         // 쓰러진 것의 걷기 충돌체(fallen), 검증용 시작(start(azimuth)). 안테나에 세우려면 body를 맨 위 턱(y ≈ 34.39, 받침 0.75m 포함)에 둡니다.
         escape: { signals: escapeSignals, breaks: breakSignals, fallen: fallenColliders, start: startEscape, movers: moverSignals },
-        // Phase 17f: 차단기 표시의 화살표 값(marker), 장면 조명 신호(light: factor·dawn·밝기 몫 level)
+        // 차단기 표시의 화살표 값(marker), 장면 조명 신호(light: factor·dawn·밝기 몫 level)
         marker: guideSignals,
         light: eraLight,
       },
@@ -404,7 +404,7 @@ export function SceneRoot({ gradients, trends }: SceneData) {
       {/* 원작 시기(프롤로그 ~ 2022 재점등)에는 홀과 원작 탑 1,003대, 미래(7a ~)에는 지금까지의 12단 탑·필드 TV·하늘·바닥·NPC.
           모두 늘 붙여 두고 EraWorld가 보이기만 바꿉니다(전환 때 다시 만들지 않아 끊김이 없음). 두 시기 사이의 연출(13.8초) 동안은
           탑이 변하는 MorphTower와 벽·천장이 무너지는 Collapse가 그 자리를 맡습니다. 나선 경사로(Ramp)는 무너지는 동안 서 있다가 번쩍임에서
-          잔해와 함께 사라집니다(Phase 13a 뒤 사용자 결정). */}
+          잔해와 함께 사라집니다(사용자 결정). */}
       <EraWorld
         hall={
           <>
@@ -432,11 +432,11 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         npc={<Npc onStopUser={backToGrid} />}
       />
       <MorphTower atlas={atlas} />
-      {/* 미래 탑 밑의 받침(Phase 16a). EraWorld 뒤에 두어 이번 프레임의 eraLight(7c 어둡게 포함)를 읽습니다. */}
+      {/* 미래 탑 밑의 받침. EraWorld 뒤에 두어 이번 프레임의 eraLight(7c 어둡게 포함)를 읽습니다. */}
       <Plinth />
       <Collapse />
       <Player onInteract={activateTv} />
-      {/* 차단기 표시(Phase 17f): GUIDE가 가리킨 뒤 끊기 전까지 차단기 위의 빛기둥과 HUD 화면 끝 화살표의 값 */}
+      {/* 차단기 표시: GUIDE가 가리킨 뒤 끊기 전까지 차단기 위의 빛기둥과 HUD 화면 끝 화살표의 값 */}
       <GuideMarker />
       <CameraRig />
       <RenderGate />

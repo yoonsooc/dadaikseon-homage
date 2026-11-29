@@ -19,16 +19,16 @@ import {
   youtubeWatchUrl,
 } from "@/lib/youtubePolicy";
 
-// YouTube API 서비스 정책을 지키는 화면 요소(Phase 14e). 사이트는 한 장짜리라 새 주소를 만들지 않고 모두 `/` 위의 판으로 둡니다.
+// YouTube API 서비스 정책을 지키는 화면 요소. 사이트는 한 장짜리라 새 주소를 만들지 않고 모두 `/` 위의 판으로 둡니다.
 // - YouTubeMark: YouTube 로고(공식 "developed with YouTube", 고치지 않고 크기만 맞춤). 누르면 YouTube로 갑니다.
-// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관 · 출처·레퍼런스" 링크(데스크톱·터치 모두, Phase 17c·17e)
+// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관 · 출처·레퍼런스" 링크(데스크톱·터치 모두)
 // - FocusedYouTube: 줌인한 YouTube TV 옆(HUD 아래 띠)의 로고·제목·YouTube에서 보기
 // - YouTubeNotice: 처음 온 방문자에게 한 번 보이는 한 줄 고지(닫으면 localStorage에 기억)
 // - PrivacyPanel: 주소 끝이 #privacy이면 열리는 개인정보처리방침 판. 어디서든 <a href="#privacy">로 엽니다.
-// - YouTubeContent: 캡처 모드(`?youtube=off`, Phase 17g)에서는 YouTube 그림·로고 대신 fallback을 그립니다(정적 HTML의 출처 판용).
+// - YouTubeContent: 캡처 모드(`?youtube=off`)에서는 YouTube 그림·로고 대신 fallback을 그립니다(정적 HTML의 출처 판용).
 // 캡처 모드에서는 화면에 YouTube 콘텐츠가 없으므로 로고·YouTube 약관 링크·고지·줌인 띠를 그리지 않고, 개인정보처리방침과 출처·레퍼런스 링크는 남깁니다.
 
-/** 캡처 모드가 아니면 children, 캡처 모드이면 fallback(Phase 17g) */
+/** 캡처 모드가 아니면 children, 캡처 모드이면 fallback */
 export function YouTubeContent({ children, fallback = null }: { children: ReactNode; fallback?: ReactNode }) {
   return <>{useYouTubeOff() ? fallback : children}</>;
 }
@@ -38,7 +38,7 @@ export type FeedInfo = Pick<VideoFeed, "label" | "fetchedAt" | "shortLabel">;
 
 /**
  * 공식 로고(700×250 그림, 흰 글자). 그림을 고치지 않고 높이만 정하며 비율은 그대로입니다.
- * 그림의 글자는 가운데 약 496×61px뿐이고 둘레는 투명한 여백이라, 높이 28px로는 글자가 7px 남짓으로 읽히지 않았습니다(Phase 14e 사진).
+ * 그림의 글자는 가운데 약 496×61px뿐이고 둘레는 투명한 여백이라, 높이 28px로는 글자가 7px 남짓으로 읽히지 않았습니다.
  * 그래서 그림은 크게(기본 64px, 글자 약 16px) 그리고, 투명한 여백만큼 음의 바깥 여백(margin)을 줘 둘레 배치가 커지지 않게 합니다.
  */
 export function YouTubeMark({ href, height = 64 }: { href: string; height?: number }) {
@@ -70,10 +70,10 @@ export function LegalLinks({
   markHeight = 64,
   extra,
 }: {
-  /** 링크 줄의 class. null이면 링크를 그리지 않습니다. 로고는 이 값과 상관없이 늘 그립니다. Phase 17c부터 두 기기 모두 링크를 그립니다. */
+  /** 링크 줄의 class. null이면 링크를 그리지 않습니다. 로고는 이 값과 상관없이 늘 그립니다. 두 기기 모두 링크를 그립니다. */
   linksClassName?: string | null;
   markHeight?: number;
-  /** 링크 줄 끝에 붙일 것(터치 기기의 손짓 안내 "?" 버튼, Phase 17c). 줄을 하나 더 만들지 않아 머리말이 길어지지 않습니다. */
+  /** 링크 줄 끝에 붙일 것(터치 기기의 손짓 안내 "?" 버튼). 줄을 하나 더 만들지 않아 머리말이 길어지지 않습니다. */
   extra?: ReactNode;
 }) {
   const onScreen = useGridStore(selectYouTubeOnScreen);
@@ -82,7 +82,7 @@ export function LegalLinks({
     <div className="hud-legal flex flex-col items-end gap-1">
       {onScreen && (
         <div className="flex items-center gap-2">
-          {/* 목록 이름(검색어)과 기준일은 HUD에 적지 않고 개인정보처리방침 판에만 적습니다(사용자 결정, Phase 17b 뒤). 출처 로고는 정책상 그대로 둡니다. */}
+          {/* 목록 이름(검색어)과 기준일은 HUD에 적지 않고 개인정보처리방침 판에만 적습니다(사용자 결정). 출처 로고는 정책상 그대로 둡니다. */}
           <YouTubeMark href="https://www.youtube.com/" height={markHeight} />
         </div>
       )}
@@ -91,7 +91,7 @@ export function LegalLinks({
           {linksClassName !== null && (
             <p className={`hud-legal-links pointer-events-auto ${linksClassName}`}>
               <a href={PRIVACY_HASH}>개인정보처리방침</a>
-              {/* 캡처 모드(Phase 17g)에서는 화면에 YouTube 콘텐츠가 없어 YouTube 약관 링크를 뺍니다. */}
+              {/* 캡처 모드에서는 화면에 YouTube 콘텐츠가 없어 YouTube 약관 링크를 뺍니다. */}
               {!captureOff && (
                 <>
                   <span aria-hidden="true"> · </span>
@@ -100,7 +100,7 @@ export function LegalLinks({
                   </a>
                 </>
               )}
-              {/* 출처·크레딧·레퍼런스 판(Phase 17e). 어느 시기에서든 #references로 엽니다. */}
+              {/* 출처·크레딧·레퍼런스 판. 어느 시기에서든 #references로 엽니다. */}
               <span aria-hidden="true"> · </span>
               <a href={REFERENCES_HASH}>{REFERENCES_TITLE}</a>
             </p>
@@ -125,8 +125,8 @@ export function FocusedYouTube({ titleOf }: { titleOf: (videoId: string) => stri
     <div className="hud-plate hud-yt-focus pointer-events-auto flex items-center gap-3 px-3 py-2 normal-case">
       <YouTubeMark href={href} height={60} />
       <span className="hud-yt-title">{titleOf(screen.videoId) ?? screen.videoId}</span>
-      {/* 재생하지 않는 영상: 목록에서 아동용 여부를 모르는 영상은 14e 문구 그대로, 붙여 넣었는데 서버가 상태를 확인하지 못했거나
-          임베드할 수 없다고 한 영상은 "확인할 수 없는 영상이라 YouTube에서 보기"(Phase 17d) */}
+      {/* 재생하지 않는 영상: 목록에서 아동용 여부를 모르는 영상은 원래 문구 그대로, 붙여 넣었는데 서버가 상태를 확인하지 못했거나
+          임베드할 수 없다고 한 영상은 "확인할 수 없는 영상이라 YouTube에서 보기" */}
       {!embeddable &&
         (pasted ? (
           <span className="text-studio-300">확인할 수 없는 영상이라</span>
@@ -230,7 +230,7 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
             TV를 줌인해 영상을 켜면 YouTube 임베드 플레이어가 열리고, 플레이어가 열릴 때 YouTube(Google)가 기본 사용자 정보(IP 주소, 브라우저 정보,
             본 영상, 쿠키 등)를 수집하고 공유합니다. 플레이어는 개인정보 보호 강화 모드(youtube-nocookie.com)로 엽니다.
           </li>
-          {/* Phase 17c: 아동용 여부는 계속 조회하되(정책 III.E.4.j), 아동용으로 지정된 영상도 목록에 두고 재생합니다. */}
+          {/* 아동용 여부는 계속 조회하되(정책 III.E.4.j), 아동용으로 지정된 영상도 목록에 두고 재생합니다. */}
           <li>
             YouTube가 아동용으로 지정한 영상도 목록에 넣어 같은 방식으로 임베드해 재생합니다. 이 사이트 자체는 추적·분석·광고를 하지 않습니다.
           </li>

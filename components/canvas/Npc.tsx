@@ -42,13 +42,13 @@ const INK_COLOR = "#18181b";
 const STAIRS = TOWER_FLIGHTS[0] ? flightEntrance(TOWER_FLIGHTS[0], TOWER_TIERS, CHARACTER) : { x: 0, z: 9.5 };
 /** 받침 위의 땅 높이(m, 축에서의 반지름 r) */
 const groundAt = (x: number, z: number) => plinthHeightAt(TOWER_PLINTH, Math.hypot(x, z));
-/** 제자리. Phase 16a의 받침이 제자리까지 덮으므로 그 단 위에 섬(전에는 y 0이라 받침에 묻혔음, Phase 15b에서 고침) */
+/** 제자리. 받침이 제자리까지 덮으므로 그 단 위에 섬(전에는 y 0이라 받침에 묻혔음) */
 const HOME = { ...NPC.home, y: Math.max(NPC.home.y, groundAt(NPC.home.x, NPC.home.z)) };
 
 /**
- * 숨어 있는 NPC(안내자). 모습은 npcModel의 NpcFigure(Phase 14a: 군중 모형의 후드 차림, 사용자 캐릭터와 다른 모형)가 맡습니다.
+ * 숨어 있는 NPC(안내자). 모습은 npcModel의 NpcFigure(군중 모형의 후드 차림, 사용자 캐릭터와 다른 모형)가 맡습니다.
  *
- * Phase 13c의 안내 역할: 7b 노이즈가 시작되면 캐릭터 가까이(안테나로 오르는 길 쪽)로 걸어와 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
+ * 안내 역할: 7b 노이즈가 시작되면 캐릭터 가까이(안테나로 오르는 길 쪽)로 걸어와 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
  * "안테나로" 같은 짧은 말을 HUD에 띄웁니다(lib/escape의 guideLine). 탈출 중에는 갇혀 있던 사람들 앞에서 밑동에서 걸어 나옵니다.
  * 부하로 사용자를 멈추거나 화면을 끄는 행동(워프)은 실제 부하에서만이고(노이즈만의 초과는 보지 않음, lib/npc의 npcLoad), 그동안은 안내보다 먼저입니다.
  *
@@ -62,7 +62,7 @@ export function Npc({ onStopUser }: NpcProps) {
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
   /** 서 있는 자리. 워프할 때만 바뀝니다. */
   const pose = useRef<{ x: number; y: number; z: number; yaw: number }>({ ...HOME });
-  /** 이끄는 동안 캐릭터를 비켜 가는 옆걸음(그리기만, Phase 15a) */
+  /** 이끄는 동안 캐릭터를 비켜 가는 옆걸음(그리기만) */
   const aside = useRef({ x: 0, z: 0 });
   const stopUser = useRef(onStopUser);
   /** 지난 프레임에 안내 중이었는지(끝나면 제자리로 돌려 놓음) */
@@ -85,7 +85,7 @@ export function Npc({ onStopUser }: NpcProps) {
     let brain = INITIAL_NPC_STATE;
     const timer = window.setInterval(() => {
       const state = useGridStore.getState();
-      // 보이거나 재생되는 화면이 한도를 넘었을 때만 나섬(Phase 17h, lib/npc의 sentinelLoad). 끌 화면도 그런 화면만
+      // 보이거나 재생되는 화면이 한도를 넘었을 때만 나섬(lib/npc의 sentinelLoad). 끌 화면도 그런 화면만
       const seen = sentinelLoad(state.load);
       const shown = selectThumbnailsShown(state);
       const step = stepNpc(brain, {
@@ -125,13 +125,13 @@ export function Npc({ onStopUser }: NpcProps) {
   }, [at]);
 
   useFrame(({ camera }, delta) => {
-    // 안내(Phase 13c): 워프해 있지 않으면 7b에서는 캐릭터 옆(오르는 길 쪽)으로 걸어가고, 탈출 중에는 사람들을 이끔
+    // 안내: 워프해 있지 않으면 7b에서는 캐릭터 옆(오르는 길 쪽)으로 걸어가고, 탈출 중에는 사람들을 이끔
     const store = useGridStore.getState();
     const guiding = at === null && activeWorld.mode === "future" && store.era.progress >= NOISE_START;
     let walking = 0;
     let face: number | null = null;
     let hidden = false;
-    /** 차단기를 가리키는 줄을 말하는 중(Phase 17f): 캐릭터 대신 차단기를 봄 */
+    /** 차단기를 가리키는 줄을 말하는 중: 캐릭터 대신 차단기를 봄 */
     const pointing = guiding && store.escape === "idle" && store.npcTalking && store.guideSay?.point === true;
     if (guiding) {
       const current = pose.current;
@@ -139,16 +139,16 @@ export function Npc({ onStopUser }: NpcProps) {
       let lift = 0;
       if (store.escape === "idle") {
         aside.current.x = aside.current.z = 0;
-        // 차단기 가리키기(Phase 17f): 가리키는 줄을 말하는 동안은 걷지 않고 제자리에서 차단기(CutBox) 쪽으로 돌아 Point.
-        // 앞장서 걷기(Phase 15b의 leadRoute)는 느리고 따라가기 어려워 뺐고, 길은 차단기 위의 빛기둥과 화면 끝 화살표(GuideMarker)가 알림
+        // 차단기 가리키기: 가리키는 줄을 말하는 동안은 걷지 않고 제자리에서 차단기(CutBox) 쪽으로 돌아 Point.
+        // 앞장서 걷기(예전 leadRoute)는 느리고 따라가기 어려워 뺐고, 길은 차단기 위의 빛기둥과 화면 끝 화살표(GuideMarker)가 알림
         goal = pointing ? { x: current.x, z: current.z, yaw: Math.atan2(CUT_POINT.x - current.x, CUT_POINT.z - current.z) } : guideSpot(playerBody, STAIRS);
         lift = groundAt(current.x, current.z);
       } else {
-        // 탈출(Phase 14a): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 더미의 틈에서 솟아 나와 낮은 곳으로 돌아 땅의 자리 앞까지.
+        // 탈출: 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 더미의 틈에서 솟아 나와 낮은 곳으로 돌아 땅의 자리 앞까지.
         // 자리는 E만의 함수라 그대로 씀(걸어 따라가지 않음). 나오기 전에는 숨김
         const lead = escapeLeadSpot(escapeSignals.elapsed);
         hidden = store.escape === "running" && !lead.visible;
-        // 옆걸음(Phase 15a): 이끄는 길이 캐릭터 곁을 지나면 그리는 자리만 옆으로 비킴(길·시각은 E의 함수 그대로)
+        // 옆걸음: 이끄는 길이 캐릭터 곁을 지나면 그리는 자리만 옆으로 비킴(길·시각은 E의 함수 그대로)
         const aim = lead.walking ? sidestep(lead, playerBody, { x: Math.sin(lead.yaw), z: Math.cos(lead.yaw) }) : { dx: 0, dz: 0 };
         const reducedStep = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const follow = reducedStep ? 1 : 1 - Math.exp(-BUMP.sidestep.rate * Math.min(delta, 0.1));
@@ -194,7 +194,7 @@ export function Npc({ onStopUser }: NpcProps) {
     const said = store.guideSay;
     gesture.current = said ? { name: said.gesture, at: said.at, talking: store.npcTalking } : null;
     const { x, y, z, yaw } = pose.current;
-    // 캐릭터와 부딪히는 원기둥(Phase 15a): 미래 세계에서 보일 때만(홀 시기는 지금처럼 부딪히지 않음)
+    // 캐릭터와 부딪히는 원기둥: 미래 세계에서 보일 때만(홀 시기는 지금처럼 부딪히지 않음)
     Object.assign(moverSignals.guide, { x, y, z, active: activeWorld.mode === "future" && !hidden });
     const body = figure.current;
     if (body) {
@@ -203,7 +203,7 @@ export function Npc({ onStopUser }: NpcProps) {
       // 제자리에서는 가까이 온 사용자 쪽으로 몸을 돌립니다. TV 옆에서는 그 TV를 봅니다. 안내 중에는 가는 쪽이나 오르는 길을 봅니다.
       const dx = playerBody.x - x;
       const dz = playerBody.z - z;
-      // 말하는 동안(Phase 15b)은 걷지 않으면 캐릭터를 마주 봄. 차단기를 가리키는 줄이면 차단기 쪽(face = goal.yaw, Phase 17f)
+      // 말하는 동안은 걷지 않으면 캐릭터를 마주 봄. 차단기를 가리키는 줄이면 차단기 쪽(face = goal.yaw)
       const talkingNow = store.npcTalking && walking < 0.2 && !pointing;
       const facing = talkingNow ? Math.atan2(dx, dz) : (face ?? (at === null && Math.hypot(dx, dz) < TURN_RANGE ? Math.atan2(dx, dz) : yaw));
       const turn = Math.atan2(Math.sin(facing - body.rotation.y), Math.cos(facing - body.rotation.y));
@@ -246,7 +246,7 @@ export function Npc({ onStopUser }: NpcProps) {
           </mesh>
         </group>
         {/* 대답: 말풍선(흰 판과 꼬리) 안에 점 세 개 */}
-        {/* 말풍선(Phase 15b): 캔버스 위 DOM. 줌인·Full·YouTube 플레이어가 떠 있을 때는 내리고(globals.css·PLAYER_GUARD), z-index는 캔버스(8,388,635) 위·암전 막(16,777,272) 아래 */}
+        {/* 말풍선: 캔버스 위 DOM. 줌인·Full·YouTube 플레이어가 떠 있을 때는 내리고(globals.css·PLAYER_GUARD), z-index는 캔버스(8,388,635) 위·암전 막(16,777,272) 아래 */}
         {talking && say && !focused && (
           <group position={[0, GUIDE_BUBBLE.height - CHARACTER.height, 0]}>
             <Html zIndexRange={[16777270, 16777260]} pointerEvents="none" wrapperClass="guide-bubble-anchor">
@@ -254,7 +254,7 @@ export function Npc({ onStopUser }: NpcProps) {
                 {say.text}
               </p>
             </Html>
-            {/* <Html>이 붙으며 비운 캔버스의 z-index를 되돌림. 없으면 화면 DOM이 탑 앞으로 올라옴(Phase 17a, canvasLayer) */}
+            {/* <Html>이 붙으며 비운 캔버스의 z-index를 되돌림. 없으면 화면 DOM이 탑 앞으로 올라옴(canvasLayer) */}
             <CanvasLayerGuard />
           </group>
         )}

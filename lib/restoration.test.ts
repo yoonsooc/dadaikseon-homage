@@ -51,7 +51,7 @@ const at = (id: string, l: number) => span(id).start + (span(id).end - span(id).
 const built = (p: number) => PARTS.filter((part) => scaffoldAmount(part, restoreAt(p).build) >= 1).length;
 const present = (p: number) => PARTS.filter((part) => scaffoldAmount(part, restoreAt(p).build) > 0).length;
 
-test("LCD 266대 = 옥개·수직봉 6인치 60 + 5층 10인치 156 + 4층 윗면 10인치 50(시나리오 4절의 [추정] 경계)", () => {
+test("LCD 266대 = 옥개·수직봉 6인치 60 + 5층 10인치 156 + 4층 윗면 10인치 50([추정] 경계)", () => {
   const lcd = layout.units.filter(isLcdUnit);
   assert.equal(lcd.length, 266);
   assert.equal(lcd.filter((u) => u.size === 6).length, 60);

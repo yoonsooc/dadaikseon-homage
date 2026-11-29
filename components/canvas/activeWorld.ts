@@ -28,7 +28,7 @@ const HALL_WORLD = {
   withRamp: true,
 };
 
-// 미래 세계: 홀 벽·천장과 나선 경사로가 모두 사라진 열린 바닥입니다(경사로를 남기지 않음, Phase 13a 뒤 사용자 결정).
+// 미래 세계: 홀 벽·천장과 나선 경사로가 모두 사라진 열린 바닥입니다(경사로를 남기지 않음, 사용자 결정).
 // 걷는 경계는 반지름 44m입니다.
 const FUTURE_WORLD = {
   colliders: WORLD_COLLIDERS as readonly Collider[],
@@ -47,7 +47,7 @@ export function enterWorld(mode: WorldMode): void {
 
 /**
  * 탈출로 탑이 무너진 뒤의 바탕 충돌체: 필드 TV(WORLD_COLLIDERS의 앞쪽)와 받침의 단. 탑의 원기둥·디딤돌 대신 무너진 더미가 들어가고,
- * 받침은 남습니다(Phase 17a: 전에는 받침도 함께 빠져 무너진 뒤 받침 속을 걸었음).
+ * 받침은 남습니다(전에는 받침도 함께 빠져 무너진 뒤 받침 속을 걸었음).
  */
 const DOWN_COLLIDERS = collapsedColliders(WORLD_COLLIDERS.slice(0, FIELD_TVS.length), TOWER_PLINTH);
 /** 쓰러진 TV를 고르는 반지름(m): 걷기와 추적 카메라(약 6.6m 뒤)의 가림이 쓰는 거리 */

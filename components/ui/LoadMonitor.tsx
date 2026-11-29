@@ -48,7 +48,7 @@ const sceneKey = (state: SceneSource) => {
  *   통계와 스토어 갱신은 0.5초마다 합니다.
  * - CPU pressure: PressureObserver("cpu"). 지원하는 브라우저(Chromium)에서만.
  * - JS 힙: performance.memory. 역시 Chromium에서만.
- * - 스트림 수: 스토어의 streamSince 가운데 영상이 실제로 보이거나 재생되는 화면만(Phase 17h, lib/load의 liveStreamCount).
+ * - 스트림 수: 스토어의 streamSince 가운데 영상이 실제로 보이거나 재생되는 화면만(lib/load의 liveStreamCount).
  *   7c 질문·탈출 중·뒤에는 어떤 신호로도 초과를 알리지 않습니다(loadMuted → 강제 calm). 바뀌면 다음 주기를 기다리지 않고 바로 다시 평가합니다.
  *
  * 문서가 숨겨졌거나 포커스가 없으면 프레임과 pressure는 "지금 잴 수 없음"으로 빠집니다. 브라우저가 그런 창의
@@ -113,7 +113,7 @@ export function LoadMonitor() {
         pressure: active ? pressure : null,
         heapRatio: heap && heap.jsHeapSizeLimit > 0 ? heap.usedJSHeapSize / heap.jsHeapSizeLimit : null,
         // 7b ③ 과잉: 장면이 일부러 넘치게 하는 노이즈 비율(진행률의 함수, lib/noise). 기기 등급과 상관없습니다.
-        // 탈출 결말(Phase 13c) 중과 끝난 뒤에는 신호가 끊겨 0
+        // 탈출 결말 중과 끝난 뒤에는 신호가 끊겨 0
         noise: muted ? 0 : noiseAt(state.era.progress, "desktop").load,
         force: sceneLoadForce(state.loadForce, scene),
       };

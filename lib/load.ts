@@ -130,7 +130,7 @@ export function parseLoadForce(value: string | null | undefined): LoadForce | nu
   return value === "over" || value === "calm" ? value : null;
 }
 
-/** 부하가 보는 장면의 모습(Phase 17h): 시기 진행률, 탈출 단계, 지금 YouTube 화면이 그대로 보이는지(components/canvas/youtubeGate의 selectThumbnailsShown) */
+/** 부하가 보는 장면의 모습: 시기 진행률, 탈출 단계, 지금 YouTube 화면이 그대로 보이는지(components/canvas/youtubeGate의 selectThumbnailsShown) */
 export interface LoadScene {
   progress: number;
   escape: "idle" | "running" | "done";
@@ -139,7 +139,7 @@ export interface LoadScene {
 }
 
 /**
- * 장면이 꺼진 동안인지(Phase 17h): 7c 질문(모든 화면이 꺼진 그림으로 덮임)과 탈출 결말 중·뒤. 이때는 어떤 신호로도 초과를 알리지 않습니다.
+ * 장면이 꺼진 동안인지: 7c 질문(모든 화면이 꺼진 그림으로 덮임)과 탈출 결말 중·뒤. 이때는 어떤 신호로도 초과를 알리지 않습니다.
  * 화면이 하나도 켜져 있지 않은데 "Overload"와 GUIDE의 "화면을 끌게요"가 나오지 않게 하려는 것입니다.
  */
 export function loadMuted(scene: Pick<LoadScene, "progress" | "escape">, quietStart: number = QUIET_START): boolean {
@@ -147,7 +147,7 @@ export function loadMuted(scene: Pick<LoadScene, "progress" | "escape">, quietSt
 }
 
 /**
- * 부하·HUD Live에 세는 스트림 수(Phase 17h): 영상이 실제로 보이거나 재생되는 화면만. 스토어의 streamSince는 방문자가 켠 TV를 그대로
+ * 부하·HUD Live에 세는 스트림 수: 영상이 실제로 보이거나 재생되는 화면만. 스토어의 streamSince는 방문자가 켠 TV를 그대로
  * 들고 있지만(7c는 화면을 덮기만 하고 스토어를 건드리지 않음), 효과·7c·탈출·캡처 모드로 우리 그림으로 바뀌었거나 덮인 화면은 재생하지 않으므로 0입니다.
  */
 export function liveStreamCount(streamSince: Readonly<Record<string, number>>, scene: LoadScene, quietStart: number = QUIET_START): number {
@@ -330,7 +330,7 @@ export function createFrameTracker(config: FrameConfig = LOAD.frame): FrameTrack
 export interface LoadState {
   /** 신호별 비율의 최댓값. 1이 한도이고 HUD에는 백분율로 나옵니다. */
   score: number;
-  /** 노이즈(장면의 연출)를 뺀 실제 부하의 점수. NPC가 이것만 봅니다(Phase 13c, lib/npc의 npcLoad). 없으면 score */
+  /** 노이즈(장면의 연출)를 뺀 실제 부하의 점수. NPC가 이것만 봅니다(lib/npc의 npcLoad). 없으면 score */
   realScore?: number;
   /** 초과 상태인지. 히스테리시스가 적용된 값이라 점수가 1 아래로 내려와도 한동안 true입니다. */
   over: boolean;

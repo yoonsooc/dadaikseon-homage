@@ -1,4 +1,4 @@
-// 오른쪽 시기 진행 표시(레일)의 지금 자리와 스크롤 안내(Phase 17e). DOM·React에 기대지 않는 순수 함수라 node --test로 검증합니다.
+// 오른쪽 시기 진행 표시(레일)의 지금 자리와 스크롤 안내. DOM·React에 기대지 않는 순수 함수라 node --test로 검증합니다.
 // 레일을 그리고 안내를 켜고 끄는 쪽은 components/ui/EraScroll.tsx입니다.
 
 import type { EraSegmentId } from "../config/era.ts";

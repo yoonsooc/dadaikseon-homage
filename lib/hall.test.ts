@@ -35,7 +35,7 @@ test("경사로: 2.5바퀴에 15m, 기울기 약 7%, 바닥(0m)에서 시작", (
   assert.ok(Math.abs(rampHeightAt(RAMP_SWEEP) - 15) < 1e-9);
   const slope = RAMP.rise / (RAMP_SWEEP * MID);
   assert.ok(slope > 0.065 && slope < 0.075, `기울기 ${slope}`);
-  // 폭 4.5m라 바깥 끝이 홀 벽(16m)에 붙음(Phase 13a, 사용자 결정). 안쪽 끝은 11.5m 그대로
+  // 폭 4.5m라 바깥 끝이 홀 벽(16m)에 붙음(사용자 결정). 안쪽 끝은 11.5m 그대로
   assert.equal(RAMP_OUTER, HALL.wallRadius);
   assert.equal(RAMP.innerRadius, 11.5);
   // 시작 방위의 sweep은 0, 한 바퀴 돌면 6m 위에 다음 바퀴
@@ -208,7 +208,7 @@ test("경사로 판 위에 선 몸만 경사로 위로 칩니다", () => {
   assert.ok(!standsOnRamp(5, 5, 0), "띠 밖");
 });
 
-// 사용자 보고(Phase 16 뒤): 회랑을 따라 W만 누르고 오르면 시점이 흔들리며 몇 단계로 당겨짐. CameraRig와 같은 순서로 20초를 흉내 냅니다.
+// 사용자 보고: 회랑을 따라 W만 누르고 오르면 시점이 흔들리며 몇 단계로 당겨짐. CameraRig와 같은 순서로 20초를 흉내 냅니다.
 test("경사로를 W만 눌러 오르는 20초 동안 카메라가 튀지 않고 벽·경사로 안에 들지 않으며, 캐릭터는 위로 오릅니다", () => {
   const dt = 1 / 60;
   const start = onRamp(0.05, RAMP.innerRadius + RAMP.width / 2);
@@ -216,7 +216,7 @@ test("경사로를 W만 눌러 오르는 20초 동안 카메라가 튀지 않고
   const view = { yaw: Math.atan2(start.x, start.z) + Math.PI / 2, pitch: FOLLOW_CAMERA.pitch };
   let clear: ClearState = { value: 1, held: 1, hold: 0 };
   const slide = (pivot: { x: number; y: number; z: number }, desired: { x: number; y: number; z: number }) =>
-    slideInside(pivot, desired, HALL.wallRadius - FOLLOW_SMOOTH.wall.inset, FOLLOW_SMOOTH.wall.maxSwing);
+    slideInside(pivot, desired, HALL.wallRadius - FOLLOW_SMOOTH.wall.inset, FOLLOW_SMOOTH.wall.maxSwing, FOLLOW_SMOOTH.wall.blend);
   let last: number | null = null;
   let jumps = 0;
   let nearest = Infinity;

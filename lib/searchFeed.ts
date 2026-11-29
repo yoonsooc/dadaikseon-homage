@@ -1,4 +1,4 @@
-// 빌드 때 검색(Phase 17b, docs/feed-worker.md 0단계)의 순수 계산. 네트워크·파일은 lib/trends.ts가 맡고, 여기는 node --test로 검증합니다.
+// 빌드 때 검색(docs/feed-worker.md 0단계)의 순수 계산. 네트워크·파일은 lib/trends.ts가 맡고, 여기는 node --test로 검증합니다.
 // search.list(검색어마다) → videos.list(status, snippet, 50개씩)로 아동용·임베드 여부를 받아, 받은 차례를 바꾸지 않고 이어 붙입니다.
 // node --test로 검증하므로 config/trends.ts와 lib/videoFeed.ts 말고는 import하지 않습니다.
 import type { TrendVideo } from "../config/trends.ts";
@@ -11,13 +11,13 @@ export const VIDEOS_BATCH = 50;
 
 /**
  * 캐시 파일의 판 번호. 모양이나 거르는 규칙을 바꾸면 올립니다(다른 판의 캐시는 쓰지 않고 새로 받음).
- * 2(Phase 17c): 아동용 영상을 더는 빼지 않으므로, 아동용을 뺀 채 저장된 1판 캐시를 버리고 다시 받습니다.
+ * 2: 아동용 영상을 더는 빼지 않으므로, 아동용을 뺀 채 저장된 1판 캐시를 버리고 다시 받습니다.
  */
 export const SEARCH_CACHE_VERSION = 2;
 
 /** 화면과 개인정보처리방침 판에 적는 전체 출처 이름: "검색어 'A' · 'B'의 결과". 검색어를 그대로 적고 꼬리표를 달지 않습니다. */
 /**
- * 빌드 때 쓸 검색어(Phase 17b 뒤): 환경 변수 VIDEO_QUERIES가 있으면 "|"(또는 줄바꿈)로 나눠 앞뒤 공백을 지우고, 빈 것·겹친 것을 빼고,
+ * 빌드 때 쓸 검색어: 환경 변수 VIDEO_QUERIES가 있으면 "|"(또는 줄바꿈)로 나눠 앞뒤 공백을 지우고, 빈 것·겹친 것을 빼고,
  * 글자 수가 maxLength를 넘는 것은 자르고, 앞에서 max개까지만 씁니다(검색어 하나에 할당량 100). 남는 것이 없으면 기본값(fallback).
  * 코드를 고치지 않고 GitHub Actions 변수나 Pages 빌드 변수로 검색어를 바꾸기 위한 것입니다.
  */
@@ -79,7 +79,7 @@ interface ApiVideo {
 /**
  * 검색 결과 ID(받은 차례)를 videos.list 응답(여러 번 나눠 받은 것)과 맞춰 화면에 쓸 수 있는 영상만 남깁니다.
  * 임베드할 수 없거나(`embeddable` true가 아님) 공개가 아니면 뺍니다. videos.list에 없는 ID(지워진 영상 등)도 뺍니다.
- * 아동용(`madeForKids` true)은 Phase 17c부터 빼지 않고 그 값을 적어 둡니다(조회는 정책 III.E.4.j로 계속 함, 재생은 lib/youtubePolicy).
+ * 아동용(`madeForKids` true)은 빼지 않고 그 값을 적어 둡니다(조회는 정책 III.E.4.j로 계속 함, 재생은 lib/youtubePolicy).
  * 아동용 여부가 없으면 null로 두고(조회하지 못한 영상이라 플레이어를 띄우지 않음), 차례는 바꾸지 않습니다.
  * 제목은 videos.list의 snippet에서 씁니다(search.list의 제목은 HTML 이스케이프가 되어 옵니다).
  */

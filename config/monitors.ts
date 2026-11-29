@@ -14,7 +14,7 @@ export interface MonitorConfig {
   defaultVideoId: string; // 영상 TV의 기본 유튜브 영상 ID(gradient TV는 Feed URL로 영상을 지정하기 전까지 쓰지 않음)
   accentColor: string;    // HUD 및 반사광 포인트 컬러
   focusDistance: number;  // 줌인할 때 카메라가 화면 정면에서 떨어지는 거리
-  /** 이 TV가 속한 묶음(FIELD_CLUSTERS의 id, Phase 16b) */
+  /** 이 TV가 속한 묶음(FIELD_CLUSTERS의 id) */
   cluster?: string;
 }
 
@@ -45,7 +45,7 @@ export const SCREEN_CENTER: [number, number, number] = [
 ];
 
 /**
- * 필드 TV의 낮은 받침(Phase 16b). 묶음의 TV마다 하나씩, 섀시 발자국보다 margin(m)씩 넓은 높이 height(m)의 판이고 TV는 그 위에 섭니다.
+ * 필드 TV의 낮은 받침. 묶음의 TV마다 하나씩, 섀시 발자국보다 margin(m)씩 넓은 높이 height(m)의 판이고 TV는 그 위에 섭니다.
  * 받침은 TV의 충돌 상자 안쪽과 거의 같아 따로 충돌체를 두지 않습니다(TV 상자가 막음). 높이를 올려도 윗면은 더블점프(약 1.3m) 안입니다.
  */
 export const FIELD_STAND = { height: 0.12, margin: 0.08 } as const;
@@ -76,7 +76,7 @@ export interface FieldClusterConfig {
 /** 묶음 안의 배치: 양옆 TV의 가로 간격(m, 사이로 걸어 지날 수 있게)과 바깥쪽으로 물러난 거리(m, 얕은 호) */
 export const FIELD_CLUSTER_LAYOUT = { spread: 2.3, setback: 0.4 } as const;
 
-// 필드 TV(Phase 16b에 다시 묶음). 전에는 여섯 대가 시작 지점 앞과 반지름 약 20m 둘레에 한 대씩 흩어져 있어 눈에 띄지 않았습니다.
+// 필드 TV(다시 묶음). 전에는 여섯 대가 시작 지점 앞과 반지름 약 20m 둘레에 한 대씩 흩어져 있어 눈에 띄지 않았습니다.
 // 이제 세 대씩 묶음 셋이 받침(바깥 끝 약 12.4m) 둘레를 120°마다 둘러서고, 묶음의 화면은 받침 둘레의 걷는 길(반지름 12.8m, 받침 바로 밖)을 봅니다.
 // 탑을 한 바퀴 돌면 묶음 셋을 차례로 지나고, 묶음 앞에 서면 가운데의 YouTube 화면과 양옆의 gradient 화면이 함께 보입니다.
 // - 가운데 TV는 원작 홀 벽(16m) 밖에 서야 해서 radius는 18m입니다(홀 시기의 인트로 경로가 필드 TV를 지나지 않음, lib/intro.test).

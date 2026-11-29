@@ -195,7 +195,7 @@ test("카메라 시선이 막히면 막히기 전까지만 물러난다", () => 
   assert.equal(clearFraction(head, { x: 0, y: 2.4, z: 4 }, [{ ...wall, yMax: 0.9 }]), 1);
 });
 
-// ---------- Phase 15b: 디딤 턱(step 표시)을 걸어서 올라서기 ----------
+// ---------- 디딤 턱(step 표시)을 걸어서 올라서기 ----------
 
 const STEP_LOW: Collider = { kind: "cylinder", x: 0, z: 0, radius: 2, yMin: 0, yMax: 0.25, step: true };
 

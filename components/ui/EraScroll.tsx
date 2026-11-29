@@ -56,9 +56,9 @@ function scrollBehavior(): ScrollBehavior {
  * - 불러오는 동안·인트로 중(stage가 ready가 아님)과 TV에 줌인·Full인 동안에는 페이지 스크롤을 잠급니다(<html data-scroll>).
  * - 접속하면 맨 위에서 시작합니다(브라우저의 스크롤 복원을 끔). 검증용 `?era=0.9`는 조작 단계가 되면 그 진행률로 바로 옮깁니다.
  * - 오른쪽에 1988·2003·2018·2022·미래 눈금이 있는 진행 표시를 그립니다. 눈금을 누르면 그 시기로 스크롤합니다.
- *   Phase 17e: 지나온 쪽은 강조색, 남은 쪽은 흐린 선이고, 지금 자리 표식(.era-head-dot, Phase 17g부터 빨간 화살표)이 shown을 따라 눈금 사이에서도 이어서
+ *   지나온 쪽은 강조색, 남은 쪽은 흐린 선이고, 지금 자리 표식(.era-head-dot, 빨간 화살표)이 shown을 따라 눈금 사이에서도 이어서
  *   움직입니다(lib/eraRail의 railState). 지나온 눈금에는 data-passed를 붙입니다.
- * - 스크롤 안내(Phase 17e): 레일 옆의 작은 "스크롤 ↓ 시기 이동"(터치는 "밀어 올려 시기 이동"). 처음 온 방문자에게 보이고, 조금
+ * - 스크롤 안내: 레일 옆의 작은 "스크롤 ↓ 시기 이동"(터치는 "밀어 올려 시기 이동"). 처음 온 방문자에게 보이고, 조금
  *   스크롤하면 숨고 localStorage에 기억하며, 스크롤 없이 한동안 있으면 다시 보입니다(lib/eraRail의 stepScrollHint).
  */
 export function EraScroll() {

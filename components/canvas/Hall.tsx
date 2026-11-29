@@ -70,7 +70,7 @@ export function applyPlaster(t: SurfaceTextures, m: MeshStandardMaterial, spanU:
 }
 
 export function Hall() {
-  // 표면(Phase 14b): 바닥은 테라초 마름모 타일, 벽·천장은 뿜칠 미장(그림은 캔버스, 굴곡·거칠기·큰 얼룩은 공용 KTX2)
+  // 표면: 바닥은 테라초 마름모 타일, 벽·천장은 뿜칠 미장(그림은 캔버스, 굴곡·거칠기·큰 얼룩은 공용 KTX2)
   const wallMap = useMemo(() => hallPlaster("wall"), []);
   const ceilingMap = useMemo(() => hallPlaster("ceiling"), []);
   const floorMap = useMemo(() => {
@@ -124,7 +124,7 @@ export function Hall() {
   const skyColor = useMemo(() => new Color(HALL_LOOK.skylight), []);
   useFrame(({ scene }) => {
     const k = eraLight.factor;
-    // 바닥 타일의 반사(환경맵, Phase 13c)
+    // 바닥 타일의 반사(환경맵)
     applyEnvReflection(floor.current, scene.environmentIntensity, HALL_REFLECT.floor.gain);
     const lampMaterial = lamps.current?.material as MeshBasicMaterial | undefined;
     // 둥근 조명은 홀 조명에 따라 켜지고 꺼지고, 천창은 바깥 빛이라 덜 어두워집니다. 미래 전환에서 홀 조명이 꺼지면(0.3) 조명은 완전히 꺼진 색

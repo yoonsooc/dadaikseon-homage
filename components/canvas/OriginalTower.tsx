@@ -204,12 +204,12 @@ export function OriginalTower({ atlas }: { atlas: GradientAtlas }) {
   useEffect(() => {
     let alive = true;
     // LCD는 없어도 탑은 그립니다(그때 위쪽 266대는 브라운관 그대로).
-    // 미래 탑의 2026 화면·안테나(Phase 13d, 합쳐 약 0.6MB)도 이 단계에서 받아 둡니다. 불러오기 화면 뒤의 셰이더 미리 만들기(compileAsync)가
+    // 미래 탑의 2026 화면·안테나(합쳐 약 0.6MB)도 이 단계에서 받아 둡니다. 불러오기 화면 뒤의 셰이더 미리 만들기(compileAsync)가
     // 그 재질까지 덮게 하려는 것이고, 못 받아도 탑은 옛 섀시·원뿔로 그립니다(받은 결과는 panelBodies·Antenna가 같은 약속에서 씀).
     const extras = Promise.all([
       loadPanelModels(gl).catch((error: unknown) => console.error("[tower] 2026 화면 모델을 불러오지 못했습니다", error)),
       loadAntennaModel(gl).catch((error: unknown) => console.error("[tower] 안테나 모델을 불러오지 못했습니다", error)),
-      // 바닥·경사로·벽·밟는 상자의 표면 텍스처(Phase 14b, 약 0.9MB, 휴대폰 약 0.2MB)도 같은 단계에서: 미리 만들기가 그 재질까지 덮게
+      // 바닥·경사로·벽·밟는 상자의 표면 텍스처(약 0.9MB, 휴대폰 약 0.2MB)도 같은 단계에서: 미리 만들기가 그 재질까지 덮게
       loadSurfaceTextures(gl),
     ]);
     Promise.all([loadCrtModels(gl), loadLcdModels(gl).catch((error: unknown) => (console.error("[tower] LCD 모델을 불러오지 못했습니다", error), null)), extras])

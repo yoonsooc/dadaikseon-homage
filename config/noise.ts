@@ -1,9 +1,9 @@
 // 7b 노이즈의 세 장면(① 증식, ② 필터 버블, ③ 과잉)과 7c 질문의 값. 계산은 lib/noise.ts·lib/crowd.ts(순수 함수와 테스트),
 // 그리기는 components/canvas/Noise.tsx·TowerNoise.tsx·Sky.tsx, 물리는 NoisePhysics.tsx(Rapier, 지연 로드)입니다.
-// 시각(l)은 7b 구간 안의 진행(0~1, 진행률 0.70~0.92)입니다. 앞 장면은 사라지지 않고 쌓입니다(「다다익선 오마주 시나리오」 2절 7b).
+// 시각(l)은 7b 구간 안의 진행(0~1, 진행률 0.70~0.92)입니다. 앞 장면은 사라지지 않고 쌓입니다.
 // 모든 값은 직접 보고 고른 [추정]입니다. node --test에서도 불러오므로 다른 모듈을 import하지 않습니다.
 
-/** 기기 등급. 휴대폰(굵은 포인터)은 무리·블록·복제 수를 줄입니다(Phase 12의 phone 등급과 같은 판정). */
+/** 기기 등급. 휴대폰(굵은 포인터)은 무리·블록·복제 수를 줄입니다(복원의 phone 등급과 같은 판정). */
 export type NoiseLevel = "desktop" | "phone";
 
 export const NOISE = {
@@ -20,11 +20,11 @@ export const NOISE = {
     pool: { desktop: 24, phone: 8 },
     /** 봇 키(m)에 곱하는 배율의 범위. 모델은 0.62m */
     scale: [0.9, 1.12] as const,
-    /** 걷는 빠르기 상한(m/s). 캐릭터가 걷는 3.2m/s보다 느려 언제든 뚫고 걸어 나갈 수 있습니다(시나리오 3절). 모델의 달리기는 1.9m/s */
+    /** 걷는 빠르기 상한(m/s). 캐릭터가 걷는 3.2m/s보다 느려 언제든 뚫고 걸어 나갈 수 있습니다. 모델의 달리기는 1.9m/s */
     maxSpeed: 1.7,
     /** 빠르기를 바꾸는 가속(m/s²) */
     accel: 5,
-    /** 서로 떨어지려는 거리(m, 몸 폭 0.26m)와 세기. Phase 13c에서 0.36 → 0.5(한 마리씩 읽히게) */
+    /** 서로 떨어지려는 거리(m, 몸 폭 0.26m)와 세기. 0.36 → 0.5로 늘림(한 마리씩 읽히게) */
     separation: 0.5,
     separationStrength: 14,
     /** 캐릭터 둘레를 비워 두는 반지름(m). 이 안에 들어온 봇은 바로 밀려납니다(캐릭터가 밀어냄) */
@@ -33,7 +33,7 @@ export const NOISE = {
     arrive: 1.0,
     /** 공간 해시 칸(m) */
     cell: 0.5,
-    /** 봇이 나오는 곳(Phase 16c): 다섯째마다 하늘의 오류 화면, 나머지는 탑의 오류 화면(lib/screenBots의 botSource) */
+    /** 봇이 나오는 곳: 다섯째마다 하늘의 오류 화면, 나머지는 탑의 오류 화면(lib/screenBots의 botSource) */
     skyEvery: 5,
     /** setCrowdSize의 기본 한도: 한 번에 이보다 많이 태어나면 burst(테스트·다른 호출용). 장면(Noise.tsx)은 아래 jump로 고릅니다 */
     burst: 12,
@@ -47,13 +47,13 @@ export const NOISE = {
     /** 몸이 이보다 느리면 서 있는 자세(m/s) */
     idleSpeed: 0.22,
     /**
-     * 카메라 쪽 부채꼴(Phase 13c): 캐릭터에서 카메라 쪽으로 reach(m) 안, 사이각 cos 이상이면 옆으로 비킴(세기 strength × 최고 빠르기).
+     * 카메라 쪽 부채꼴: 캐릭터에서 카메라 쪽으로 reach(m) 안, 사이각 cos 이상이면 옆으로 비킴(세기 strength × 최고 빠르기).
      * 0.82 무렵 640마리가 화면 아래를 자갈 더미처럼 메우던 것을 풀어 캐릭터와 둘레의 봇이 한 마리씩 읽히게 합니다. [추정]
      */
     viewCone: { reach: 7.5, cos: 0.8, strength: 8 },
   },
   /**
-   * ① 오류 화면과 화면에서 나오는 봇(Phase 16c, 7b 문과 하늘 판을 대신함). 계산은 lib/screenBots.ts, 그림은 components/canvas/errorScreens.ts.
+   * ① 오류 화면과 화면에서 나오는 봇(7b 문과 하늘 판을 대신함). 계산은 lib/screenBots.ts, 그림은 components/canvas/errorScreens.ts.
    * 7b가 시작하면(l 0, 썸네일은 이미 꺼져 gradient) 화면이 하나씩 우리 오류 그림으로 바뀝니다. 화면 i가 바뀌는 l은 고정 난수의 차례(rank)로
    * start + span × (rank / (n − 1))^(1 / curve)이고(앞쪽은 드문드문, 뒤로 갈수록 촘촘), 봇이 나올 수 있는 화면(낮은 단)은 key에 bias를 곱해 먼저 바뀝니다.
    */
@@ -80,7 +80,7 @@ export const NOISE = {
     /** 하늘 화면: 고르는 조건(탑 축에서 수평 거리 상한 m, 화면이 탑 쪽을 보는 정도 cos의 하한), 면 위 흩어짐(폭·높이의 몫) */
     sky: { maxRadius: 80, facing: 0.2, spread: 0.3, push: { seconds: 0.9, from: -0.4, to: 1.4 } },
     /**
-     * 하늘에서 나오는 봇의 키 배율: 화면 높이에서 scale배(폭 12~26m 화면에서 0.6m 봇은 60m 밖에서 몇 px라 보이지 않음, Phase 16c 브라우저 확인)이고
+     * 하늘에서 나오는 봇의 키 배율: 화면 높이에서 scale배(폭 12~26m 화면에서 0.6m 봇은 60m 밖에서 몇 px라 보이지 않음, 브라우저 확인)이고
      * 내려오며 1배로 줄어 땅에 닿을 때는 다른 봇과 같습니다. [추정]
      */
     skyScale: 4,

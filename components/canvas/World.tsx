@@ -46,7 +46,7 @@ function createGridTexture(): CanvasTexture {
 
 /**
  * 바닥과 걸을 수 있는 영역의 경계 표시. 바닥 색은 낮에 밝고 밤에 어둡습니다(palette.ground를 재질 색으로 곱함).
- * Phase 14b: 연마한 콘크리트 판석(한 장 = 격자 한 칸 2m, 밝은 줄눈). 알베도 8m·노멀 2m·거칠기 5.7m·큰 얼룩(aoMap) 47m를 겹쳐
+ * 연마한 콘크리트 판석(한 장 = 격자 한 칸 2m, 밝은 줄눈). 알베도 8m·노멀 2m·거칠기 5.7m·큰 얼룩(aoMap) 47m를 겹쳐
  * 반복이 눈에 띄지 않게 하고, 거칠기와 얼룩이 환경 반사를 자리마다 다르게 끊습니다(config/surface.ts).
  */
 export function World({ palette }: { palette: SkyPalette }) {

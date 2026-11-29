@@ -59,7 +59,7 @@ export function SceneLoader({ gradients, feed }: { gradients: GradientSet; feed:
   return (
     // 부하가 임계값을 넘으면 배경에 붉은 층이 얹힙니다(globals.css). 장면의 안개색은 SceneRoot가 맞춥니다.
     <div className="studio-backdrop fixed inset-0 z-0" data-load={over ? "over" : undefined}>
-      {/* 탈출 결말의 새벽 하늘(Phase 13d-3). 캔버스 뒤에 깔리고 불투명도는 <html>의 --dawn(Noise가 씀)입니다. */}
+      {/* 탈출 결말의 새벽 하늘. 캔버스 뒤에 깔리고 불투명도는 <html>의 --dawn(Noise가 씀)입니다. */}
       <div className="escape-dawn" aria-hidden="true" />
       <SceneBoundary>
         <SceneRoot gradients={gradients} trends={trends} />

@@ -12,7 +12,7 @@
 // - 경사로 난간의 가로 파이프(노란 클램프): 그 높이의 띠가 덮이면 장막에서 난간까지 뻗습니다.
 // - 5c: 벽 TV 일부를 떼어 비계의 통로 칸으로 빼내 팰릿에 내려놓았다가(나르는 길 → 떨어짐 → 쌓임) 다시 답니다. 팰릿 위 TV는 화면이 탑을 봅니다.
 //   위쪽 266대는 브라운관이 빠지고 LCD가 들어옵니다.
-// - 충돌(시나리오 3절): 발판만 설 수 있는 면이고 나머지(파이프, 장막, 팰릿, LCD)는 보이기만 합니다. 발판이 사라지면 그 위의 캐릭터는 떨어집니다.
+// - 충돌: 발판만 설 수 있는 면이고 나머지(파이프, 장막, 팰릿, LCD)는 보이기만 합니다. 발판이 사라지면 그 위의 캐릭터는 떨어집니다.
 
 import { RAMP } from "../config/hall.ts";
 import { CRT_SPECS, type CrtSize } from "../config/originalTower.ts";
@@ -385,7 +385,7 @@ export function tieAmount(tie: Pick<RampTie, "band">, bands: readonly number[]):
 
 /**
  * 위쪽 266대(LCD로 바뀜): 옥개와 수직봉의 6인치 60대 + 5층의 10인치 156대(벽 144 + 윗면 12) + 4층 윗면의 10인치 50대.
- * 시나리오 4절의 나눔이고 경계는 [추정]입니다(자료에 확인되지 않음). 이 나눔이면 266대가 정확히 맞습니다.
+ * 「다다익선 오마주 시나리오」의 나눔이고 경계는 [추정]입니다(자료에 확인되지 않음). 이 나눔이면 266대가 정확히 맞습니다.
  */
 export function isLcdUnit(unit: Pick<TowerUnit, "size" | "tier" | "part">): boolean {
   return unit.size === 6 || unit.tier === 4 || (unit.tier === 3 && unit.part === "top");
@@ -705,7 +705,7 @@ export function deckBuilt(d: number, bay: number, build: number): boolean {
 
 /**
  * (x, z)에 반지름 bodyRadius인 몸이 있을 때 겹치는 비계 발판(설 수 있는 면, lib/hall의 Solid와 같은 꼴). 파이프·난간·장막은 보이기만 하므로
- * 넣지 않습니다(시나리오 3절의 얇은 물체). 발판마다 그 반지름 범위(deckSpan, 계단을 닫는 늘어난 발판 포함)만 봅니다.
+ * 넣지 않습니다(얇은 물체). 발판마다 그 반지름 범위(deckSpan, 계단을 닫는 늘어난 발판 포함)만 봅니다.
  * 발판 사이 높이는 층고 1.85m라 바닥에서는 그 아래로 걸어 다닐 수 있고, 갇히는 곳이 없습니다.
  */
 export function scaffoldSolids(x: number, z: number, bodyRadius: number, progress: number): Solid[] {

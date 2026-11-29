@@ -1,4 +1,4 @@
-// 7c 질문 판의 최소화·되살리기 움직임(Phase 17h). 판이 줄어들며 "질문 보기" 버튼 자리로 가서 사라지므로 방문자가 버튼의 자리를 봅니다.
+// 7c 질문 판의 최소화·되살리기 움직임. 판이 줄어들며 "질문 보기" 버튼 자리로 가서 사라지므로 방문자가 버튼의 자리를 봅니다.
 // 순수 계산이라 node --test로 검증합니다(DOM 측정은 components/ui/EraFinalToggle이 하고 여기에는 사각형만 넘김).
 import { ERA_FINAL_MOTION } from "../config/era.ts";
 

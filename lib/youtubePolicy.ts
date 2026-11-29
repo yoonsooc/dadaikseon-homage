@@ -1,9 +1,9 @@
-// YouTube API 서비스 정책에 맞추는 판정(Phase 14e). 화면 컴포넌트는 이 함수들의 답만 따릅니다.
+// YouTube API 서비스 정책에 맞추는 판정. 화면 컴포넌트는 이 함수들의 답만 따릅니다.
 // - 썸네일은 고치지 않고 보여 준다: 노이즈·깨기·꺼짐·탈출·미래 장면처럼 화면에 효과가 걸리는 동안에는
 //   YouTube 화면을 우리 그림(gradient)으로 먼저 바꾼다(mayShowThumbnail, substituteTile).
 // - 플레이어는 한 번에 하나, 줌인한 TV에서만, 아동용 여부를 조회한 영상만, 화면에 200×200px 이상일 때만 띄운다(playbackAllowed).
-//   붙여 넣은 영상은 영상 확인 서버가 상태를 조회했고 임베드할 수 있을 때만 "조회한 영상"이 된다(checkedEmbedAllowed, Phase 17d).
-//   아동용 영상도 Phase 17c부터 띄운다: 사이트에 추적·분석·광고가 없고 플레이어는 youtube-nocookie.com이다. 조회(정책 III.E.4.j)는 그대로 한다.
+//   붙여 넣은 영상은 영상 확인 서버가 상태를 조회했고 임베드할 수 있을 때만 "조회한 영상"이 된다(checkedEmbedAllowed).
+//   아동용 영상도 띄운다: 사이트에 추적·분석·광고가 없고 플레이어는 youtube-nocookie.com이다. 조회(정책 III.E.4.j)는 그대로 한다.
 // node --test로 검증하므로 상대 경로 .ts만 import합니다.
 import { NOISE_START } from "./noise.ts";
 
@@ -25,12 +25,12 @@ export function mayShowThumbnail(effects: ThumbnailEffects, noiseStart: number =
   return effects.progress < noiseStart && effects.shift === "idle" && effects.escape === "idle";
 }
 
-/** 캡처 모드를 켜는 주소 인자 이름과 값(Phase 17g): `?youtube=off` */
+/** 캡처 모드를 켜는 주소 인자 이름과 값: `?youtube=off` */
 export const YOUTUBE_CAPTURE_PARAM = "youtube";
 const CAPTURE_OFF_VALUES = new Set(["off", "0", "false", "no"]);
 
 /**
- * 홍보용 캡처 모드인지(Phase 17g). 주소 인자 `youtube=off`(0·false·no도)이면 true입니다. 이때는 YouTube 썸네일·플레이어·로고·
+ * 홍보용 캡처 모드인지. 주소 인자 `youtube=off`(0·false·no도)이면 true입니다. 이때는 YouTube 썸네일·플레이어·로고·
  * YouTube 고지를 하나도 띄우지 않고, 모든 YouTube 화면을 효과 구간과 같은 우리 gradient 판(substituteTile)으로 바꿉니다.
  * 홍보용 스크린숏·영상이 다른 게시자의 썸네일을 YouTube 밖으로 옮기지 않게 하려는 것입니다. 주소 인자는 클라이언트에서만 읽습니다.
  */
@@ -57,20 +57,20 @@ export function youtubeVisible(input: YouTubeVisibility, noiseStart: number = NO
 
 /**
  * 플레이어(iframe)를 띄워도 되는 영상인지: 아동용 여부를 빌드 때 조회한 영상(true·false)만. 조회하지 못한 영상(null·undefined,
- * 붙여 넣은 주소 포함)은 띄우지 않습니다. 아동용(true)도 띄웁니다(Phase 17c): 사이트가 추적·분석·광고를 하지 않고 youtube-nocookie.com으로 넣기 때문입니다.
+ * 붙여 넣은 주소 포함)은 띄우지 않습니다. 아동용(true)도 띄웁니다: 사이트가 추적·분석·광고를 하지 않고 youtube-nocookie.com으로 넣기 때문입니다.
  */
 export function embedAllowed(madeForKids: boolean | null | undefined): boolean {
   return typeof madeForKids === "boolean";
 }
 
-/** 영상 확인 서버(workers/video-check)가 알려 준 붙여 넣은 영상의 상태(Phase 17d). 모르면 null */
+/** 영상 확인 서버(workers/video-check)가 알려 준 붙여 넣은 영상의 상태. 모르면 null */
 export interface VideoStatus {
   madeForKids: boolean | null;
   embeddable: boolean | null;
 }
 
 /**
- * 붙여 넣은 영상(빌드 목록에 없는 영상)을 플레이어로 띄워도 되는지(Phase 17d): 서버가 상태를 조회했고(아동용 여부가 true·false,
+ * 붙여 넣은 영상(빌드 목록에 없는 영상)을 플레이어로 띄워도 되는지: 서버가 상태를 조회했고(아동용 여부가 true·false,
  * 정책 III.E.4.j) 임베드할 수 있다고 답했을 때만. 상한·실패·찾지 못함(null)이나 임베드 불가(false)는 썸네일과 YouTube 링크만입니다.
  * 빌드 목록의 영상은 빌드 때 임베드할 수 없는 것을 이미 뺐으므로 embedAllowed만 봅니다.
  */
@@ -107,7 +107,7 @@ export interface PlaybackInput {
   streaming: boolean;
   /** 지금 썸네일을 그대로 보여도 되는지(mayShowThumbnail) */
   thumbnails: boolean;
-  /** 영상의 아동용 여부(조회하지 못했으면 null). true·false 모두 재생하고 null만 막습니다(Phase 17c). */
+  /** 영상의 아동용 여부(조회하지 못했으면 null). true·false 모두 재생하고 null만 막습니다. */
   madeForKids: boolean | null | undefined;
   /** 화면에 그려지는 크기가 최소 크기를 넘는지(playerFits) */
   fits: boolean;

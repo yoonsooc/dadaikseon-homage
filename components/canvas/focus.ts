@@ -43,7 +43,7 @@ export function focusView(size: { width: number; height: number }): FocusView {
   return { width: size.width, height: size.height };
 }
 
-/** 이 화면의 추적 카메라 세로 시야각(도). 세로 화면은 조금 넓습니다(lib/camera의 followFov, Phase 16b). 줌인한 동안에도 같은 값을 씁니다. */
+/** 이 화면의 추적 카메라 세로 시야각(도). 세로 화면은 조금 넓습니다(lib/camera의 followFov). 줌인한 동안에도 같은 값을 씁니다. */
 export function viewFov(size: { width: number; height: number }): number {
   return followFov(size.width / Math.max(1, size.height), FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
 }

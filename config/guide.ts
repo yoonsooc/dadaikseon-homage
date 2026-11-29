@@ -1,9 +1,9 @@
-// GUIDE의 대사와 손짓(Phase 15b, 초안 docs/guide-lines-draft.md). 사용자가 나중에 다듬을 글이라 값만 둡니다.
+// GUIDE의 대사와 손짓(초안 docs/guide-lines-draft.md). 사용자가 나중에 다듬을 글이라 값만 둡니다.
 // 상황(topic)마다 줄의 목록이고, GUIDE 가까이에서 C를 누를 때마다 한 줄씩 넘어갑니다(마지막 줄은 다시 누르면 되풀이).
 // 상황을 고르는 규칙과 줄 번호는 lib/guide.ts(guideTopic, advanceTalk)가 정합니다.
 // - text: 말풍선과 HUD 한 줄 안내(GUIDE — “…”)에 같은 글이 뜹니다. 짧게 씁니다(휴대폰에서 두 줄 안).
 // - gesture: 그 줄을 말하며 하는 손짓. Wave(손 흔들기)·Point(가리키기)·Beckon(손짓으로 부르기)은 한 번, Talk(말하기)는 말풍선이 떠 있는 동안 되풀이.
-// - point: true인 줄은 GUIDE가 제자리에서 안테나 밑 차단기(CutBox) 쪽으로 돌아 가리킵니다(Phase 17f: 앞장서 걷지 않음).
+// - point: true인 줄은 GUIDE가 제자리에서 안테나 밑 차단기(CutBox) 쪽으로 돌아 가리킵니다(앞장서 걷지 않음).
 //   GUIDE는 꼭대기까지 함께 가지 않으므로, 봇이 나올 때(7b)와 불이 꺼졌을 때(7c) 꼭대기로 올라가 신호를 끊어 달라고 부탁합니다.
 //   그 줄부터 차단기 위의 빛기둥과 화면 끝 화살표(GUIDE_MARK)가 켜지고, 끊거나 7b 앞으로 되감으면 꺼집니다(lib/guide의 markerShown).
 // 이 파일은 node --test에서도 그대로 불러오므로 다른 모듈을 import하지 않습니다.
@@ -67,7 +67,7 @@ export const GUIDE_LINES = {
 export type GuideTopic = keyof typeof GUIDE_LINES;
 
 /**
- * 차단기 표시(Phase 17f): GUIDE가 가리키는 줄부터 끊을 때까지(또는 7b 앞으로 되감을 때까지) 안테나 밑 차단기(CutBox)를 알립니다.
+ * 차단기 표시: GUIDE가 가리키는 줄부터 끊을 때까지(또는 7b 앞으로 되감을 때까지) 안테나 밑 차단기(CutBox)를 알립니다.
  * - 빛기둥: 차단기 위로 선 가는 세로 기둥(내장 meshBasicMaterial, 더하기 섞기, 안개 끔). 땅에서도 보이게 높이 height(m).
  *   밝기는 pulseHz로 천천히 숨 쉬듯(깜빡임 3Hz 이하), 동작 줄이기에서는 base 그대로 멈춤.
  * - 고리: 차단기 둘레 바닥에 얇은 고리 하나(같은 재질).
@@ -87,7 +87,7 @@ export const GUIDE_MARK = {
 /** 말할 때 몸을 캐릭터 쪽으로 돌리는 빠르기(1/s) */
 export const GUIDE_FACE_RATE = 6;
 
-/** 말풍선(Phase 15b). 캔버스 위 DOM(drei <Html>)이고 머리 위 이 높이(m)에 뜹니다 */
+/** 말풍선. 캔버스 위 DOM(drei <Html>)이고 머리 위 이 높이(m)에 뜹니다 */
 export const GUIDE_BUBBLE = {
   height: 1.32,
   /** 떠 있는 시간(ms) = max(NPC.speechMs, baseMs + 글자 수 × msPerChar). 한국어 한 줄을 읽을 만큼 */

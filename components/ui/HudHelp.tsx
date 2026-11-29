@@ -12,7 +12,7 @@ import { NOISE_START, QUIET_START } from "@/lib/noise";
 import { canControl, selectMode, useGridStore } from "@/lib/store";
 import { findTv } from "@/lib/tvs";
 
-// Phase 13c의 친절한 HUD 조각: 지금 할 수 있는 일을 한 줄로 알리는 안내 줄, 길게 누르기의 둥근 게이지, 봇 점령의 잠금 알림,
+// 친절한 HUD 조각: 지금 할 수 있는 일을 한 줄로 알리는 안내 줄, 길게 누르기의 둥근 게이지, 봇 점령의 잠금 알림,
 // 처음 온 터치 방문자의 손짓 안내 세 장. 판정은 lib/hint(순수 함수), 저장은 lib/hudPrefs(localStorage를 try/catch로).
 
 /** 터치(굵은 포인터)가 주 입력인지. 처음 그릴 때는 false(정적 HTML과 같음)이고 붙은 뒤 실제 값으로 바꿉니다. */
@@ -51,7 +51,7 @@ function useHint(touch: boolean): Hint | null {
 export function ContextHint({ touch }: { touch: boolean }) {
   const hint = useHint(touch);
   const [fresh, setFresh] = useState(false);
-  // 터치 기기에서는 같은 안내가 몇 초 떠 있으면 숨깁니다(Phase 16b, lib/touchHud의 hintVisible). 안내가 바뀌면 다시 뜹니다.
+  // 터치 기기에서는 같은 안내가 몇 초 떠 있으면 숨깁니다(lib/touchHud의 hintVisible). 안내가 바뀌면 다시 뜹니다.
   const [stale, setStale] = useState<string | null>(null);
   useEffect(() => {
     const id = hint?.id ?? null;

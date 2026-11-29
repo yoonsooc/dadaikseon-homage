@@ -13,7 +13,7 @@ export interface Interactable {
   /** 어느 쪽에서든 고를 수 있는 대상(NPC). 화면처럼 "앞"이 따로 없어 앞쪽 판정을 건너뜁니다. */
   anySide?: boolean;
   /**
-   * 말 걸기 대상(GUIDE, Phase 17a): 거리·높이·바라봄 판정을 통과하면 더 가까운 TV가 있어도 이것을 고릅니다.
+   * 말 걸기 대상(GUIDE): 거리·높이·바라봄 판정을 통과하면 더 가까운 TV가 있어도 이것을 고릅니다.
    * GUIDE는 TV 옆으로 찾아와 서므로(줌인 옆자리·앞장서기) 거리로만 겨루면 바로 옆의 TV에 C를 빼앗깁니다.
    */
   priority?: boolean;
@@ -35,7 +35,7 @@ export interface InteractionTuning {
  *
  * 타워처럼 같은 자리에 화면이 위아래로 쌓여 있으면 눈높이에 가장 가까운 줄을 고릅니다
  * (가까운 정도를 높이 차이까지 넣은 3차원 거리로 비교합니다).
- * 말 걸기 대상(priority, GUIDE)이 판정을 통과하면 거리와 상관없이 그것이 먼저입니다(Phase 17a).
+ * 말 걸기 대상(priority, GUIDE)이 판정을 통과하면 거리와 상관없이 그것이 먼저입니다.
  */
 export function pickInteractable(
   player: { x: number; z: number; yaw: number; y?: number },

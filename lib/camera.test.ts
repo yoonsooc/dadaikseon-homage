@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, FIELD_CLUSTERS, INITIAL_MONITORS, SCREEN_CENTER, clusterViewPoint } from "../config/monitors.ts";
+import { HALL } from "../config/hall.ts";
 import { TOWER } from "../config/tower.ts";
 import { CHARACTER, FOLLOW_CAMERA, FOLLOW_SMOOTH, TOUCH_HUD, WORLD } from "../config/world.ts";
 import {
@@ -24,7 +25,7 @@ const HEAD_TOP = 1.05;
 /** 넓은 화면과, 추적 카메라가 가장 멀리 물러나는 세로 화면(components/canvas/focus.ts의 FOLLOW_MAX_PULLBACK) */
 const PULLBACKS = [1, 1.5];
 
-// 필드 TV 묶음(Phase 16b)의 가운데 TV와, 받침 둘레의 걷는 길에서 그 묶음을 바라보는 자리. 전에는 미래 세계의 시작 지점(WORLD.spawn) 정면에
+// 필드 TV 묶음의 가운데 TV와, 받침 둘레의 걷는 길에서 그 묶음을 바라보는 자리. 전에는 미래 세계의 시작 지점(WORLD.spawn) 정면에
 // 한 대(FLD_01)가 서 있었지만 TV를 묶음으로 다시 세우며 그 자리가 없어져, 같은 구도 검사를 "묶음을 바라보는 자리에 선 캐릭터"로 옮겼습니다.
 const FRONT_CLUSTER = FIELD_CLUSTERS[0];
 const FRONT_TV = INITIAL_MONITORS.find((monitor) => monitor.id === FRONT_CLUSTER.members.find((member) => member.slot === 0)!.id)!;
@@ -246,7 +247,7 @@ test("넓힌 세로 화면에서도 시작 구도가 지켜진다: 발과 타워
 });
 
 
-// 경사로 카메라 흔들림(Phase 16 뒤): 막힘 비율은 빠르게 당기되 한 프레임에 붙지 않고, 번갈아 막혀도 들락날락하지 않습니다.
+// 경사로 카메라 흔들림: 막힘 비율은 빠르게 당기되 한 프레임에 붙지 않고, 번갈아 막혀도 들락날락하지 않습니다.
 const FRAME = 1 / 60;
 const TUNE = FOLLOW_SMOOTH.clear;
 
@@ -308,6 +309,38 @@ test("벽 밖으로 나갈 자리는 같은 거리를 지킨 채 벽을 따라 �
   const back = slideInside(pivot, { x: 22.26, y: 2.4, z: 0 }, radius, 0.52);
   const turned = Math.abs(wrapAngle(Math.atan2(back.x - pivot.x, back.z - pivot.z) - Math.PI / 2));
   assert.ok(Math.abs(turned - 0.52) < 1e-6, `상한 ${turned}`);
+});
+
+test("벽을 등지고 탑을 볼 때 시점이 바깥 방향을 가로질러도 카메라가 왼쪽 끝 ↔ 오른쪽 끝으로 건너뛰지 않습니다", () => {
+  // 원작 홀에서 탑과 벽 사이의 캐릭터가 탑을 보면 카메라 자리가 바로 뒤(벽 너머)라, 비낄 쪽이 옆 성분의 부호로만 정해지면
+  // 아주 작은 흔들림에 한 프레임 사이 약 2 × maxSwing을 건너뛰었습니다(탑이 화면 오른쪽 ↔ 왼쪽으로 튐).
+  const radius = HALL.wallRadius - FOLLOW_SMOOTH.wall.inset;
+  const pivot = { x: 13, y: 1.45, z: 0 };
+  const back = 6.5;
+  const at = (yaw: number, blend: number) =>
+    slideInside(pivot, { x: pivot.x + Math.sin(yaw) * back, y: 2.4, z: pivot.z + Math.cos(yaw) * back }, radius, FOLLOW_SMOOTH.wall.maxSwing, blend);
+  const outward = Math.PI / 2; // +x(바깥) 방향
+  const step = 0.001;
+  const largestStep = (blend: number) => {
+    let prev = at(outward - 0.4, blend);
+    let largest = 0;
+    for (let yaw = outward - 0.4 + step; yaw <= outward + 0.4; yaw += step) {
+      const next = at(yaw, blend);
+      largest = Math.max(largest, Math.hypot(next.x - prev.x, next.z - prev.z));
+      prev = next;
+    }
+    return largest;
+  };
+  assert.ok(largestStep(0) > 3, "섞지 않으면 건너뜀(옛 동작)");
+  const smooth = largestStep(FOLLOW_SMOOTH.wall.blend);
+  // 시점 0.001rad마다 카메라가 움직이는 거리. 6.5m 둘레를 그대로 돌 때(약 0.0065m)의 몇 배 안
+  assert.ok(smooth < 0.05, `가장 큰 한 걸음 ${smooth}`);
+  // 바깥 방향 바로 뒤면 비끼지 않고 같은 방향으로 벽 안쪽까지 당김
+  const straight = at(outward, FOLLOW_SMOOTH.wall.blend);
+  assert.ok(Math.abs(straight.z) < 1e-9 && Math.abs(Math.hypot(straight.x, straight.z) - radius) < 1e-6);
+  // 옆 성분이 섞는 폭보다 크면 예전처럼 비껴 선 자리 그대로
+  const wide = outward + 0.6;
+  assert.deepEqual(at(wide, FOLLOW_SMOOTH.wall.blend), at(wide, 0));
 });
 
 const TRAVEL = FOLLOW_SMOOTH.travel;

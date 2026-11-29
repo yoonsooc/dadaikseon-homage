@@ -68,7 +68,7 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
   // 영상 썸네일(포스터)은 DOM이라 항상 붙여 두고, 꺼진 화면과 gradient는 줌인했을 때만 DOM으로 바꿉니다.
   const dom = screen !== undefined && (focused || screen.kind === "youtube");
   const osd = useMemo<ScreenOsd>(() => ({ codeName: config.codeName, label: config.label }), [config]);
-  // 효과가 걸리는 동안(7c 꺼짐 등) YouTube 화면 대신 보여 줄 우리 gradient 판(Phase 14e)
+  // 효과가 걸리는 동안(7c 꺼짐 등) YouTube 화면 대신 보여 줄 우리 gradient 판
   const thumbnails = useThumbnailsShown();
   const substitute = useMemo<ScreenLook | undefined>(() => {
     const tile = substituteTile(tv.id, atlas.tileIds.filter((id) => id !== STATIC_TILE));

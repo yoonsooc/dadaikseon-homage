@@ -24,7 +24,7 @@ import {
 
 const BREAK = 0.33;
 
-test("조각 수: 데스크톱 150~300개(시나리오 6절), 휴대폰은 더 적음. 벽은 홀 벽 높이·둘레를 덮음", () => {
+test("조각 수: 데스크톱 150~300개, 휴대폰은 더 적음. 벽은 홀 벽 높이·둘레를 덮음", () => {
   const desktop = chunkLayout("desktop");
   const phone = chunkLayout("phone");
   assert.ok(desktop.length >= 150 && desktop.length <= 300, `데스크톱 ${desktop.length}`);
@@ -79,7 +79,7 @@ test("무너지는 차례: 천장 고리 넷이 차례로(고리마다 카메라
     const rest = list.filter((e) => azimuthGap(e.c.yaw, camera) >= COLLAPSE.rings.sector);
     assert.ok(Math.max(...inSector.map((e) => e.t)) < Math.min(...rest.map((e) => e.t)), `고리 ${ring} 부채꼴`);
   }
-  // 벽: 천장 다음. 먼 자리 방위의 부채꼴이 먼저 다 떨어지고(Phase 14c, 물러나는 카메라와 탑 사이), 그 밖은 반대쪽이 먼저이며
+  // 벽: 천장 다음. 먼 자리 방위의 부채꼴이 먼저 다 떨어지고(물러나는 카메라와 탑 사이), 그 밖은 반대쪽이 먼저이며
   // 부채꼴 가장자리 옆이 마지막. 같은 줄에서는 위가 먼저
   const wall = entries.filter((e) => e.c.kind === "wall");
   assert.ok(Math.min(...wall.map((e) => e.t)) > ringMean(1));

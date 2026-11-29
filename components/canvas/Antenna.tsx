@@ -11,7 +11,7 @@ import { CHASSIS } from "./crtGeometry";
 import { breakSignals } from "./escapeSignals";
 import { loadAntennaModel, type AntennaModel } from "./models";
 
-// 꼭대기의 안테나(Phase 13d, 첨탑을 바꿈). 원본 10m를 TOWER.antenna.scale(0.8)배로 세운 8m이고, 차단기(CutBox, 모델의 +Z)가 마지막 계단이
+// 꼭대기의 안테나(첨탑을 바꿈). 원본 10m를 TOWER.antenna.scale(0.8)배로 세운 8m이고, 차단기(CutBox, 모델의 +Z)가 마지막 계단이
 // 올라서는 방위를 봅니다. 드로 콜 넷: 합친 몸, 레버, 신호등(초록), 비컨(빨강, 옛 전구를 대신하는 꼭대기 불).
 // - 차단기 앞에서 X를 길게 누르는 동안(스토어 breakable === "antenna") 레버가 게이지만큼 내려가고 신호등이 흐려지며, 끊으면(escape가 idle이 아님)
 //   레버가 다 내려간 채 신호등이 꺼집니다. 7b 앞으로 되감아 escape가 idle로 돌아오면 다시 올라오고 켜집니다(lib/panels의 leverAngle·signalLevel).

@@ -1,4 +1,4 @@
-// 차단기 표시(Phase 17f)의 프레임 값. GuideMarker(캔버스)가 매 프레임 쓰고 HUD의 화면 끝 화살표(components/ui/GuideArrow)가 읽습니다.
+// 차단기 표시의 프레임 값. GuideMarker(캔버스)가 매 프레임 쓰고 HUD의 화면 끝 화살표(components/ui/GuideArrow)가 읽습니다.
 // HUD에서도 가져오므로 다른 장면 모듈을 import하지 않습니다.
 
 export const guideSignals = {

@@ -88,7 +88,7 @@ export function chunkLayout(level: CollapseLevel = "desktop"): Chunk[] {
     for (let s = 0; s < count; s++) {
       const yaw = ((s + 0.5 + (ring % 2) * 0.5) / count) * TAU;
       // 첫 고리의 안쪽 끝: 부채꼴 양 끝과 가운데에서 천창 가장자리까지의 거리 가운데 가장 가까운 것. 가운데 값만 쓰면 모서리 쪽 조각의
-      // 양옆이 천창 가장자리에 닿지 않아 세모난 틈으로 하늘이 보였습니다(Phase 13a 다듬기에서 발견).
+      // 양옆이 천창 가장자리에 닿지 않아 세모난 틈으로 하늘이 보였습니다.
       const step = Math.PI / count;
       const inner = ring === 0 ? Math.min(squareEdge(half, yaw - step), squareEdge(half, yaw), squareEdge(half, yaw + step)) : COLLAPSE.ringRadii[ring - 1];
       const mid = (inner + outer) / 2;

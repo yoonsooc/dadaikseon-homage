@@ -159,7 +159,7 @@ export function Collapse() {
   const dust = useRef<Array<InstancedMesh | null>>(Array.from({ length: DUST_LEVELS }, () => null));
   const shaft = useRef<Mesh>(null);
   const chunkMap = useMemo(() => {
-    // 매끈한 벽·천장(Hall)과 같은 미장 그림(Phase 14b). 조각 면 하나(UV 0~1)가 그림의 noiseRepeat만큼을 덮습니다.
+    // 매끈한 벽·천장(Hall)과 같은 미장 그림. 조각 면 하나(UV 0~1)가 그림의 noiseRepeat만큼을 덮습니다.
     const texture = hallPlaster("chunk");
     texture.repeat.set(COLLAPSE.noiseRepeat[0], COLLAPSE.noiseRepeat[1]);
     return texture;

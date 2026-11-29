@@ -1,4 +1,4 @@
-// 표면 질감(Phase 14b)의 순수 계산: 기기 등급별 텍스처 고르기, 반복 수, 마름모 타일의 칸, 밟는 상자의 uv1 칸.
+// 표면 질감의 순수 계산: 기기 등급별 텍스처 고르기, 반복 수, 마름모 타일의 칸, 밟는 상자의 uv1 칸.
 // 값은 config/surface.ts에 있고, 그리는 쪽은 components/canvas/surfaces.ts·World·Hall·Ramp·panelBodies입니다.
 
 import { SURFACE, SURFACE_FILES } from "../config/surface.ts";

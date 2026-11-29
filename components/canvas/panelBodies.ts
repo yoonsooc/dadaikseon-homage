@@ -12,7 +12,7 @@ import { BODY_FRONT_Z, OUTER_HEIGHT, OUTER_WIDTH } from "./crtGeometry";
 import { loadPanelModels, type PanelModels } from "./models";
 import { loadSurfaceTextures, type SurfaceTextures } from "./surfaces";
 
-// 미래 탑의 2026 화면 몸(Phase 13d). 그림 자리(0.96 × 0.72m, 섀시 로컬의 SCREEN_CENTER)는 그대로 두고 그 둘레에 Fable의 5mm 베젤 패널을 맞춥니다.
+// 미래 탑의 2026 화면 몸. 그림 자리(0.96 × 0.72m, 섀시 로컬의 SCREEN_CENTER)는 그대로 두고 그 둘레에 Fable의 5mm 베젤 패널을 맞춥니다.
 // 화면 그림·덮개·번짐·DOM 화면·7b 겹·깨짐·미래 전환의 화면 판이 모두 이 자리를 쓰므로 바꾸지 않습니다(lib/panels의 panelFit).
 // 몸은 셋: flat(평면 패널), curved(1800R 곡면 패널), block(디딤돌·내민 큰 TV·7b 복제·탈출의 더미처럼 밟고 서는 것: 옛 섀시 크기의 상자 앞에 평면 패널).
 // block의 상자는 충돌 상자(섀시 크기)와 같은 높이라 그 위에 선 캐릭터의 발이 뜨지 않습니다. 셋 다 은색 트림 시트 재질 하나를 쓰고, 흑연색은
@@ -24,7 +24,7 @@ export interface TowerBodies {
   block: BufferGeometry;
   material: MeshStandardMaterial;
   /**
-   * 밟는 상자(block)의 은색 재질(Phase 14b): material의 복제에 노멀·거칠기·AO만 몸 아틀라스(uv1)로 바꿈. 옆면은 도장 금속, 윗면은 닳은 미끄럼 방지 결.
+   * 밟는 상자(block)의 은색 재질: material의 복제에 노멀·거칠기·AO만 몸 아틀라스(uv1)로 바꿈. 옆면은 도장 금속, 윗면은 닳은 미끄럼 방지 결.
    * 색·금속도·AO는 트림 시트(uv) 그대로라 앞 패널은 예전 모습이고, 표면 텍스처가 없으면 material과 같은 모습입니다.
    */
   blockMaterial: MeshStandardMaterial;
@@ -65,7 +65,7 @@ function backUv(geometry: BufferGeometry): [number, number] {
 
 /**
  * 밟는 상자: 옛 디딤돌 섀시의 본체 자리(폭·높이 × 0.985, 깊이 bodyDepth, 앞면 BODY_FRONT_Z)에 평면 패널을 붙임.
- * uv1(Phase 14b): 상자의 면은 몸 아틀라스의 칸(윗면 B, 나머지 A), 패널은 평평한 칸 C의 한 점(lib/surface의 casingUv)
+ * uv1: 상자의 면은 몸 아틀라스의 칸(윗면 B, 나머지 A), 패널은 평평한 칸 C의 한 점(lib/surface의 casingUv)
  */
 function blockGeometry(panel: BufferGeometry): BufferGeometry {
   const box = new BoxGeometry(OUTER_WIDTH * 0.985, OUTER_HEIGHT * 0.985, CRT.bodyDepth).toNonIndexed();
@@ -192,7 +192,7 @@ export function useTowerBodies(): TowerBodies | null {
 }
 
 /** InstancedMesh의 지오메트리·재질을 2026 몸으로 바꿉니다(인스턴스 행렬·수는 그대로). 경계 구도 다시 구합니다. */
-// ---------- 포인터 판정(Phase 16a) ----------
+// ---------- 포인터 판정 ----------
 // 2026 패널의 몸은 그림 자리가 뚫린 테두리(5mm 베젤)라, 화면을 누른 광선이 몸을 지나 뒤의 속 기둥(포인터를 막는 묶음)에 먼저 닿아
 // 탑 TV를 누를 수 없었습니다(옛 CRT 섀시는 화면 뒤가 막힌 상자). 그림을 그리는 화면 묶음은 TV마다 묶음이 바뀌어 판정을 달지 않으므로,
 // 몸 묶음의 레이캐스트만 몸 + 그림 자리를 덮는 상자(lib/panels의 panelHitBox)로 바꿉니다. 그리는 지오메트리·드로 콜은 그대로입니다.

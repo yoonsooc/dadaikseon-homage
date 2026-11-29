@@ -1,4 +1,4 @@
-// 터치 기기의 HUD 판정(Phase 16b): 어떤 HUD를 어디에 둘지, 조작 버튼이 흐려지는 때, 한 줄 안내가 숨는 때, 장면을 톡 친 것인지.
+// 터치 기기의 HUD 판정: 어떤 HUD를 어디에 둘지, 조작 버튼이 흐려지는 때, 한 줄 안내가 숨는 때, 장면을 톡 친 것인지.
 // 값은 config/world.ts의 TOUCH_HUD, 켜고 끄는 기능은 config/features.ts입니다.
 
 export interface HudPlacementInput {
@@ -10,7 +10,7 @@ export interface HudPlacementInput {
 
 /**
  * HUD 항목이 놓이는 곳: 화면 띠(bar), 보이는 버튼 없이 키로만(keyboard), 없음(hidden).
- * Phase 17c에서 오른쪽 위의 Menu 버튼을 없애 "메뉴 안" 자리는 더 없습니다.
+ * 오른쪽 위의 Menu 버튼을 없애 "메뉴 안" 자리는 더 없습니다.
  */
 export type HudSlot = "bar" | "keyboard" | "hidden";
 
@@ -19,31 +19,31 @@ export interface HudPlacement {
   wordmark: "full" | "mark";
   /** 사이트 이름 아래의 한 줄 소개 */
   tagline: boolean;
-  /** 상태 정보 켜고 끄기. 버튼 없이 I 키로만 엽니다(Phase 17c). */
+  /** 상태 정보 켜고 끄기. 버튼 없이 I 키로만 엽니다. */
   status: HudSlot;
   /** 키 안내 켜고 끄기(K). 터치 기기에는 키 안내가 없습니다. */
   keys: HudSlot;
-  /** 개인정보처리방침·YouTube 약관 링크. YouTube 정책상 늘 보여야 하므로 어느 기기에서도 화면 띠(로고 아래 작은 글자)입니다(Phase 17c). */
+  /** 개인정보처리방침·YouTube 약관 링크. YouTube 정책상 늘 보여야 하므로 어느 기기에서도 화면 띠(로고 아래 작은 글자)입니다. */
   legal: HudSlot;
   /**
-   * TV 빠른 목록(Monitors·TV TOWER). 보이는 버튼 없이 M 키와, 키보드로 포커스하면 나타나는 건너뛰기 버튼으로 엽니다(Phase 17c).
+   * TV 빠른 목록(Monitors·TV TOWER). 보이는 버튼 없이 M 키와, 키보드로 포커스하면 나타나는 건너뛰기 버튼으로 엽니다.
    * 3D 조작 없이 TV에 닿는 길이라 DOM에는 늘 있습니다.
    */
   tvList: HudSlot;
   /** 손짓 안내 다시 보기. 터치 기기에만 있는 안내라 터치에서는 화면 띠의 작은 "?" 버튼, 데스크톱에서는 없음(키 안내 K가 그 몫) */
   help: HudSlot;
-  /** Feed URL 버튼(줌인한 TV의 조작 띠, "영상 주소로 화면 바꾸기", Phase 17d) */
+  /** Feed URL 버튼(줌인한 TV의 조작 띠, "영상 주소로 화면 바꾸기") */
   feedUrl: HudSlot;
   /** 시기 진행 막대: 데스크톱은 눈금 다섯에 글자 다섯, 터치는 가는 선에 지금 시기 글자만 */
   rail: "full" | "thin";
   /**
-   * YouTube 로고(출처 표시). 썸네일이 보이는 동안 늘 화면 띠에 있어야 하므로(YouTube API 정책, Phase 14e) 어느 기기에서도 메뉴로 넣지 않습니다.
+   * YouTube 로고(출처 표시). 썸네일이 보이는 동안 늘 화면 띠에 있어야 하므로(YouTube API 정책) 어느 기기에서도 메뉴로 넣지 않습니다.
    */
   youtubeMark: "bar";
 }
 
 /**
- * 기기에 따라 HUD 항목을 어디에 둘지. Phase 17c부터 메뉴 버튼이 없어, 부차적인 것은 키로만 열거나(상태 정보 I, TV 목록 M)
+ * 기기에 따라 HUD 항목을 어디에 둘지. 메뉴 버튼이 없어, 부차적인 것은 키로만 열거나(상태 정보 I, TV 목록 M)
  * 터치 기기에서는 뺍니다. 약관·개인정보 링크는 두 기기 모두 화면 띠에 남습니다.
  */
 export function hudPlacement({ touch, pasteUrl }: HudPlacementInput): HudPlacement {

@@ -30,7 +30,7 @@ const POOL_INNER = 0.9;
 /** 웅덩이의 최소 세기. 낮에도(palette.floorPool 약 0.1) 묶음 자리가 바닥에 보이게 합니다. */
 const POOL_FLOOR = 0.3;
 
-/** 묶음마다: 가운데(TV 자리의 평균, 바닥)와 웅덩이 색(가운데 TV의 강조색). YouTube 그림의 색은 쓰지 않습니다(그림에 효과를 걸지 않음, Phase 14e). */
+/** 묶음마다: 가운데(TV 자리의 평균, 바닥)와 웅덩이 색(가운데 TV의 강조색). YouTube 그림의 색은 쓰지 않습니다(그림에 효과를 걸지 않음). */
 const CLUSTER_POOLS = FIELD_CLUSTERS.map((cluster) => {
   const members = INITIAL_MONITORS.filter((monitor) => monitor.cluster === cluster.id);
   const x = members.reduce((sum, monitor) => sum + monitor.position[0], 0) / members.length;
@@ -113,7 +113,7 @@ function Stands() {
   );
 }
 
-/** config/monitors.ts의 필드 배치(묶음 셋, Phase 16b)를 그대로 장면에 올립니다. */
+/** config/monitors.ts의 필드 배치(묶음 셋)를 그대로 장면에 올립니다. */
 export function MonitorCluster({ atlas, overlay, glass, onActivate, palette }: MonitorClusterProps) {
   const size = useThree((state) => state.size);
   const focusedId = useGridStore((state) => state.focusedId);
@@ -126,7 +126,7 @@ export function MonitorCluster({ atlas, overlay, glass, onActivate, palette }: M
 
   return (
     <group>
-      {/* 묶음 바닥의 빛 웅덩이와 TV의 낮은 받침(Phase 16b) */}
+      {/* 묶음 바닥의 빛 웅덩이와 TV의 낮은 받침 */}
       <ClusterPools strength={palette.floorPool} />
       <Stands />
       {FIELD_TVS.map((tv) => (

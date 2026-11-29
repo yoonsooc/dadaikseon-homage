@@ -97,13 +97,13 @@ export interface GridState {
   /** NPC가 대답하는 중인지. 말을 걸면 켜지고 그 줄의 길이만큼 뒤 꺼집니다(lib/guide의 speechMs). */
   npcTalking: boolean;
   /**
-   * GUIDE가 마지막으로 한 말(Phase 15b): 대사 묶음·줄 번호·글·손짓과 시작 시각(performance.now()). 말풍선·HUD 한 줄·손짓이 읽습니다.
+   * GUIDE가 마지막으로 한 말: 대사 묶음·줄 번호·글·손짓과 시작 시각(performance.now()). 말풍선·HUD 한 줄·손짓이 읽습니다.
    * 줄이 없는 상황(홀 시기)이면 null이고 말풍선은 말줄임표입니다.
    */
   guideSay: { topic: GuideTopic; index: number; text: string; gesture: GuideGesture; at: number; point: boolean } | null;
   /** 묶음마다 다음에 말할 줄 번호(lib/guide의 advanceTalk) */
   guideProgress: TalkProgress;
-  /** GUIDE가 차단기를 가리키는 줄(config/guide의 point)을 말했는지(Phase 17f). 켜져 있는 동안 차단기의 빛기둥·화면 끝 화살표가 뜨고, 깬 화면이 없어지거나 탈출이 시작되면 GuideMarker가 끔 */
+  /** GUIDE가 차단기를 가리키는 줄(config/guide의 point)을 말했는지. 켜져 있는 동안 차단기의 빛기둥·화면 끝 화살표가 뜨고, 깬 화면이 없어지거나 탈출이 시작되면 GuideMarker가 끔 */
   guidePoint: boolean;
   /**
    * TV 조작 잠금이 끝나는 시각(Date.now(), ms). 0이면 잠겨 있지 않습니다.
