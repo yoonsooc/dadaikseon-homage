@@ -1,4 +1,4 @@
-// Phase 13c의 순수 계산: 깨기(X 길게)의 게이지와 금이 번지는 거리, 봇 점령 잠금, 안테나의 "신호 끊기" 뒤 탈출 결말의 시간표
+// 순수 계산: 깨기(X 길게)의 게이지와 금이 번지는 거리, 봇 점령 잠금, 안테나의 "신호 끊기" 뒤 탈출 결말의 시간표
 // (화면이 위에서부터 깨짐 → 암전 → 탑이 무너짐 → 갇혀 있던 사람들이 나옴 → 봇이 하나씩 사라짐 → 질문), 무너진 TV 더미의 자세와 충돌체,
 // 쓰러진 TV의 기울어진 상자를 걷기 충돌체(요 상자)로 어림하기, NPC의 안내 자리, 탈출 연출의 카메라.
 // 탈출의 모든 모습은 연출 시작부터의 시각 E만의 함수라 건너뛰기·동작 줄이기(바로 끝 상태)·되감기(7b 앞에서 모두 지움)가 저절로 맞습니다.
@@ -63,7 +63,7 @@ export interface OccupyState {
 export const OCCUPY_IDLE: OccupyState = { locked: false, dwell: 0 };
 
 /**
- * 점령 잠금의 한 스텝. 노이즈가 없으면(7b 앞으로 되감음, 미래 전환·탈출 중) 바로 풀리고, 잠긴 뒤에는 그때까지 풀리지 않습니다(시나리오 0절:
+ * 점령 잠금의 한 스텝. 노이즈가 없으면(7b 앞으로 되감음, 미래 전환·탈출 중) 바로 풀리고, 잠긴 뒤에는 그때까지 풀리지 않습니다(
  * "스크롤로 이전 탑 버전으로 되돌려야 풀린다"). 잠기려면 점령 비율이 lockAt 이상인 채 캐릭터가 stillSpeed보다 느리게 dwell초 있어야 합니다
  * (부지런히 걷는 사람은 봇이 걷기보다 느려 피할 수 있음).
  */
@@ -89,7 +89,7 @@ export interface TierLike {
 
 /**
  * 캐릭터가 안테나 밑동의 차단기(CutBox) 앞에 섰는지: 맨 위 단의 턱 위(발 높이가 턱 − minDrop 이상)이고, 차단기의 기준점(CutPoint의 월드 x·z,
- * lib/panels의 antennaPoint)에서 수평으로 reach(m) 안. 안테나 뒤쪽에 서면 닿지 않습니다(Phase 13d, 그 전에는 축에서 2.2m 안 어디든).
+ * lib/panels의 antennaPoint)에서 수평으로 reach(m) 안. 안테나 뒤쪽에 서면 닿지 않습니다(그 전에는 축에서 2.2m 안 어디든).
  */
 export function atAntenna(
   x: number,
@@ -117,13 +117,13 @@ export function escapeShade(e: number, config = ESCAPE): number {
   return 1;
 }
 
-/** 결말의 새벽(0~1, Phase 13d-3): dawn.at 구간에 부드럽게 차고 그 뒤로는 1. 되감기·건너뛰기는 E만 보면 맞습니다 */
+/** 결말의 새벽(0~1): dawn.at 구간에 부드럽게 차고 그 뒤로는 1. 되감기·건너뛰기는 E만 보면 맞습니다 */
 export function escapeDawn(e: number, config = ESCAPE): number {
   return smooth(window01(e, config.dawn.at));
 }
 
 /**
- * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리, 7b의 복제 포함)이 보이는지(Phase 14a). 새벽이 skyHide만큼 밝아지면 숨김:
+ * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리, 7b의 복제 포함)이 보이는지. 새벽이 skyHide만큼 밝아지면 숨김:
  * 아직 어두운 하늘에 검은 상자가 묻혀 있을 때 사라져, 밝아진 새벽 하늘에 두꺼운 검은 네모로 남지 않음. 새벽만의 함수라 되감으면(새벽 0) 다시 보임
  */
 export function skyScreensShown(dawn: number, config = ESCAPE): boolean {
@@ -131,7 +131,7 @@ export function skyScreensShown(dawn: number, config = ESCAPE): boolean {
 }
 
 /**
- * 무너진 더미의 화면이 탑의 금 간 화면(바뀌는 순간과 같은 그림·색)에서 깨진 유리의 색과 남은 빛으로 섞이는 몫(0~1, Phase 15a).
+ * 무너진 더미의 화면이 탑의 금 간 화면(바뀌는 순간과 같은 그림·색)에서 깨진 유리의 색과 남은 빛으로 섞이는 몫(0~1).
  * 무너지기 시작(collapse[0])부터 dawn.glass.fadeIn초에 걸쳐 단조롭게 오르므로 깜빡이지 않습니다
  */
 export function rubbleGlass(e: number, config = ESCAPE): number {
@@ -174,7 +174,7 @@ export interface TowerTvLike {
   size: number;
   /**
    * 탑에 그려진 몸의 상자(배율 전 TV 로컬 좌표의 반 치수와 가운데, lib/escape의 rubbleBody). 없으면 옛 섀시 상자(가운데 원점).
-   * Phase 15a: 더미의 조각은 탑에 서 있던 몸 그대로(얇은 2026 패널)라 바뀌는 순간 모양이 같습니다.
+   * 더미의 조각은 탑에 서 있던 몸 그대로(얇은 2026 패널)라 바뀌는 순간 모양이 같습니다.
    */
   body?: { half: Vec3; center: Vec3 };
 }
@@ -189,7 +189,7 @@ export interface RubblePanelConfig {
 }
 
 /**
- * 탑에 그려진 몸 하나의 상자(배율 전 TV 로컬, Phase 15a). block(디딤돌·내민 큰 TV)은 옛 섀시 크기의 상자(가운데 원점)이고,
+ * 탑에 그려진 몸 하나의 상자(배율 전 TV 로컬). block(디딤돌·내민 큰 TV)은 옛 섀시 크기의 상자(가운데 원점)이고,
  * flat·curved는 그림 자리(picture, 가운데 = 유리 면)에 맞춘 얇은 패널(components/canvas/panelBodies의 fitPanel과 같은 식: 폭·높이는 베젤 안쪽이
  * 그림 자리와 같게 늘리고 깊이는 1배)입니다.
  */
@@ -267,10 +267,10 @@ export function rubbleInput(
   }));
 }
 
-/** 무너진 단의 턱 판 높이: 단 i(0이 밑)가 주저앉은 뒤의 윗면. 판은 맨 아래 단의 밑(받침 윗면, Phase 16a)부터 쌓입니다 */
+/** 무너진 단의 턱 판 높이: 단 i(0이 밑)가 주저앉은 뒤의 윗면. 판은 맨 아래 단의 밑(받침 윗면)부터 쌓입니다 */
 export const plateTop = (i: number, tiers: readonly TierLike[], config = ESCAPE) => (tiers[0]?.yMin ?? 0) + (i + 1) * config.plateStack;
 
-/** 축에서 r만큼 떨어진 곳의 땅 높이: 탑 밑의 받침(Phase 16a)이 덮으면 그 단의 윗면, 아니면 0 */
+/** 축에서 r만큼 떨어진 곳의 땅 높이: 탑 밑의 받침이 덮으면 그 단의 윗면, 아니면 0 */
 export function groundAt(r: number, tiers: readonly TierLike[], plinth = TOWER.plinth): number {
   return plinthHeightAt(towerPlinth({ plinth }, tiers), r);
 }
@@ -402,7 +402,7 @@ export function rubblePose(plan: RubblePlan, e: number): RubblePose {
   };
 }
 
-// ---------- 탑에 얹혀 있던 것의 낙하(Phase 17h) ----------
+// ---------- 탑에 얹혀 있던 것의 낙하 ----------
 
 /** 탑이 무너질 때 다시 내려앉힐 물체: 가운데와 세로 반 높이(기울어진 것은 세로로 차지하는 반 높이) */
 export interface PerchItem {
@@ -414,8 +414,8 @@ export interface PerchItem {
 
 /**
  * 탑이 무너진 뒤(towerDown) 7b의 스팸 블록·넘친 TV가 내려앉을 가운데 높이. 단의 충돌체가 빠져도 그 자세로 떠 있던 버그
- * (Phase 17h: 몸(Rapier)으로 떨어져 단 위에 쉰 블록이 무너진 뒤 9m 넘게 떠 있었음)와, 탈출이 시작될 때 아직 떨어지던 블록(계산식 비·몸)이
- * 노이즈 시계가 멈춰 공중에 남던 버그(17 뒤)를 고칩니다.
+ * (몸(Rapier)으로 떨어져 단 위에 쉰 블록이 무너진 뒤 9m 넘게 떠 있었음)와, 탈출이 시작될 때 아직 떨어지던 블록(계산식 비·몸)이
+ * 노이즈 시계가 멈춰 공중에 남던 버그를 고칩니다.
  * - 모든 물체를 밑면이 낮은 차례로 놓습니다. 받침은 그 자리의 주저앉은 판(plateHeightAt, 탑 밖은 받침·땅)과, 앞에서 놓인 물체 가운데 같은 칸(cell)이거나
  *   가운데가 near 안인 것의 윗면 중 높은 쪽입니다.
  * - 밑면이 받침보다 tol 넘게 높으면 받침 위로 내려앉히고, 아니면(땅·받침·다른 물체 위에 쉬는 것, 받침보다 낮게 묻힌 것) 그대로 둡니다. 위로 올리지 않습니다.
@@ -531,7 +531,7 @@ function stumbleTime(d: number, people = PEOPLE): number {
 const angleGap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
 
 /**
- * 더미에서 고리까지 나가는 길(사람들과 NPC가 함께 씀, Phase 14a에서 peoplePlans에서 뺌). walkOut(방위, 서는 반지름, 고리)는 나오는 자리·서는 자리를
+ * 더미에서 고리까지 나가는 길(사람들과 NPC가 함께 씀, peoplePlans에서 뺌). walkOut(방위, 서는 반지름, 고리)는 나오는 자리·서는 자리를
  * 고르고 높이 마당 위의 최단 경로(route.maxHeight 아래)를 폅니다. 서는 자리는 앞서 부른 사람의 자리와 떨어지게 고릅니다(부르는 차례가 결과를 바꿈).
  */
 export function pileRouter(rubble: readonly RubblePlan[], tiers: readonly TierLike[], config = ESCAPE, people = PEOPLE) {
@@ -557,7 +557,7 @@ export function pileRouter(rubble: readonly RubblePlan[], tiers: readonly TierLi
   const walkOut = (azimuth: number, to: number, ring: readonly [number, number]) => {
     // 나오는 자리의 후보: 방위 둘레(±0.6rad, 반지름 −0.8 ~ +2m)에서 낮은 틈 차례. 바깥으로 갈수록 조금 손해라 대개 emerge 둘레이고,
     // 큰 판(여러 칸짜리 TV가 누운 것)이 덮은 곳에서는 그 가장자리 밖의 틈으로 밀려남(판 위로 솟아 나오지 않게).
-    // Phase 14a: 길이 오를 수 있는 높이(route.maxHeight)보다 높은 자리에서는 나오지 않고, 그 높이 아래로 고리까지 갈 수 있는 첫 후보를 씀.
+    // 길이 오를 수 있는 높이(route.maxHeight)보다 높은 자리에서는 나오지 않고, 그 높이 아래로 고리까지 갈 수 있는 첫 후보를 씀.
     // 그런 후보가 없으면(남서쪽은 반지름 11m 안이 모두 큰 판) 더미 가장자리 쪽(+2 ~ +emergeOuter m)에서 다시 고름
     const candidates = (from: number, until: number) => {
       const list: Array<{ at: [number, number]; score: number; h: number }> = [];
@@ -684,7 +684,7 @@ export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: rea
   });
 }
 
-/** NPC가 사람들 맨 앞에서 나가는 길(Phase 14a): 사람들과 같은 길 찾기(pileRouter, 높이 제한 포함)와 나오는 시각(at), 빠르기(m/s) */
+/** NPC가 사람들 맨 앞에서 나가는 길: 사람들과 같은 길 찾기(pileRouter, 높이 제한 포함)와 나오는 시각(at), 빠르기(m/s) */
 export interface LeadPlan {
   path: PathPoint[];
   length: number;

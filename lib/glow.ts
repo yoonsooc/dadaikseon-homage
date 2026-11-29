@@ -1,4 +1,4 @@
-// 어둠 속 캐릭터의 빛(Phase 17f). 장면의 조명 신호(eraLight.factor·dawn, 시각 팔레트) → 빛의 세기(0~1). 순수 계산이라 node --test로 검증합니다.
+// 어둠 속 캐릭터의 빛. 장면의 조명 신호(eraLight.factor·dawn, 시각 팔레트) → 빛의 세기(0~1). 순수 계산이라 node --test로 검증합니다.
 import { PLAYER_GLOW } from "../config/world.ts";
 
 export interface LightIntensities {

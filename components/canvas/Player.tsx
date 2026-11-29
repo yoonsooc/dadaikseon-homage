@@ -29,7 +29,7 @@ import { noiseSignals } from "./noiseSignals";
 import { standPoint } from "./field";
 import { followView, playerBody, viewInput } from "./playerBody";
 
-/** 안테나 밑동의 차단기(CutPoint)의 월드 자리(Phase 13d). 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). y는 차단기 상자의 높이(Phase 17f, 빛기둥·화살표) */
+/** 안테나 밑동의 차단기(CutPoint)의 월드 자리. 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). y는 차단기 상자의 높이(빛기둥·화살표) */
 export const CUT_TARGET = (() => {
   const [x, y, z] = antennaPoint(TOWER.antenna.cutPoint, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
   return { x, y, z };
@@ -57,7 +57,7 @@ const MOVERS: Mover[] = [];
 const moverList: Mover[] = [];
 
 /**
- * 캐릭터 둘레 BUMP.near 안의 움직이는 것(Phase 15a): 갇혀 있던 사람들·NPC(단단함)와 7b의 봇(무름). 모두 그린 자리에서 다시 만듭니다.
+ * 캐릭터 둘레 BUMP.near 안의 움직이는 것: 갇혀 있던 사람들·NPC(단단함)와 7b의 봇(무름). 모두 그린 자리에서 다시 만듭니다.
  * 미래 세계에서만(홀 시기는 지금처럼 부딪히지 않음).
  */
 function gatherMovers(x: number, z: number): Mover[] {
@@ -100,7 +100,7 @@ export function Player({ onInteract }: PlayerProps) {
   const shadow = useRef<Mesh>(null);
   const shadowMaterial = useRef<MeshBasicMaterial>(null);
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
-  /** 어둠 속 빛(Phase 17f): 늘 붙어 있는 PointLight와 지금 세기(0~1). 몸 재질의 emissive도 이 값을 따름 */
+  /** 어둠 속 빛: 늘 붙어 있는 PointLight와 지금 세기(0~1). 몸 재질의 emissive도 이 값을 따름 */
   const glowLight = useRef<PointLight>(null);
   const glow = useRef(0);
   const glowBody = useCallback((materials: MeshStandardMaterial[]) => {
@@ -186,7 +186,7 @@ export function Player({ onInteract }: PlayerProps) {
         playerBody,
         advanceCharacter(playerBody, intent, pinned ? noJump : takeJump, activeWorld.colliders, CHARACTER, activeWorld.area, delta),
       );
-      // 사람·NPC·봇과 부딪힘(Phase 15a, lib/bump): 걸음 뒤 둘레의 움직이는 원기둥을 풂. 사람·NPC는 막고 겹치면 부드럽게 밀어내며, 봇은 무르게 밂
+      // 사람·NPC·봇과 부딪힘(lib/bump): 걸음 뒤 둘레의 움직이는 원기둥을 풂. 사람·NPC는 막고 겹치면 부드럽게 밀어내며, 봇은 무르게 밂
       const movers = gatherMovers(playerBody.x, playerBody.z);
       if (movers.length > 0) Object.assign(playerBody, resolveMovers(from, playerBody, movers, CHARACTER, Math.min(delta, MAX_FRAME)));
 
@@ -216,7 +216,7 @@ export function Player({ onInteract }: PlayerProps) {
       if (!locked && consume("interact") && nearby) {
         // NPC에게는 말을 걸고(TV 조작이 잠긴 동안에도 됩니다), TV는 줌인합니다.
         if (nearby === NPC_ID) {
-          // GUIDE의 대사 묶음(Phase 15b, lib/guide): 시기·부하·깨기·안테나·점령·탈출로 고르고 C마다 한 줄씩
+          // GUIDE의 대사 묶음(lib/guide): 시기·부하·깨기·안테나·점령·탈출로 고르고 C마다 한 줄씩
           const progress = store.era.progress;
           const onTop = !escapeSignals.towerDown && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS, CUT_POINT);
           const topic = guideTopic({
@@ -224,7 +224,7 @@ export function Player({ onInteract }: PlayerProps) {
             noise: activeWorld.mode === "future" && progress >= NOISE_START && progress < QUIET_START,
             quiet: activeWorld.mode === "future" && progress >= QUIET_START,
             escape: store.escape,
-            // 파수꾼 줄은 보이거나 재생되는 화면이 한도를 넘었을 때만(Phase 17h). 7c·탈출에서는 부하가 늘 calm이라 나오지 않음
+            // 파수꾼 줄은 보이거나 재생되는 화면이 한도를 넘었을 때만. 7c·탈출에서는 부하가 늘 calm이라 나오지 않음
             sentinel: store.npc.alert && sentinelLoad(store.load).over,
             occupied: store.occupied,
             broke: store.broke,
@@ -251,7 +251,7 @@ export function Player({ onInteract }: PlayerProps) {
       body.scale.setScalar(walking ? MathUtils.damp(body.scale.x, 1, 8, delta) : 0.001);
       body.visible = body.scale.x > 0.02;
     }
-    // 발밑 그림자(Phase 17f, lib/shadow): 매 프레임 바로 아래의 가장 높은 설 면(캐릭터와 같은 충돌체·걷는 영역, 받침·턱·쓰러진 것 포함)에 붙고,
+    // 발밑 그림자(lib/shadow): 매 프레임 바로 아래의 가장 높은 설 면(캐릭터와 같은 충돌체·걷는 영역, 받침·턱·쓰러진 것 포함)에 붙고,
     // 떠 있는 높이만큼 작고 옅어짐. 전에는 마지막으로 디딘 높이에 두어 떨어지는 동안 떠나온 턱 높이에 떠 있다가 내려앉을 때 따라왔음
     const blob = shadow.current;
     if (blob) {
@@ -262,7 +262,7 @@ export function Player({ onInteract }: PlayerProps) {
       if (shadowMaterial.current) shadowMaterial.current.opacity = look.opacity;
       blob.visible = walking && look.opacity > 0.005;
     }
-    // 어둠 속 빛(Phase 17f, lib/glow): 미래 세계에서 장면이 아주 어두우면(7c의 꺼진 조명) 몸이 빛나 둘레를 밝힘. 새벽이 밝아 오면 사라짐.
+    // 어둠 속 빛(lib/glow): 미래 세계에서 장면이 아주 어두우면(7c의 꺼진 조명) 몸이 빛나 둘레를 밝힘. 새벽이 밝아 오면 사라짐.
     // PointLight는 늘 붙어 있고 세기만 바꿈(늦게 붙이면 재질이 모두 다시 컴파일됨)
     const target = walking && activeWorld.mode === "future" ? glowTarget(eraLight.level) : 0;
     glow.current = stepGlow(glow.current, target, Math.min(delta, 0.25));
@@ -282,7 +282,7 @@ export function Player({ onInteract }: PlayerProps) {
       <group ref={figure}>
         <PlayerFigure motion={motion} onMaterials={glowBody} />
       </group>
-      {/* 어둠 속 빛(Phase 17f): 처음부터 붙여 두고 세기 0. 그림자 없음 */}
+      {/* 어둠 속 빛: 처음부터 붙여 두고 세기 0. 그림자 없음 */}
       <pointLight
         ref={glowLight}
         intensity={0}

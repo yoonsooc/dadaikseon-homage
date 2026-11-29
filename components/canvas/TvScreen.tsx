@@ -15,7 +15,7 @@ import { attachGradientSurface } from "./gradientAtlas";
 // DOM 화면은 비싸므로(변환된 DOM + 구멍 면 + iframe) 줌인한 TV, 스트리밍 중인 TV, 영상 썸네일을 보여 주는
 // 필드 TV에만 붙이고, 나머지 화면은 텍스처로 그립니다.
 //
-// YouTube 화면(Phase 14e, 정책): 썸네일과 플레이어 위에는 아무것도 얹지 않습니다(주사선·비네트·시야각 어둡게·유리 반사·안내 글자·
+// YouTube 화면(정책): 썸네일과 플레이어 위에는 아무것도 얹지 않습니다(주사선·비네트·시야각 어둡게·유리 반사·안내 글자·
 // 색 필터·둥근 모서리 없음). 플레이어는 lib/youtubePolicy의 playbackAllowed가 허락할 때만 띄웁니다(줌인한 TV 하나, 아동용 여부 조회됨,
 // 화면에 200×200px 이상). 효과가 걸리는 동안(thumbnails false)은 YouTube 화면 대신 우리 gradient(substitute)를 보여 줍니다.
 
@@ -291,7 +291,7 @@ interface TvScreenProps {
   look?: ScreenLook;
   /** 지금 YouTube 썸네일·플레이어를 그대로 보여도 되는지(youtubeGate의 useThumbnailsShown) */
   thumbnails: boolean;
-  /** 영상의 아동용 여부(모르면 null). 조회된 영상(true·false)만 플레이어를 띄웁니다(Phase 17c). */
+  /** 영상의 아동용 여부(모르면 null). 조회된 영상(true·false)만 플레이어를 띄웁니다. */
   madeForKids: boolean | null;
   /** 효과가 걸리는 동안 YouTube 화면 대신 보여 줄 우리 그림 */
   substitute?: ScreenLook;

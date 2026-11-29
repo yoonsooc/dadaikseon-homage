@@ -17,7 +17,7 @@ export type Collider = (
     }
   | { kind: "cylinder"; x: number; z: number; radius: number; yMin: number; yMax: number }
 ) & {
-  /** 디딤 턱(Phase 15b, 탑 받침의 단): 땅에 서 있으면 tuning.stepUp까지 걸어서 올라섬. 없으면 stepHeight */
+  /** 디딤 턱(탑 받침의 단): 땅에 서 있으면 tuning.stepUp까지 걸어서 올라섬. 없으면 stepHeight */
   step?: boolean;
 };
 
@@ -195,7 +195,7 @@ export function stepCharacter(
   }
   // 해석식 면(경사로 판의 옆, 난간벽)에 막히면 벽을 따라 미끄러지게 합니다. 경사로의 면은 축 둘레의 원호라서, 먼저 같은 반지름을
   // 유지한 채 둘레 방향으로만 움직여 보고(난간을 따라 걷기), 그다음 축 하나씩, 그래도 막히면 제자리입니다.
-  // 처음부터 그 안에 있었다면(시기가 바뀌며 면이 생김) 막지 않아 빠져나갈 수 있습니다(시나리오 3절: 유령).
+  // 처음부터 그 안에 있었다면(시기가 바뀌며 면이 생김) 막지 않아 빠져나갈 수 있습니다.
   if (area.blocks && area.blocks(next.x, next.z, next.y) && !area.blocks(fromX, fromZ, next.y)) {
     const r0 = Math.hypot(fromX, fromZ);
     const along = r0 > 1e-6 ? ((next.x - fromX) * fromZ - (next.z - fromZ) * fromX) / r0 : 0;

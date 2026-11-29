@@ -12,7 +12,6 @@ export const BODY_FRONT_Z = SCREEN_CENTER[2];
 export const FRONT_Z = BODY_FRONT_Z + CRT.bezelDepth;
 const BEVEL = 0.012;
 
-// AGENTS.md 3장: 무광 검정 베젤(#111113~#18181b, 거칠기 0.3~0.35, 금속성 0.7)
 export const CHASSIS = { color: "#141416", roughness: 0.33, metalness: 0.7 } as const;
 
 /** 꺼진 화면의 유리. 매끈해서 환경맵이 은은하게 비칩니다. */

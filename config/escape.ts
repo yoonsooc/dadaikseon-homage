@@ -1,11 +1,11 @@
-// Phase 13c: 깨기(X), 봇 점령 잠금, 안테나의 "신호 끊기"와 탈출 결말, 갇혀 있던 사람들, NPC 안내, 쓰러진 TV를 밟고 오르기의 값.
+// 깨기(X), 봇 점령 잠금, 안테나의 "신호 끊기"와 탈출 결말, 갇혀 있던 사람들, NPC 안내, 쓰러진 TV를 밟고 오르기의 값.
 // 계산은 lib/escape.ts(순수 함수와 테스트), 그리기는 components/canvas/Escape.tsx·People.tsx·TowerNoise.tsx, 물리는 NoisePhysics.tsx입니다.
 // 모든 값은 직접 보고 고른 [추정]입니다. node --test에서도 불러오므로 다른 모듈을 import하지 않습니다.
 
-/** 깨기: X를 길게(터치는 "깨기" 버튼). 7b·7c의 미래 세계에서 C와 같은 대상(앞에 선 탑 화면)이나 꼭대기 안테나 밑동의 차단기(Phase 13d)에서 */
+/** 깨기: X를 길게(터치는 "깨기" 버튼). 7b·7c의 미래 세계에서 C와 같은 대상(앞에 선 탑 화면)이나 꼭대기 안테나 밑동의 차단기에서 */
 export const BREAK = {
   /**
-   * 누르고 있어야 하는 시간(s). 둥근 게이지가 이 동안 찹니다. 대상마다 다름(Phase 17a, 전에는 둘 다 0.5초):
+   * 누르고 있어야 하는 시간(s). 둥근 게이지가 이 동안 찹니다. 대상마다 다름(전에는 둘 다 0.5초):
    * 탑 화면 깨기(screen)는 짧게, 탈출 결말을 여는 차단기의 신호 끊기(antenna)는 더 길게(잘못 누르지 않게, 무게 있게)
    */
   holdSeconds: { screen: 0.9, antenna: 1.5 },
@@ -41,15 +41,15 @@ export const ESCAPE = {
   /** 전체 길이(s) */
   seconds: 15.5,
   /**
-   * 끊은 직후의 짧은 멈춤(Phase 13d-3): seconds초 동안 카메라가 차단기를 비춰 다 내려간 레버와 꺼진 신호등을 보여 준 뒤 높은 자리로 물러납니다.
+   * 끊은 직후의 짧은 멈춤: seconds초 동안 카메라가 차단기를 비춰 다 내려간 레버와 꺼진 신호등을 보여 준 뒤 높은 자리로 물러납니다.
    * ease초에 추적 자세에서 차단기 쪽으로 다가가고, 차단기 앞(안테나 축 → 차단기 방향)에서 side(rad)만큼 비낀 쪽 distance(m), 위로 lift(m)에 섭니다.
-   * 물러나기는 seconds ~ blackout[0](3.8초)에 약 30m를 갑니다(가장 빠를 때 초속 12m 아래, lib/escape.test.ts). Phase 14a에서 1.3초(초속 30m 넘음)를
+   * 물러나기는 seconds ~ blackout[0](3.8초)에 약 30m를 갑니다(가장 빠를 때 초속 12m 아래, lib/escape.test.ts). 예전의 1.3초(초속 30m 넘음)를
    * 늘리며 그 뒤의 시간표(shatter 끝 ~ seconds)를 모두 2.5초 뒤로 옮겼습니다.
    */
   cutHold: { seconds: 0.8, ease: 0.35, distance: 2.6, lift: 1.1, side: 0.8, fov: 40 },
   /**
    * 화면이 위에서부터 깨지는 구간(E, 꼭대기 → 밑동). 끝은 무너짐(collapse[0])보다 앞이라 탑이 더미로 바뀌는 순간에는 모든 화면이 이미 금 간
-   * 그림입니다(Phase 15a: 5.9였을 때 밑동의 화면 몇 줄이 바뀌는 순간에 7b 그림에서 깨진 유리로 튐)
+   * 그림입니다(5.9였을 때 밑동의 화면 몇 줄이 바뀌는 순간에 7b 그림에서 깨진 유리로 튐)
    */
   shatter: [0.2, 5.7] as const,
   /** 암전(E): 이 사이에 캐릭터를 땅의 자리로 옮기고 카메라를 넓은 자리로 컷합니다 */
@@ -79,7 +79,7 @@ export const ESCAPE = {
   /** 연출 중 조명: 깨짐이 다 내려오면 이 배율, 정적(cameraBack 시작)부터 7c와 같은 어두움 */
   dim: 0.5,
   /**
-   * 결말의 새벽(Phase 13d-3): 탑이 다 무너질 무렵부터 at 구간에 걸쳐 어두운 정적이 새벽빛으로 걷힙니다(E만의 함수 lib/escape의 escapeDawn, 끝나면 1).
+   * 결말의 새벽: 탑이 다 무너질 무렵부터 at 구간에 걸쳐 어두운 정적이 새벽빛으로 걷힙니다(E만의 함수 lib/escape의 escapeDawn, 끝나면 1).
    * 반구광·키 라이트·환경맵 세기는 그 시각의 하늘 값에서 아래 값(시각과 상관없는 절대값)으로 섞고(SceneRoot), 안개는 7c의 어두운 색에서 fog로,
    * 배경은 globals.css의 새벽 층(html의 --dawn)으로 바뀝니다. 무너진 더미의 깨진 유리는 base(밝기 배율)로 하늘을 비추고, glowShare만큼은
    * 남은 빛(glow, 깜빡이지 않음)으로 은은하게 켜져 있어 판·몸이 읽힙니다. structure·plate는 주저앉은 속 기둥·턱 판의 색입니다.
@@ -98,7 +98,7 @@ export const ESCAPE = {
     /** 주저앉은 턱 판의 새벽 색(어두울 때는 섀시 색) */
     plate: "#4a4b53",
     /**
-     * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리와 7b의 복제)을 숨기는 새벽의 몫(Phase 14a): 아직 어두운 하늘에 묻혀 있을 때 숨겨
+     * 미래 하늘 스크린(7c에 꺼진 섀시·어두운 유리와 7b의 복제)을 숨기는 새벽의 몫: 아직 어두운 하늘에 묻혀 있을 때 숨겨
      * 밝은 새벽 하늘에 두꺼운 검은 상자로 남지 않게(lib/escape의 skyScreensShown). 섀시가 불투명 재질이라 흐리지 않고 이 순간에 숨김
      */
     skyHide: 0.06,
@@ -110,7 +110,7 @@ export const ESCAPE = {
 } as const;
 
 /**
- * 갇혀 있던 사람들(Phase 13d-2: Fable의 군중 human_crowd, 그리기 components/canvas/People.tsx, 모형 peopleModel.ts, 계산 lib/escape의 peoplePlans·personPose와 lib/people).
+ * 갇혀 있던 사람들(Fable의 군중 human_crowd, 그리기 components/canvas/People.tsx, 모형 peopleModel.ts, 계산 lib/escape의 peoplePlans·personPose와 lib/people).
  * 사람마다 더미 속(emerge)에서 솟아 나와 비틀거리고(Stumble 클립, 발이 미끄러지지 않게 클립의 뿌리 거리 곡선대로), 걷거나 뛰어(Walk·Run) 고리(ring)에
  * 서서 더미를 돌아보며 숨을 고릅니다(Idle). 모두 E만의 함수이고, 동작 줄이기에서는 E가 곧바로 끝(seconds)이라 끝 자세로 섭니다.
  */
@@ -120,7 +120,7 @@ export const PEOPLE = {
   walkSpeed: 1.6,
   /** 더미에서 나오는 반지름(m, 축에서). 더미는 축에서 약 10.5m까지 빈틈이 없어, 그 안에서는 낮은 곳을 골라 더미 위를 넘어 나옵니다 */
   emerge: 9,
-  /** 높이 제한(route.maxHeight) 아래로 나갈 틈이 emerge + 2m 안에 없을 때 나오는 자리를 찾는 바깥 끝(m, emerge에서 더함, Phase 14a) */
+  /** 높이 제한(route.maxHeight) 아래로 나갈 틈이 emerge + 2m 안에 없을 때 나오는 자리를 찾는 바깥 끝(m, emerge에서 더함) */
   emergeOuter: 3.5,
   /** 무너진 더미(축에서 약 11.5m까지) 바깥, 땅의 자리(22m) 안 */
   ring: [13, 16.5] as const,
@@ -148,7 +148,7 @@ export const PEOPLE = {
   turn: 0.8,
   /**
    * 더미를 피해 가는 길(lib/people): 격자 칸(m), 덮는 반 변(m), 상자를 부풀리는 사람의 반 폭(m), 높이 1m 위를 걷는 값과 1m 오르내리는 값,
-   * 사람마다 자기 방위에서 벗어나도 되는 각(rad), 칸 길을 펴는 이웃 점 수, 길이 오를 수 있는 가장 높은 발 높이(m, Phase 14a: 큰 판 위 3~5m로
+   * 사람마다 자기 방위에서 벗어나도 되는 각(rad), 칸 길을 펴는 이웃 점 수, 길이 오를 수 있는 가장 높은 발 높이(m, 큰 판 위 3~5m로
    * 올라가 0.6m 남짓에 1~5m를 내려오던 것을 막음. 이보다 높은 칸은 돌아가고, 나오는 자리도 이 높이 아래에서 고름)
    */
   route: { cell: 0.3, extent: 19, pad: 0.22, height: 3, climb: 4, sector: 0.9, smooth: 2, maxHeight: 1.2 },
@@ -177,12 +177,12 @@ export const PEOPLE = {
 } as const;
 
 /**
- * 사람·NPC·봇과 캐릭터의 부딪힘(Phase 15a, 계산 lib/bump). 걷기 충돌체(lib/character의 Collider, 밟고 설 수 있는 것)와 따로, 매 프레임
+ * 사람·NPC·봇과 캐릭터의 부딪힘(계산 lib/bump). 걷기 충돌체(lib/character의 Collider, 밟고 설 수 있는 것)와 따로, 매 프레임
  * 그린 자리에서 원기둥(움직이는 것)을 다시 만들어 캐릭터 둘레 near(m) 안의 것만 봅니다. 반지름은 모형의 폭에 캐릭터와 같은 여유를 준 값:
  * 캐릭터(폭 0.32m)의 충돌 반지름이 0.24m이므로 사람(군중 모형 폭 0.324m, 키 1m) 0.24 × 키 배율, 봇(폭 0.263m, 키 0.62m) 0.2 × 배율.
  * people(사람·NPC)은 단단함: 캐릭터가 걸어 들어가며 더 겹치지 못하고, 이미 겹쳐 있으면(사람이 걸어 들어옴) hardPush(m/s, 뛰는 사람 3.2m/s보다
  * 빠름)로 밀려 나옵니다. 단단한 것 둘 이상과 pressed(m) 넘게 겹쳐 있으면 그 프레임은 무르게(사이로 빠져나감).
- * bots는 무름: 막지 않고 softPush(m/s, 캐릭터가 걷는 3.2m/s보다 느림)로만 밀어 둘러싸여도 언제든 걸어 나갈 수 있습니다(시나리오 3절).
+ * bots는 무름: 막지 않고 softPush(m/s, 캐릭터가 걷는 3.2m/s보다 느림)로만 밀어 둘러싸여도 언제든 걸어 나갈 수 있습니다.
  * sidestep: 걷는 사람·이끄는 NPC의 길이 캐릭터에게서 clear(m) 안으로 지나면 그리는 자리만 옆으로 비킴(길·계획은 그대로, E만의 함수).
  * 길 방향으로 앞 ahead(m)·뒤 behind(m) 안에서 부드럽게 커지고 작아지며, 그리는 쪽이 rate(1/s)로 따라감(동작 줄이기는 바로).
  */

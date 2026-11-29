@@ -115,7 +115,7 @@ test("자라는 탑이 캐릭터를 바깥으로 밀어냄: 경사로 안쪽 끝
   // 아주 큰 밑동이어도 경사로 안쪽 끝에서 멈춤
   const capped = pushFromTower(3, 3, 0, 20, radius, RAMP.innerRadius)!;
   assert.ok(Math.abs(Math.hypot(capped.x, capped.z) - (RAMP.innerRadius - radius)) < 1e-9);
-  // 24방위: 밀린 자리를 받침(Phase 16a) 위로 올리면(components/canvas/EraWorld가 미래로 들어설 때 하는 일) 미래 탑의 원기둥·디딤돌·받침과
+  // 24방위: 밀린 자리를 받침 위로 올리면(components/canvas/EraWorld가 미래로 들어설 때 하는 일) 미래 탑의 원기둥·디딤돌·받침과
   // 몸통 높이에서 겹치지 않음(갇히지 않음)
   const colliders = towerColliders(FUTURE.tiers, TOWER.antenna, FUTURE.flights, PLINTH);
   for (let k = 0; k < 24; k++) {
@@ -157,7 +157,7 @@ test("성장 전선: 출발 전의 위쪽 TV는 원작 고리 모양 그대로 �
   for (let i = 1; i < PLAN.rise.length; i++) assert.ok(PLAN.rise[i] >= PLAN.rise[i - 1]);
   assert.ok(riseOffset(PLAN.rise, 1) > 12, `맨 위 올라탐 ${riseOffset(PLAN.rise, 1)}`);
   const kept = PLAN.units.filter((u) => u.to);
-  // 장면의 초(Phase 13a의 12.5초 기준 A 0.3·0.36·0.42·0.45)로 적고 A로 바꿈(Phase 14c에 길이가 바뀜)
+  // 장면의 초(12.5초 기준 A 0.3·0.36·0.42·0.45)로 적고 A로 바꿈(뒤에 길이가 바뀜)
   for (const a of [3.75, 4.5, 5.25, 5.625].map((t) => t / SHIFT.forwardSeconds)) {
     const front = frontRank(a);
     const waiting = kept.filter((u) => a < u.start);
@@ -201,7 +201,7 @@ test("화면: 원작 채널 → 지지직(아래부터) → 미래 그림(아래
   assert.ok(two.kind === "merge" && two.span === 2);
   const three = screenStage(unit, at3 + 0.01);
   assert.ok(three.kind === "merge" && three.span === 3);
-  // 탑 전체 그림: 장마다 같은 길이로 차례로, 바뀔 때 검은 끊김(Phase 14c)
+  // 탑 전체 그림: 장마다 같은 길이로 차례로, 바뀔 때 검은 끊김
   const span = (MORPH.whole[1] - MORPH.whole[0]) / MORPH.wholeImages;
   for (let k = 0; k < MORPH.wholeImages; k++) {
     const start = MORPH.whole[0] + k * span;

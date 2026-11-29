@@ -1,4 +1,4 @@
-// 캐릭터 발밑 그림자(Phase 17f). 그림자를 놓을 땅의 높이와 떠 있는 높이에 따른 크기·짙기. 순수 계산이라 node --test로 검증합니다.
+// 캐릭터 발밑 그림자. 그림자를 놓을 땅의 높이와 떠 있는 높이에 따른 크기·짙기. 순수 계산이라 node --test로 검증합니다.
 // 전에는 "마지막으로 디딘 높이"에 두어, 높은 곳에서 떨어지면 내려앉을 때까지 그림자가 떠나온 턱 높이에 떠 있었습니다.
 import { SHADOW_BLOB } from "../config/world.ts";
 import { separation, type Collider, type WalkArea } from "./character.ts";

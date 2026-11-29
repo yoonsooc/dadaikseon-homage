@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FOLLOW_CAMERA, TOUCH_HUD, TOUCH_LOOK } from "../config/world.ts";
+import { FOLLOW_CAMERA, MOUSE_LOOK, TOUCH_HUD, TOUCH_LOOK } from "../config/world.ts";
 import { followFov } from "./camera.ts";
-import { IDLE_DRAG, endDrag, horizontalFov, moveDrag, startDrag, touchGain, touchYawPerPixel, type DragTrack } from "./touchLook.ts";
+import { IDLE_DRAG, dragJumped, endDrag, horizontalFov, lookPerPixel, missedRelease, moveDrag, startDrag, touchGain, touchYawPerPixel, type DragTrack } from "./touchLook.ts";
 
 const PHONE = { width: 390, height: 844 };
 const PHONE_FOV = followFov(PHONE.width / PHONE.height, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
@@ -103,4 +103,39 @@ test("빠르게 튕기면 천천히보다 크게 돌아 한 번에 크게 돌 �
 
 test("폭·높이가 0이면 돌지 않습니다", () => {
   assert.equal(touchYawPerPixel(0, 844, 50, 100, TOUCH_LOOK), 0);
+});
+
+test("데스크톱 마우스: 천천히 끌면 화면 가운데 물체가 커서의 1.5배 안으로 움직임(예전 고정값은 약 3.8배)", () => {
+  const D = { width: 1000, height: 490 };
+  const fov = followFov(D.width / D.height, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
+  const per = lookPerPixel(D.width, D.height, fov, 100, MOUSE_LOOK);
+  const screenMatch = horizontalFov(fov, D.width / D.height) / D.width;
+  assert.ok(per.yaw / screenMatch <= 1.5, `배율 ${per.yaw / screenMatch}`);
+  assert.ok(FOLLOW_CAMERA.dragSensitivity / screenMatch > 3, "예전 고정값이 훨씬 빨랐음");
+  // 위아래도 세로 시야각에 맞춤
+  const vMatch = (fov * Math.PI) / 180 / D.height;
+  assert.ok(per.pitch / vMatch <= 1.5);
+});
+
+test("마우스로 빠르게 끌면 천천히보다 크게 돌지만 예전 고정값의 범위 안", () => {
+  const slow = lookPerPixel(1000, 490, 42, 100, MOUSE_LOOK).yaw;
+  const fast = lookPerPixel(1000, 490, 42, 5000, MOUSE_LOOK).yaw;
+  assert.ok(fast > slow * 2);
+  assert.ok(fast <= FOLLOW_CAMERA.dragSensitivity);
+});
+
+test("한 이벤트에 화면 짧은 변의 큰 몫을 건너뛴 움직임은 건너뜀(돌리지 않음), 보통의 빠른 끌기는 아님", () => {
+  // 120Hz에서 초속 6000px로 끌어도 한 이벤트 50px
+  assert.equal(dragJumped(50, 0, 1000, 490, MOUSE_LOOK), false);
+  assert.equal(dragJumped(400, 0, 1000, 490, MOUSE_LOOK), true);
+  assert.equal(dragJumped(0, 300, 390, 844, TOUCH_LOOK), true);
+  assert.equal(dragJumped(40, 0, 390, 844, TOUCH_LOOK), false);
+  assert.equal(dragJumped(400, 0, 0, 0, TOUCH_LOOK), false);
+});
+
+test("단추 없이 움직이는 마우스는 끌기를 끝내야 하고, 터치·펜은 해당하지 않음", () => {
+  assert.equal(missedRelease("mouse", 0), true);
+  assert.equal(missedRelease("mouse", 1), false);
+  assert.equal(missedRelease("touch", 0), false);
+  assert.equal(missedRelease("pen", 0), false);
 });

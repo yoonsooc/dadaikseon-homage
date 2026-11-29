@@ -19,7 +19,7 @@ import { FALLS, REPLICAS } from "./noisePlan";
 import { followView, playerBody } from "./playerBody";
 
 // 7b 노이즈의 물리(Rapier, @react-three/rapier). Noise가 미래 세계에 들어선 뒤(진행률 0.64) 지연 로드하는 별도 묶음이고, Rapier 자체는
-// 복원(RestorePhysics)·미래 전환(CollapsePhysics)과 같은 묶음을 나눠 씁니다. 몸은 world에 바로 만들고 지웁니다(시나리오 6절, 상한이 있는 작은 풀).
+// 복원(RestorePhysics)·미래 전환(CollapsePhysics)과 같은 묶음을 나눠 씁니다. 몸은 world에 바로 만들고 지웁니다(상한이 있는 작은 풀).
 // - 봇: 캐릭터에게 가장 가까운 봇 pool마리(데스크톱 24, 휴대폰 8)만 몸(회전을 잠근 캡슐)이 되어 서로·캐릭터와 부딪칩니다. 나머지는 lib/crowd의
 //   계산식 무리입니다. 몸이 있는 봇은 같은 다가가기 규칙의 빠르기로 조금씩 당겨지고, 그 자리를 무리(crowd)에 써 넣습니다.
 // - 스팸 블록: 앞으로 작게 넘어 태어난 블록(want)만 pool개까지 몸으로 떨어지고, 쉬면 그 자세의 고정 충돌체가 되어 뒤 블록이 그 위에 쌓입니다.
@@ -27,7 +27,7 @@ import { followView, playerBody } from "./playerBody";
 // - 넘친 TV: 앞으로 작게 넘어 떨어진 TV(want)만 fallPool대까지 몸이고, 쉬면 그 자세를 적고 몸을 지웁니다.
 // 캐릭터는 키네마틱 캡슐이라 봇·블록·TV를 밀어낼 뿐 막히지 않습니다(이동은 lib/character 그대로). 되감기(그리는 쪽이 mode를 0으로 돌림)면 그 몸을 지웁니다.
 // 7c 질문과 7b 밖에서는 시간을 멈춥니다(질문에서 모든 것이 그 자리에 멈춤).
-// - 탈출 결말(Phase 13c): 무너지는 탑 TV 가운데 땅의 자리에 가까이 내려앉는 몇 대(want, 데스크톱 24·휴대폰 8)만 몸으로 떨어지고, 쉬면 그 자세를
+// - 탈출 결말: 무너지는 탑 TV 가운데 땅의 자리에 가까이 내려앉는 몇 대(want, 데스크톱 24·휴대폰 8)만 몸으로 떨어지고, 쉬면 그 자세를
 //   적고(mode 2) 고정 충돌체가 됩니다. 계산식으로 내려앉은 TV도 고정 충돌체라 몸이 그 위에 얹힙니다. 탑이 무너지면 단의 원기둥 충돌체를 끄고
 //   주저앉은 판으로 바꿉니다. 탈출 중에는 질문(quiet)이어도 이 몸들만을 위해 시간이 흐릅니다. 건너뛰거나 끝나면 떨어지던 몸은 계산식 자세로 돌아갑니다.
 
@@ -73,7 +73,7 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
       towerColliders.current.push(world.createCollider(rapier.ColliderDesc.cylinder((tier.yMax - tier.yMin) / 2, tier.outerRadius), body));
       fixed.push(body);
     }
-    // 탑 밑의 받침(Phase 16a): 단마다 바닥부터 그 윗면까지의 원기둥. 무너진 뒤에도 남습니다.
+    // 탑 밑의 받침: 단마다 바닥부터 그 윗면까지의 원기둥. 무너진 뒤에도 남습니다.
     for (const step of TOWER_PLINTH) {
       const body = world.createRigidBody(rapier.RigidBodyDesc.fixed().setTranslation(0, step.yMax / 2, 0));
       world.createCollider(rapier.ColliderDesc.cylinder(step.yMax / 2, step.radius).setFriction(0.9), body);
@@ -335,7 +335,7 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
       towerDown.current = down;
       towerColliders.current.forEach((collider) => collider.setEnabled(!down));
       plateColliders.current.forEach((collider) => collider.setEnabled(down));
-      // 단·턱에 얹혀 있던 블록(Phase 17h)의 고정 충돌체는 내려앉을 자리로 옮김(그리는 쪽이 lib/escape의 perchDrops로 구한 높이). 더미의 몸이 빈 공중에 얹히지 않게
+      // 단·턱에 얹혀 있던 블록의 고정 충돌체는 내려앉을 자리로 옮김(그리는 쪽이 lib/escape의 perchDrops로 구한 높이). 더미의 몸이 빈 공중에 얹히지 않게
       if (down && anchor.current) {
         blockFixed.current.forEach((collider, i) => {
           const y = noisePhysics.blockPerch[i];
@@ -360,7 +360,7 @@ function Bodies({ onRunning }: { onRunning: (running: boolean) => void }) {
       rubbleFixed.current.clear();
       return;
     }
-    // 몸 상자(탑에 그려진 몸 그대로, Phase 15a): 얇은 패널은 얇은 상자
+    // 몸 상자(탑에 그려진 몸 그대로): 얇은 패널은 얇은 상자
     const rubbleBox = (i: number) => rapier.ColliderDesc.cuboid(...RUBBLE[i].box);
     rubble.current.forEach((entry, i) => {
       const t = entry.body.translation();

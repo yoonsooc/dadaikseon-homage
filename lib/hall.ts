@@ -126,7 +126,7 @@ export interface HallTuning {
 
 /**
  * extra는 시기에 따라 생기는 다른 면(복원 중 비계 발판, lib/restoration의 scaffoldSolids)입니다. 경사로와 같은 규칙으로 서고 막힙니다.
- * 처음부터 그 안에 있으면 막지 않는 규칙(lib/character의 stepCharacter, 시나리오 3절의 유령)도 같습니다.
+ * 처음부터 그 안에 있으면 막지 않는 규칙(lib/character의 stepCharacter)도 같습니다.
  */
 export function hallWalkArea(
   character: HallTuning,
@@ -180,7 +180,7 @@ export function outsideHall(x: number, z: number, bodyRadius: number): boolean {
 /**
  * 홀 밖의 캐릭터를 옮길 홀 안쪽 바닥(y = 0): 같은 방위의 탑과 경사로 사이 빈 바닥(rescueRadius). 이 자리는 미래 탑의 밑동·디딤돌(약 9.3m)과
  * 경사로 안쪽 끝(11.5m) 사이라 경사로에 막히지 않고 되감기 연출 중에도 탑에 박히지 않습니다. 벽 가까이(경사로 아래)로 옮기면 추적 카메라가
- * 벽에 붙어 화면이 벽으로 찼습니다(Phase 13a 다듬기).
+ * 벽에 붙어 화면이 벽으로 찼습니다.
  */
 export function rescuePoint(x: number, z: number): { x: number; z: number } {
   const angle = Math.hypot(x, z) > 1e-6 ? azimuth(x, z) : 0;

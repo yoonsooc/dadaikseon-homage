@@ -57,7 +57,7 @@ import { escapeCutAt } from "@/lib/escape";
 // 켜진 텍스처 화면(gradient, 지지직, 깨짐) 위에는 주사선·비네트 덮개를 InstancedMesh 하나로 한 번 더 그립니다
 // (crtOverlay.tsx). 꺼진 화면은 이미 어두운 유리 재질이라 덮개를 얹지 않습니다.
 //
-// YouTube 썸네일(Phase 14e, 정책): 고치지 않고 보여 줍니다. 덮개·색조·밝기·안개·반전을 주지 않고, 노이즈·깨기·꺼짐·탈출·미래 장면처럼
+// YouTube 썸네일(정책): 고치지 않고 보여 줍니다. 덮개·색조·밝기·안개·반전을 주지 않고, 노이즈·깨기·꺼짐·탈출·미래 장면처럼
 // 효과가 걸리는 동안(youtubeGate의 useThumbnailsShown이 false)은 그 TV를 우리 gradient 판(lib/youtubePolicy의 substituteTile)으로
 // 먼저 바꿔 효과가 우리 그림에만 걸리게 합니다.
 //
@@ -80,7 +80,7 @@ const BIG_CHASSIS = [2, 3]
   .filter((group) => group.indices.length > 0)
   .map((group) => ({ ...group, geometry: createBigChassisGeometry(towerBigFrame(group.size).local) }));
 
-/** 2026 화면 몸(Phase 13d)의 묶음: 평면(벽의 보통 TV·큰 TV), 곡면(벽의 보통 TV 일부), 밟는 상자(디딤돌·내민 큰 TV). 드로 콜 셋(옛 섀시는 넷) */
+/** 2026 화면 몸의 묶음: 평면(벽의 보통 TV·큰 TV), 곡면(벽의 보통 TV 일부), 밟는 상자(디딤돌·내민 큰 TV). 드로 콜 셋(옛 섀시는 넷) */
 const PANEL_GROUPS = (["flat", "curved", "block"] as const).map((body) => ({ body, indices: panelIndices(body) }));
 
 /** 섀시 묶음들. 2026 화면 모델이 오기 전(또는 못 받았을 때)에는 옛 CRT 섀시 넷을 그립니다. */
@@ -164,7 +164,7 @@ interface ChassisProps {
   geometry: BufferGeometry;
   indices: readonly number[];
   onActivate: (tv: TvUnit) => void;
-  /** 2026 화면 몸(Phase 13d): 주면 그 지오메트리·재질로 바꾸고 TV마다 은색·흑연색을 곱합니다. */
+  /** 2026 화면 몸: 주면 그 지오메트리·재질로 바꾸고 TV마다 은색·흑연색을 곱합니다. */
   panel?: { bodies: TowerBodies; geometry: BufferGeometry };
 }
 
@@ -176,7 +176,7 @@ function Chassis({ geometry, indices, onActivate, panel }: ChassisProps) {
   useLayoutEffect(() => {
     if (!panel) return;
     applyBody(mesh.current, panel.geometry, panel.geometry === panel.bodies.block ? panel.bodies.blockMaterial : panel.bodies.material);
-    // 화면을 누르면 그 TV(Phase 16a): 몸 + 그림 자리를 덮는 상자로 판정(panelBodies의 panelRaycast)
+    // 화면을 누르면 그 TV: 몸 + 그림 자리를 덮는 상자로 판정(panelBodies의 panelRaycast)
     if (mesh.current) mesh.current.raycast = panelRaycast;
   }, [panel]);
   return (
@@ -368,9 +368,9 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
   const screens = useGridStore((state) => state.screens);
   const streamSince = useGridStore((state) => state.streamSince);
   const focusedId = useGridStore((state) => state.focusedId);
-  // 7c 질문(과 탈출): 모든 화면이 꺼지므로 줌인·재생 중인 탑 TV의 DOM 화면(겹 판보다 위)도 띄우지 않음(Phase 13b의 남은 일)
+  // 7c 질문(과 탈출): 모든 화면이 꺼지므로 줌인·재생 중인 탑 TV의 DOM 화면(겹 판보다 위)도 띄우지 않음
   const quiet = useGridStore((state) => state.era.progress >= QUIET_START || state.escape !== "idle");
-  // 효과가 걸리는 동안은 YouTube 화면을 우리 gradient 판으로 바꿈(Phase 14e)
+  // 효과가 걸리는 동안은 YouTube 화면을 우리 gradient 판으로 바꿈
   const thumbnailsShown = useThumbnailsShown();
 
   useEffect(() => disposeThumbnails, []);
@@ -445,7 +445,7 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
   const top = TOWER_TIERS.at(-1)?.yMax ?? 0;
 
   // 7b ② 필터 버블이 번지게 할 그림: TV 번호의 지금 그림(gradient 판). 꺼짐·깨짐·지지직은 없음(TowerNoise가 gradient 판으로 대신함).
-  // YouTube 화면은 썸네일이 아니라 그 TV를 대신하는 gradient 판입니다(Phase 14e: 썸네일은 복제·버블·깜빡임에 쓰지 않음).
+  // YouTube 화면은 썸네일이 아니라 그 TV를 대신하는 gradient 판입니다(썸네일은 복제·버블·깜빡임에 쓰지 않음).
   const pictureOf = useMemo(
     () =>
       (index: number): Texture | null => {
@@ -470,7 +470,7 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
   // 7c 질문: 화면이 모두 꺼지므로 화면 빛(번짐·바닥 웅덩이)과 주사선 덮개도 끔(꺼진 화면은 TowerNoise가 덮음)
   const pool = useRef<Group>(null);
   useFrame(() => {
-    // 탈출(Phase 15a): 암전 한가운데(escapeCutAt, 화면이 다 검을 때)부터는 깨진 화면의 빛도 끔. 무너지는 더미(Escape)에는 번짐·웅덩이가 없어
+    // 탈출: 암전 한가운데(escapeCutAt, 화면이 다 검을 때)부터는 깨진 화면의 빛도 끔. 무너지는 더미(Escape)에는 번짐·웅덩이가 없어
     // 탑이 더미로 바뀌는 순간(무너짐 시작) 둘레의 색 번짐이 한꺼번에 사라지지 않게 미리 꺼 둠
     const cut = useGridStore.getState().escape !== "idle" && escapeSignals.elapsed >= escapeCutAt();
     const quiet = noiseSignals.state.quiet || cut;
@@ -585,7 +585,7 @@ export function TvTower({ atlas, look, trends, overlay, palette, onActivate }: T
             </group>
           );
         })}
-        {/* 꼭대기의 안테나(Phase 13d, 옛 첨탑과 빨간 전구를 바꿈). 비컨이 꼭대기 불입니다. */}
+        {/* 꼭대기의 안테나(옛 첨탑과 빨간 전구를 바꿈). 비컨이 꼭대기 불입니다. */}
         <group position-y={top}>
           <AntennaMast />
         </group>

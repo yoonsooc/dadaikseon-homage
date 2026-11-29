@@ -7,7 +7,7 @@ export interface TrendVideo {
   title: string;
   /**
    * YouTube Data API의 `status.madeForKids`(아동용 영상인지). 빌드 때 받은 값이고, 모르면 null입니다.
-   * 플레이어(iframe)는 이 값을 조회한 영상(true·false)에만 띄웁니다(lib/youtubePolicy의 embedAllowed, Phase 17c부터 아동용도 재생).
+   * 플레이어(iframe)는 이 값을 조회한 영상(true·false)에만 띄웁니다(lib/youtubePolicy의 embedAllowed, 아동용도 재생).
    */
   madeForKids: boolean | null;
 }
@@ -15,12 +15,12 @@ export interface TrendVideo {
 export const TRENDS = {
   /** 검색할 지역(search.list의 regionCode) */
   regionCode: "KR",
-  /** 검색어 하나에서 받아 오는 개수(API 상한 50). 임베드 불가·비공개 영상을 걸러 내고 남은 것을 씁니다(아동용은 Phase 17c부터 남김). */
+  /** 검색어 하나에서 받아 오는 개수(API 상한 50). 임베드 불가·비공개 영상을 걸러 내고 남은 것을 씁니다(아동용도 남김). */
   maxResults: 50,
   /** 응답을 기다리는 한도(ms). 넘기면 고정 목록으로 대체합니다. */
   timeoutMs: 8000,
   /**
-   * 빌드 때 검색(Phase 17b, docs/feed-worker.md 0단계). 검색어 차례대로 search.list를 부르고, 받은 차례를 바꾸지 않고 이어 붙입니다(정책 III.C.5).
+   * 빌드 때 검색(docs/feed-worker.md 0단계). 검색어 차례대로 search.list를 부르고, 받은 차례를 바꾸지 않고 이어 붙입니다(정책 III.C.5).
    * 화면에는 검색어를 그대로 적고, 영상이나 게시자를 "AI Slop"이나 한쪽 정치색으로 부르지 않습니다.
    */
   search: {

@@ -1,7 +1,7 @@
 import { CanvasTexture, SRGBColorSpace } from "three";
 import { NOISE } from "@/config/noise";
 
-// 7b의 오류 화면(Phase 16c): 우리가 그린 그림 네 가지. 캔버스 2D로 한 번 그려 CanvasTexture 넷으로 씁니다(내장 meshBasicMaterial의 map).
+// 7b의 오류 화면: 우리가 그린 그림 네 가지. 캔버스 2D로 한 번 그려 CanvasTexture 넷으로 씁니다(내장 meshBasicMaterial의 map).
 // 같은 말씨: 검은 잉크 바탕(--color-ink) 위의 옅은 격자, 안쪽 얇은 테두리, 왼쪽 위 사이트 표시, 오른쪽 아래 화면 번호 띠, 청록 빛 한 가지와
 // 스튜디오 회색. YouTube의 표지(빨간 둥근 네모의 재생 단추, 로고, 글꼴·배치, 그쪽 오류 문구)는 쓰지 않습니다. 재생 표시는 빈 세모를 갈라 놓은
 // 선 그림뿐이고, 빨강(--color-signal)은 작은 글자 띠에만 씁니다.

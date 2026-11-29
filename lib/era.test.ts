@@ -18,7 +18,7 @@ import {
 
 const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) <= eps;
 
-test("설정의 구간: 시나리오 2절의 13구간이 순서대로 0에서 1까지 빈틈없이 이어짐", () => {
+test("설정의 구간: 시나리오의 13구간이 순서대로 0에서 1까지 빈틈없이 이어짐", () => {
   const spans = eraSpans();
   assert.deepEqual(
     spans.map((span) => span.id),
@@ -27,7 +27,7 @@ test("설정의 구간: 시나리오 2절의 13구간이 순서대로 0에서 1�
   assert.equal(spans[0].start, 0);
   assert.equal(spans.at(-1)!.end, 1);
   for (let i = 1; i < spans.length; i += 1) assert.equal(spans[i].start, spans[i - 1].end);
-  // 시나리오 2절 표에서 시작해 조정한 경계(Phase 12 뒤: 5c 0.06 → 0.12, 0~4와 6을 줄임. 0.62부터 뒤는 그대로)
+  // 시나리오 표에서 시작해 조정한 경계(5c 0.06 → 0.12, 0~4와 6을 줄임. 0.62부터 뒤는 그대로)
   assert.deepEqual(
     spans.map((span) => span.end),
     [0.04, 0.12, 0.18, 0.23, 0.29, 0.34, 0.39, 0.51, 0.56, 0.62, 0.7, 0.92, 1],

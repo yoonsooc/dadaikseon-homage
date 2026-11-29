@@ -5,7 +5,7 @@ export const WORLD = {
   /** 걸을 수 있는 원형 영역의 반지름. 그 밖은 보이지 않는 벽입니다. */
   // 타워의 밑반지름이 8.6m라서, 그 둘레에 필드 TV를 놓고 걸어 다닐 폭(약 35m)을 남긴 값입니다.
   radius: 44,
-  // 미래 세계의 기준 자리(Phase 9까지의 시작 지점). 정면(-Z)에 필드 TV FLD_01(화면 z ≈ 30.85)이 있습니다.
+  // 미래 세계의 기준 자리(예전의 시작 지점). 정면(-Z)에 필드 TV FLD_01(화면 z ≈ 30.85)이 있습니다.
   // 지금 접속하면 원작 홀 안(config/hall.ts의 HALL.spawn)에서 시작하고, 이 자리는 미래 세계의 구도를 지키는 테스트
   // (lib/camera.test.ts, lib/tower.test.ts, lib/sky.test.ts)가 씁니다. 홀(반지름 16m) 밖입니다.
   spawn: { x: 0, z: 36, yaw: Math.PI },
@@ -30,20 +30,20 @@ export const CHARACTER = {
   /** 이보다 낮은 턱은 걸어서 올라섭니다. */
   stepHeight: 0.05,
   /**
-   * 디딤 턱(충돌체의 step 표시, 지금은 탑 받침 TOWER.plinth의 0.25m 단)은 땅에 서 있을 때 이 높이까지 걸어서 올라섭니다(Phase 15b).
+   * 디딤 턱(충돌체의 step 표시, 지금은 탑 받침 TOWER.plinth의 0.25m 단)은 땅에 서 있을 때 이 높이까지 걸어서 올라섭니다.
    * 탑의 단·디딤돌에는 표시가 없어 stepHeight 그대로이고, 단 높이가 더블점프보다 높다는 불변식은 그대로입니다.
    */
   stepUp: 0.27,
 } as const;
 
 /**
- * 사용자 캐릭터의 모습(Phase 14a, public/models/human_hidden.glb, components/canvas/playerModel.tsx). 검정 바가지 머리, 흰 마스크, 갈색 누빔 재킷,
+ * 사용자 캐릭터의 모습(public/models/human_hidden.glb, components/canvas/playerModel.tsx). 검정 바가지 머리, 흰 마스크, 갈색 누빔 재킷,
  * 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화. 모형의 서 있는 키는 0.999m(폭 0.32m, 깊이 0.21m, 발이 원점)라 scale 1이면 CHARACTER.height(1m)와
  * 맞고 충돌 원기둥(반지름 0.24m) 안에 듭니다. 걸음은 실제 수평 빠르기로 Idle → Walk(1.0m/s 클립, walkFrom부터) → Run(3.2m/s 클립, runFrom ~ runFull)을
  * 섞고(걷기 빠르기 3.2m/s에서는 Run이 제 빠르기), 공중에서는 airBlend초에 걸쳐 Run의 한 장(airTime초)에 멈춰 섭니다. 모형이 오기 전에는 기본 도형 모형(Character)입니다.
  */
 export const PLAYER_FIGURE = {
-  /** Phase 15b부터 모형이 오기 전의 대신 모형(단단한 노드 모형). 그리는 모형은 skinnedUrl */
+  /** 모형이 오기 전의 대신 모형(단단한 노드 모형). 그리는 모형은 skinnedUrl */
   url: "/models/human_hidden.glb",
   /** 스키닝 사용자 캐릭터(Fable의 hero_skinned, 뼈 22개, 클립 Idle·Walk·Run·Sprint·Start·Stop·Land·Jump, 걸음은 LOCOMOTION) */
   skinnedUrl: "/models/hero_skinned.glb",
@@ -56,7 +56,7 @@ export const PLAYER_FIGURE = {
 } as const;
 
 /**
- * 스키닝 캐릭터의 걸음(Phase 15b, Fable의 hero_skinned·guide_skinned, skinned.json). 클립은 모두 제자리(in place)이고
+ * 스키닝 캐릭터의 걸음(Fable의 hero_skinned·guide_skinned, skinned.json). 클립은 모두 제자리(in place)이고
  * 걸음 클립(Walk·Run·Sprint)은 왼발이 위상 0.0, 오른발이 0.5에 땅을 디딥니다. lib/locomotion이 실제 수평 빠르기로
  * Idle → Walk → Run → Sprint를 섞고(이웃한 두 클립만), 걸음 클립은 하나의 정규화 위상을 함께 씁니다(timeScale = 빠르기 / 클립 빠르기).
  * - clips: 클립 이름 → [길이(s), 제 빠르기(m/s)]
@@ -115,7 +115,7 @@ export const FOLLOW_CAMERA = {
   turnRate: 1.6,
   /** R/F로 시점을 위아래로 움직이는 빠르기(rad/s). 끝에서 끝까지 약 2.2초, 시작 시선에서 끝까지 올려다보는 데 약 1.2초입니다. */
   tiltRate: 0.9,
-  /** 드래그 1px당 회전량(라디안) */
+  /** 고정 회전량(라디안/px). 장면 끌기는 이제 화면 시야각에 맞춘 TOUCH_LOOK·MOUSE_LOOK을 쓰고, 이 값은 lib/camera의 dragView와 그 상한 비교에만 남습니다. */
   dragSensitivity: 0.005,
   /** 캐릭터를 따라붙는 빠르기(1/s). 높이는 더 느리게 따라가 점프할 때 화면이 덜 흔들립니다. */
   positionResponse: 12,
@@ -123,7 +123,7 @@ export const FOLLOW_CAMERA = {
 } as const;
 
 /**
- * 추적 카메라가 가림에 반응하는 방식(Phase 16 뒤 "경사로 카메라 흔들림", 계산은 lib/camera의 stepClear·slideInside·followTravelYaw).
+ * 추적 카메라가 가림에 반응하는 방식("경사로 카메라 흔들림" 수정, 계산은 lib/camera의 stepClear·slideInside·followTravelYaw).
  * 홀 회랑을 벽에 붙어 오를 때 카메라 자리가 벽 바깥으로 나가, 막힘 비율(16칸으로 잰 값)이 칸마다 바로 당겨지고 천천히 풀리기를 되풀이해
  * 시점이 흔들리며 몇 단계로 확대되던 문제를 고칩니다.
  */
@@ -142,6 +142,11 @@ export const FOLLOW_SMOOTH = {
     inset: 0.25,
     /** 비껴 서는 각(캐릭터 둘레, 라디안)의 상한. 약 30°. 더 비껴야 하면 나머지는 당기기로 풉니다(시점과 걷는 방향이 너무 어긋나지 않게). */
     maxSwing: 0.52,
+    /**
+     * 원래 자리가 바깥 방향 바로 뒤에 가까울 때 섞는 폭(바깥 방향과 이루는 각의 sin). 약 20°. 이 안에서는 벽 안쪽까지 당긴 자리와
+     * 비껴 선 자리를 섞어, 비낄 쪽이 왼쪽 ↔ 오른쪽으로 바뀌어도 카메라가 건너뛰지 않습니다(lib/camera의 slideInside).
+     */
+    blend: 0.34,
   },
   travel: {
     // 경사로에서 앞으로만 걸을 때(옆걸음 없음) 시점을 캐릭터가 실제로 가는 방향(벽에 미끄러진 방향)으로 천천히 돌립니다.
@@ -168,7 +173,7 @@ export const INTRO = {
   // 시점을 끝까지 올린(minPitch) 추적 카메라 자세. 카메라는 (−0.63, 0.33, 11.8)에서 탑 왼쪽 위를 약 60° 올려다봅니다
   // (경사로 첫 바퀴 아래 가장자리, 경사로 판은 위 4.2m). 초점이 탑 왼쪽에 있어 탑은 화면 가운데보다 오른쪽에 보입니다.
   // 캐릭터는 시작 자리(HALL.spawn, (0, 8.6))에 있으므로 이 구도에는 보이지 않습니다.
-  // Phase 11에서 시작 자리가 홀 안으로 옮겨 오며 (−3, 9)에서 바꿨습니다(그 자리는 이제 시작 자리보다 뒤라 물러나는 비행이 안 됨).
+  // 시작 자리가 홀 안으로 옮겨 오며 (−3, 9)에서 바꿨습니다(그 자리는 이제 시작 자리보다 뒤라 물러나는 비행이 안 됨).
   from: { x: -1.6, z: 5.4, yaw: Math.PI + 0.15, pitch: FOLLOW_CAMERA.minPitch },
   /** 시작 구도에 머무는 시간(s). 불러오기 화면이 걷히는 동안(BOOT.fadeMs) 이 구도를 보여 줍니다. */
   hold: 0.6,
@@ -219,13 +224,13 @@ export const TOUCH = {
 export const RENDER = {
   maxDpr: 2,
   // 터치 기기(거친 포인터)의 상한. 화소 밀도 3배 화면을 2배로만 그려도 픽셀 수가 데스크톱(1배)의 4배라서 낮춥니다.
-  // Phase 14d에 1.5 → 1.25(390×844 화면에서 픽셀 74만 → 51만, 약 69%). 휴대폰은 화면 빛 번짐·반투명 판이 많아
+  // 1.5 → 1.25로 낮춤(390×844 화면에서 픽셀 74만 → 51만, 약 69%). 휴대폰은 화면 빛 번짐·반투명 판이 많아
   // 픽셀 수가 곧 GPU 부담입니다(실기기로 재지 못해 어림).
   touchMaxDpr: 1.25,
 } as const;
 
 /**
- * 터치 기기의 HUD(Phase 16b, lib/touchHud).
+ * 터치 기기의 HUD(lib/touchHud).
  * - idleMs: 화면을 만지지 않은 채 이만큼 지나면 조이스틱·버튼이 idleOpacity로 흐려지고, 다시 만지면 restOpacity로 돌아옵니다.
  * - hintMs: 한 줄 안내가 같은 내용으로 이만큼 떠 있으면 숨깁니다(내용이 바뀌면 다시 뜸).
  * - fov: 세로 화면의 추적 카메라 세로 시야각(도). 화면 비(폭/높이)가 from 이상이면 FOLLOW_CAMERA.fov 그대로, to 이하이면 max이고 그 사이는 고르게 넓힙니다.
@@ -239,12 +244,13 @@ export const TOUCH_HUD = {
 } as const;
 
 /**
- * 터치 가로 밀기의 시점 회전(17 뒤, lib/touchLook). 마우스 드래그는 FOLLOW_CAMERA.dragSensitivity 그대로입니다.
+ * 터치 가로 밀기의 시점 회전(lib/touchLook). 마우스·펜은 아래 MOUSE_LOOK입니다.
  * 1px당 회전량 = 배율 × 가로 시야각 ÷ 화면 폭. 배율 1이면 화면 가운데 물체가 손가락과 같은 거리만큼 움직입니다.
  * 세로 휴대폰(390×844, 세로 시야각 50°)에서 천천히 밀면 약 0.0014rad/px(전의 0.005보다 약 3.5배 느림, 탑에서 멈추기 쉬움),
  * 빠르게 튕기면 약 0.0038rad/px(화면 폭을 한 번 튕기면 약 85°)입니다.
  * - slowGain·fastGain: 천천히(slowSpeed px/s 이하)·빠르게(fastSpeed 이상) 밀 때의 배율, 그 사이는 부드럽게 늘어남
  * - speedTime: 빠르기를 고르게 하는 시간(s)
+ * - maxJump: 한 이벤트의 이동이 화면 짧은 변의 이 몫을 넘으면 건너뜀으로 보고 돌리지 않음
  */
 export const TOUCH_LOOK = {
   slowGain: 1.3,
@@ -252,10 +258,25 @@ export const TOUCH_LOOK = {
   slowSpeed: 300,
   fastSpeed: 1500,
   speedTime: 0.08,
+  maxJump: 0.35,
 } as const;
 
 /**
- * 어둠 속 캐릭터의 빛(Phase 17f): 장면이 아주 어두우면(7c의 꺼진 조명, 빛이 아주 적은 밤) 캐릭터 몸이 은은하게 빛나 둘레를 밝힙니다.
+ * 마우스·펜 끌기의 시점 회전(lib/touchLook의 lookPerPixel). 좌우·위아래 모두 화면 시야각에 맞춘 회전량에 배율을 곱합니다.
+ * 데스크톱(1000×490, 세로 시야각 42°)에서 천천히 끌면 약 0.0016rad/px(예전 고정값 0.005의 약 1/3, 탑에서 멈추기 쉬움),
+ * 빠르게 끌면 약 0.0037rad/px로 예전과 비슷하게 크게 돌 수 있습니다.
+ */
+export const MOUSE_LOOK = {
+  slowGain: 1.2,
+  fastGain: 2.8,
+  slowSpeed: 400,
+  fastSpeed: 2500,
+  speedTime: 0.08,
+  maxJump: 0.35,
+} as const;
+
+/**
+ * 어둠 속 캐릭터의 빛: 장면이 아주 어두우면(7c의 꺼진 조명, 빛이 아주 적은 밤) 캐릭터 몸이 은은하게 빛나 둘레를 밝힙니다.
  * 장면의 밝기 몫(lib/glow의 lightLevel: (하늘빛 + 키 라이트) × eraLight.factor, 새벽(eraLight.dawn)이면 새벽의 세기로 섞은 것 ÷ reference)이
  * full 이하면 다 켜지고 none 이상이면 꺼지며, 그 사이는 부드럽게 섞습니다. 켜고 끄기는 rate(1/s)로 천천히(튀지 않음).
  * 빛은 캐릭터 머리 위 height(m)의 PointLight(그림자 없음, 닿는 거리 distance m)이고, 몸 재질의 emissive를 emissive까지 올립니다.
@@ -277,7 +298,7 @@ export const PLAYER_GLOW = {
 } as const;
 
 /**
- * 발밑 그림자(Phase 17f): 매 프레임 캐릭터 바로 아래의 가장 높은 설 면(lib/shadow의 groundBelow: 캐릭터와 같은 충돌체·걷는 영역)에 붙습니다.
+ * 발밑 그림자: 매 프레임 캐릭터 바로 아래의 가장 높은 설 면(lib/shadow의 groundBelow: 캐릭터와 같은 충돌체·걷는 영역)에 붙습니다.
  * 땅에서 높이 h(m)만큼 떠 있으면 크기는 1 / (1 + h × shrink)(minScale 아래로는 줄지 않음), 짙기는 opacity × (1 − h / fade)로 옅어집니다.
  * probe는 발 높이보다 이만큼 높은 면까지 아래로 봄(선 면의 수치 오차).
  */

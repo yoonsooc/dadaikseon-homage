@@ -4,7 +4,7 @@ import { RepeatWrapping, type MeshStandardMaterial, type Texture } from "three";
 import { surfaceFiles, surfaceTier } from "@/lib/surface";
 import { loadKtx2Texture } from "./models";
 
-// 표면 질감 텍스처(Phase 14b: 미래 광장의 판석, 홀 바닥·경사로의 테라초, 홀 벽·천장·무너지는 조각의 미장, 밟는 TV 상자의 몸).
+// 표면 질감 텍스처(미래 광장의 판석, 홀 바닥·경사로의 테라초, 홀 벽·천장·무너지는 조각의 미장, 밟는 TV 상자의 몸).
 // public/textures/*.ktx2(assets-src/build-surfaces.mjs)를 모델과 같은 KTX2 전사기로 한 번만 받습니다. 불러오기의 models 단계가
 // 이 약속까지 기다리므로(OriginalTower) 셰이더 미리 만들기(compileAsync) 전에 재질에 붙습니다. 휴대폰(lite)은 알베도 512에 노멀 맵이 없고,
 // `?surface=off`이거나 받지 못하면 재질은 이전의 캔버스 그림·고른 값 그대로입니다.

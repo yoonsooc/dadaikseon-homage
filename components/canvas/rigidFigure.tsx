@@ -6,7 +6,7 @@ import { AnimationMixer, type AnimationAction, type Mesh, type MeshStandardMater
 import type { CharacterMotion } from "./Character";
 import { loadRigidGlb } from "./models";
 
-// 한 사람의 단단한 노드 모형(관절 노드 16개, 스키닝 없음)을 AnimationMixer로 움직이는 공통 부품(Phase 14a, 옛 npcModel에서 뺌).
+// 한 사람의 단단한 노드 모형(관절 노드 16개, 스키닝 없음)을 AnimationMixer로 움직이는 공통 부품(옛 npcModel에서 뺌).
 // 사용자 캐릭터(playerModel)와 NPC(npcModel, 군중 모형의 한 변형)가 함께 씁니다. 한 명씩이라 인스턴싱하지 않습니다.
 // 클립 Idle·Walk(1.0m/s)·Run(3.2m/s)을 움직이는 수평 빠르기로 섞고, 공중에서는 Run의 한 장에 멈춰 섭니다. 모형이 오기 전(또는 못 읽으면)에는 fallback.
 

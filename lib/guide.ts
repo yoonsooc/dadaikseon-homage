@@ -1,8 +1,8 @@
-// GUIDE(안내 NPC)의 말과 차단기 가리키기(Phase 15b, 17f). 순수 계산이라 node --test로 검증합니다.
+// GUIDE(안내 NPC)의 말과 차단기 가리키기. 순수 계산이라 node --test로 검증합니다.
 // - guideTopic: 지금 상황(시기·부하·깨기·안테나·점령·탈출) → 대사 묶음(config/guide.ts의 GUIDE_LINES)
 // - advanceTalk: C를 누를 때마다 그 묶음의 다음 줄(마지막 줄은 되풀이). 묶음마다 어디까지 말했는지 기억합니다.
-// - markerShown·beamLevel·edgeArrow(Phase 17f): GUIDE는 앞장서 걷지 않고 제자리에서 차단기를 가리킵니다. 그 뒤 차단기 위의 빛기둥과
-//   화면 끝 화살표를 띄울지, 빛기둥의 밝기, 화면 밖 차단기를 가리키는 화살표의 자리·각입니다(Phase 15b의 앞장서는 길은 17f에서 뺌).
+// - markerShown·beamLevel·edgeArrow: GUIDE는 앞장서 걷지 않고 제자리에서 차단기를 가리킵니다. 그 뒤 차단기 위의 빛기둥과
+//   화면 끝 화살표를 띄울지, 빛기둥의 밝기, 화면 밖 차단기를 가리키는 화살표의 자리·각입니다(예전의 앞장서는 길은 뺌).
 
 import { GUIDE_BUBBLE, GUIDE_LINES, GUIDE_MARK, type GuideLine, type GuideTopic } from "../config/guide.ts";
 
@@ -64,7 +64,7 @@ export function speechMs(text: string | null, floor: number, config = GUIDE_BUBB
   return Math.max(floor, config.baseMs + text.length * config.msPerChar);
 }
 
-// ---------- 차단기 가리키기(Phase 17f) ----------
+// ---------- 차단기 가리키기 ----------
 
 /** 이 줄이 차단기를 가리키는 줄인지(config/guide의 point) */
 export function pointsAtCut(line: GuideLine | null | undefined): boolean {
@@ -105,7 +105,7 @@ export interface EdgeArrow {
 }
 
 /**
- * 화면 밖 대상을 가리키는 화살표(Phase 17f). ndc는 카메라로 투영한 정규화 좌표(-1~1, 위 +), behind는 대상이 카메라 뒤인지(w < 0).
+ * 화면 밖 대상을 가리키는 화살표. ndc는 카메라로 투영한 정규화 좌표(-1~1, 위 +), behind는 대상이 카메라 뒤인지(w < 0).
  * 뒤에 있으면 투영이 뒤집히므로 방향을 반대로 하고 늘 화면 밖으로 봅니다. 화살표는 화면 가운데에서 그 방향으로 나가 margin px 안쪽 테두리에 닿는 자리입니다.
  */
 export function edgeArrow(ndcX: number, ndcY: number, behind: boolean, width: number, height: number, margin: number): EdgeArrow {

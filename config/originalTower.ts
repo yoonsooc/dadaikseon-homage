@@ -1,4 +1,4 @@
-// 원작 탑(1988~2022, TV 1,003대)의 배치. 「다다익선 오마주 시나리오」 4절의 단별 표를 그대로 씁니다.
+// 원작 탑(1988~2022, TV 1,003대)의 배치. 「다다익선 오마주 시나리오」의 단별 표를 그대로 씁니다.
 // 실제 치수이고(캐릭터 키 1m), 모니터 단을 다 쌓으면 약 10.4m라서 단 사이 철골 틀과 수직봉으로 전체 높이 18.5m를 맞춥니다 [추정].
 // 배치 계산은 lib/originalTower.ts, 시기별 모습은 lib/eraTower.ts, 그리기는 components/canvas/OriginalTower.tsx입니다.
 // node --test에서도 불러오므로 다른 모듈을 import하지 않습니다.
@@ -89,10 +89,10 @@ export const ORIGINAL_TOWER = {
   height: 18.5,
   /** 대각선 채널 줄의 폭(칸 수). 같은 줄의 TV는 같은 채널을 틉니다. */
   stripe: 2,
-  /** 배치가 정확한지 테스트가 확인하는 대수(시나리오 4절의 검산) */
+  /** 배치가 정확한지 테스트가 확인하는 대수(시나리오 단별 표의 검산) */
   total: 1003,
 } as const;
 
-/** 화면 채널 세 가지(시나리오 7절: 직접 만든 시험 신호, 빠른 컷의 추상 도형, 지금의 gradient). 백남준의 원본 영상은 쓰지 않습니다. */
+/** 화면 채널 세 가지(직접 만든 시험 신호, 빠른 컷의 추상 도형, 지금의 gradient). 백남준의 원본 영상은 쓰지 않습니다. */
 export const TOWER_CHANNELS = ["signal", "shapes", "gradient"] as const;
 export type TowerChannel = (typeof TOWER_CHANNELS)[number];

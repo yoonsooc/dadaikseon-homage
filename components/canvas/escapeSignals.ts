@@ -3,7 +3,7 @@ import type { Collider } from "@/lib/character";
 import { HOLD_IDLE, OCCUPY_IDLE, type HoldState, type OccupyState } from "@/lib/escape";
 import { useGridStore } from "@/lib/store";
 
-// Phase 13c의 매 프레임 값: 깨기 게이지와 깬 화면, 탈출 연출의 시각, 쓰러진 TV의 걷기 충돌체. React 상태가 아니라 모듈 객체라 다시 그리지 않습니다.
+// 매 프레임 값: 깨기 게이지와 깬 화면, 탈출 연출의 시각, 쓰러진 TV의 걷기 충돌체. React 상태가 아니라 모듈 객체라 다시 그리지 않습니다.
 // 쓰는 쪽: Player(게이지·깨기), Escape(탈출의 시각), TowerNoise(금이 번진 화면), Noise(넘친 TV의 충돌체, 점령). 읽는 쪽: HUD(게이지), CameraRig, EraWorld.
 
 export interface BreakEvent {
@@ -86,7 +86,7 @@ export function startEscape(azimuth: number): void {
 }
 
 /**
- * 캐릭터와 부딪히는 움직이는 것(Phase 15a, lib/bump): 그리는 쪽이 매 프레임 그린 자리를 씀. Player가 둘레 BUMP.near 안의 것만 원기둥으로 모아
+ * 캐릭터와 부딪히는 움직이는 것(lib/bump): 그리는 쪽이 매 프레임 그린 자리를 씀. Player가 둘레 BUMP.near 안의 것만 원기둥으로 모아
  * 걸음 뒤에 풂(사람·NPC는 단단함, 봇은 무름. 봇은 noiseSignals.crowd를 바로 읽음).
  */
 export const moverSignals = {

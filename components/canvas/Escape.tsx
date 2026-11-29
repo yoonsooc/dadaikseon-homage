@@ -63,7 +63,7 @@ import { PANEL_TINTS, applyBody, panelIndices, useTowerBodies, type TowerBodies 
 import { AntennaMast } from "./Antenna";
 import { CRACK_COLOR, CRACK_PATTERN, pickBrokenTexture } from "./TowerNoise";
 
-// 탈출 결말("신호 끊기", 「다다익선 오마주 시나리오」 0절의 할 일): 안테나에서 X를 길게 누르면 화면이 위에서부터 깨지고(TowerNoise의 금 겹),
+// 탈출 결말("신호 끊기"): 안테나에서 X를 길게 누르면 화면이 위에서부터 깨지고(TowerNoise의 금 겹),
 // 암전 동안 캐릭터를 땅으로 옮긴 뒤 탑이 무너지고(이 파일의 더미), 갇혀 있던 사람들이 밑동에서 걸어 나오며, 봇이 캐릭터에게 가까운 것부터 하나씩
 // 사라집니다. 끝나면 7c의 정적(모든 화면이 꺼지고 빨간 전구만)과 질문의 판입니다. 모든 모습은 연출 시작부터의 시각 E만의 함수(lib/escape)이고,
 // Rapier는 캐릭터에게 가까운 몇 대의 떨어지는 TV에만 얹습니다(NoisePhysics). 7b 앞(< 0.70)으로 되감으면 모두 처음으로 돌아갑니다.
@@ -71,7 +71,7 @@ import { CRACK_COLOR, CRACK_PATTERN, pickBrokenTexture } from "./TowerNoise";
 
 const COUNT = TOWER_TVS.length;
 /**
- * 무너지는 TV마다의 계획(한 번만 만듦). 조각은 탑에 서 있던 몸 그대로(Phase 15a): 얇은 2026 패널(평면·곡면)과 디딤돌의 밟는 상자,
+ * 무너지는 TV마다의 계획(한 번만 만듦). 조각은 탑에 서 있던 몸 그대로: 얇은 2026 패널(평면·곡면)과 디딤돌의 밟는 상자,
  * 배율은 탑의 TV 행렬과 같은 tv.scale(큰 TV는 이미 칸 수만큼 큼). 바뀌는 순간(towerDownAt)의 행렬이 탑과 같아 모양이 튀지 않습니다.
  */
 export const RUBBLE = rubblePlans(
@@ -209,18 +209,18 @@ function useEscapeDirector() {
 
 const UNIT_CYLINDER = new CylinderGeometry(1, 1, 1, 48, 1, true);
 const UNIT_PLATE = new CylinderGeometry(1, 1, 1, 64);
-/** 쓰러지는 안테나의 비컨 가운데(밑판에서, Phase 13d) */
+/** 쓰러지는 안테나의 비컨 가운데(밑판에서) */
 const BEACON_TIP = TOWER.antenna.beaconY * TOWER.antenna.scale;
 const PLANE = new PlaneGeometry(1, 1);
-/** 깨진 유리의 색조(하늘을 비춤)와 남은 빛의 색 둘(청록·따뜻한 흰색). 밝기 배율은 새벽을 따라 ESCAPE.dawn.glass의 dark → base(Phase 13d-3) */
+/** 깨진 유리의 색조(하늘을 비춤)와 남은 빛의 색 둘(청록·따뜻한 흰색). 밝기 배율은 새벽을 따라 ESCAPE.dawn.glass의 dark → base */
 const GLASS_TINT = new Color(0.9, 0.94, 1);
 const GLASS_LEFT = [new Color(0.55, 1, 1.05), new Color(1.1, 0.96, 0.82)];
-/** 탑의 금 간 화면 색(TowerNoise의 덮개와 같음). 바뀌는 순간 더미의 화면은 이 색에서 시작해 rubbleGlass(E)로 유리 색에 섞임(Phase 15a) */
+/** 탑의 금 간 화면 색(TowerNoise의 덮개와 같음). 바뀌는 순간 더미의 화면은 이 색에서 시작해 rubbleGlass(E)로 유리 색에 섞임 */
 const CRACK = new Color(CRACK_COLOR);
 const WHITE = new Color(1, 1, 1);
 const GLASS_LEVEL = new Color();
 
-/** 더미 화면의 인스턴스 색: mix 0은 모두 흰색(재질 색 = 탑의 금 간 화면 색), 1은 깨진 유리의 색조와 남은 빛(Phase 13d-3) */
+/** 더미 화면의 인스턴스 색: mix 0은 모두 흰색(재질 색 = 탑의 금 간 화면 색), 1은 깨진 유리의 색조와 남은 빛 */
 function paintGlass(mesh: InstancedMesh | null, mix: number): void {
   if (!mesh) return;
   if (!mesh.instanceColor) mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(COUNT * 3).fill(1), 3);
@@ -260,7 +260,7 @@ function Rubble() {
   const root = useRef<Group>(null);
   // 모델이 오기 전(또는 못 받았을 때)의 옛 섀시(탑의 TowerChassis와 같은 대체)
   const chassis = useRef<InstancedMesh>(null);
-  // 무너진 탑 더미의 TV(Phase 15a): 탑과 같은 몸 셋(평면·곡면·밟는 상자)과 같은 재질·몸 색(은색·흑연색). 슬롯은 BODY_GROUPS의 차례
+  // 무너진 탑 더미의 TV: 탑과 같은 몸 셋(평면·곡면·밟는 상자)과 같은 재질·몸 색(은색·흑연색). 슬롯은 BODY_GROUPS의 차례
   const memo = useRef({ settled: false, landed: -1, plates: false, run: -1, glass: -1 });
   const bodyMeshes = useRef<(InstancedMesh | null)[]>(BODY_GROUPS.map(() => null));
   const panelBodies = useTowerBodies();
@@ -300,7 +300,7 @@ function Rubble() {
       return;
     }
     const e = escapeSignals.elapsed;
-    // 새벽(Phase 13d-3): 깨진 유리가 하늘을 비추고 주저앉은 기둥이 콘크리트 색으로 읽힘
+    // 새벽: 깨진 유리가 하늘을 비추고 주저앉은 기둥이 콘크리트 색으로 읽힘
     const dawn = escapeDawn(e);
     // 화면: 바뀌는 순간은 탑의 금 간 화면(같은 그림·색), rubbleGlass(E)에 걸쳐 깨진 유리의 색과 남은 빛으로(인스턴스 색은 1/24 단계마다만 다시 씀)
     const glass = rubbleGlass(e);
@@ -402,7 +402,7 @@ function Rubble() {
         own.settled = false;
       }
     }
-    // 안테나(Phase 13d, 옛 첨탑): 맨 위 단이 주저앉으며 옆으로 쓰러짐. 비컨 자리의 빨간 전구는 정적(quiet)에 켜짐
+    // 안테나(옛 첨탑): 맨 위 단이 주저앉으며 옆으로 쓰러짐. 비컨 자리의 빨간 전구는 정적(quiet)에 켜짐
     const tilt = (Math.PI / 2 - 0.12) * tierSink(TOWER_TIERS.length - 1, TOWER_TIERS.length, e);
     const fallAzimuth = escapeSignals.azimuth + 0.9;
     const axis = new Vector3(Math.cos(fallAzimuth), 0, -Math.sin(fallAzimuth));
@@ -464,7 +464,7 @@ function Rubble() {
 let lead: { azimuth: number; plan: LeadPlan } | null = null;
 
 /**
- * NPC가 사람들을 이끄는 자리(탈출 중, Phase 14a): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 땅의 자리 쪽 방위의 더미 틈에서 나와
+ * NPC가 사람들을 이끄는 자리(탈출 중): 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 땅의 자리 쪽 방위의 더미 틈에서 나와
  * 낮은 곳으로 돌아 나감(옛 곧은 선은 땅 높이로 더미를 지나갔음). 다른 쪽(Npc)이 읽음
  */
 export function escapeLeadSpot(e: number): { x: number; y: number; z: number; yaw: number; walking: boolean; visible: boolean; speed: number } {

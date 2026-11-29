@@ -17,8 +17,7 @@ interface UrlInputModalProps {
 
 /**
  * YouTube 주소를 붙여 넣어 TV의 영상을 실시간으로 바꾸는 플로팅 대화상자.
- * 지정하기 전에 영상 확인 서버(VIDEO_CHECK_URL, workers/video-check)에 영상 ID만 보내 상태(아동용·임베드 여부)를 묻습니다(Phase 17d,
- * 정책 III.E.4.j). 서버가 상태를 조회했고 임베드할 수 있다고 하면 빌드 목록의 영상처럼 14e 규칙으로 재생하고
+ * 지정하기 전에 영상 확인 서버(VIDEO_CHECK_URL, workers/video-check)에 영상 ID만 보내 상태(아동용·임베드 여부)를 묻습니다(* 정책 III.E.4.j). 서버가 상태를 조회했고 임베드할 수 있다고 하면 빌드 목록의 영상처럼 같은 YouTube 정책 규칙으로 재생하고
  * (lib/youtubePolicy의 checkedEmbedAllowed), 아니면 썸네일과 "YouTube에서 보기" 링크만입니다(components/ui/YouTubeLegal).
  * 네이티브 <dialog>라서 포커스 가두기와 ESC 닫기는 브라우저가 처리합니다.
  */

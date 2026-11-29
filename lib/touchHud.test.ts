@@ -7,7 +7,7 @@ import { coverage, hintVisible, hudPlacement, touchControlsOpacity } from "./tou
 test("Feed URL은 기능을 끄면 어느 기기에서도 없고, 지금은 꺼져 있다", () => {
   assert.equal(FEATURES.pasteUrl, false);
   for (const touch of [false, true]) assert.equal(hudPlacement({ touch, pasteUrl: false }).feedUrl, "hidden");
-  // 메뉴가 없어진 뒤(Phase 17c)에는 켜면 두 기기 모두 화면 띠
+  // 메뉴가 없어진 뒤에는 켜면 두 기기 모두 화면 띠
   for (const touch of [false, true]) assert.equal(hudPlacement({ touch, pasteUrl: true }).feedUrl, "bar");
 });
 

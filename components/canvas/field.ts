@@ -97,7 +97,7 @@ export const npcSpot: Interactable & { y: number } = {
   normalX: 0,
   normalZ: 1,
   anySide: true,
-  // 말 걸기 범위 안이면 곁의 TV보다 먼저(Phase 17a, lib/interaction의 pickInteractable). 안내 줄·이름표·터치 버튼이 같은 nearbyId를 따름
+  // 말 걸기 범위 안이면 곁의 TV보다 먼저(lib/interaction의 pickInteractable). 안내 줄·이름표·터치 버튼이 같은 nearbyId를 따름
   priority: true,
 };
 

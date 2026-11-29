@@ -1,4 +1,4 @@
-// 영상 확인 Worker의 순수 계산(Phase 17d). Cloudflare 런타임 없이 node --test로 검사합니다(test/worker.test.mjs).
+// 영상 확인 Worker의 순수 계산. Cloudflare 런타임 없이 node --test로 검사합니다(test/worker.test.mjs).
 // 네트워크·KV는 여기서 다루지 않고 src/index.js가 맡습니다.
 
 /** YouTube 영상 ID: 11자리, 영문·숫자·_·- */

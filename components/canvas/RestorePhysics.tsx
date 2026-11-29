@@ -15,14 +15,14 @@ import { REMOVED, forgetRest, restorePhysics, startBlend } from "./restorePlan";
 // 5c에 떼어 낸 TV가 팰릿에 떨어져 쌓이는 물리(Rapier, @react-three/rapier). Restoration이 지연 로드하는 별도 묶음이고, Rapier 자체는
 // 미래 전환 연출(CollapsePhysics)과 같은 묶음을 나눠 씁니다. 몸은 world에 바로 만들고 지웁니다(InstancedRigidBodies는 인스턴스 행렬을 덮어씀).
 //
-// 되감기에 맞추는 방식(시나리오 6절):
+// 되감기에 맞추는 방식:
 // - 몸은 앞으로 가는 동안(또는 멈춘 동안) 내려놓는 순간을 작게 넘었을 때만 만듭니다(lib/restoration의 releaseCrossed). 큰 점프·`?era=`는
 //   물리 없이 계산식 자세(removedPose)입니다.
 // - 몸이 잠들면 그 자세를 쉬는 자세로 적습니다(restorePhysics.rest). 계산식 자세가 쌓인 자리 대신 이것을 써서, 다시 달기와 되감기가
 //   물리로 떨어진 그 자리에서 이어집니다.
 // - 뒤로 가거나, 다시 달 때가 되거나, 5c를 벗어나면 몸을 지웁니다. 그때 몸이 아직 움직이고 있었다면 그 자세에서 계산식 자세로 짧게 섞습니다.
 // - 내려놓는 순간 앞으로 되감으면 쉬는 자세 기록을 지워, 다음에 앞으로 갈 때 다시 물리로 떨어집니다.
-// 고정 몸은 땅과 팰릿, 캐릭터는 키네마틱 캡슐(떨어진 TV를 밀어낼 뿐 막히지 않음, 시나리오 3절).
+// 고정 몸은 땅과 팰릿, 캐릭터는 키네마틱 캡슐(떨어진 TV를 밀어낼 뿐 막히지 않음).
 
 /** 쉬는 것으로 보는 빠르기(m/s) */
 const SETTLED = 0.05;

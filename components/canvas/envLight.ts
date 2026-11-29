@@ -2,7 +2,7 @@ import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import type { MeshStandardMaterial, Texture } from "three";
 
-// 환경맵 반사(Phase 13c). StudioLighting(SceneRoot)이 RoomEnvironment를 PMREM으로 구운 텍스처를 studioEnv에 두고, 반사가 필요한 재질
+// 환경맵 반사. StudioLighting(SceneRoot)이 RoomEnvironment를 PMREM으로 구운 텍스처를 studioEnv에 두고, 반사가 필요한 재질
 // (홀 바닥 타일, 경사로 난간, 천창 틀, 미래 바닥)이 useEnvReflection으로 그것을 envMap에 붙여 세기를 따로 줍니다.
 // 재질에 envMap을 주면 WebGPU(노드 재질의 materialEnvIntensity)와 WebGL2(WebGLMaterials) 모두 장면의 environmentIntensity 대신
 // material.envMapIntensity를 쓰므로, 매 프레임 장면의 세기 × gain을 넣어 시각·시기의 밝기 변화를 그대로 따르게 합니다.

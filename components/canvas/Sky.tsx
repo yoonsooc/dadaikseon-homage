@@ -129,7 +129,7 @@ const SKY_ERROR_GROUPS = (() => {
 })();
 
 /**
- * 하늘 스크린의 오류 겹(Phase 16c): 7b가 시작하면 거대 스크린도 하나씩 우리 오류 그림으로 바뀝니다(lib/screenBots, 차례 errorPlan).
+ * 하늘 스크린의 오류 겹: 7b가 시작하면 거대 스크린도 하나씩 우리 오류 그림으로 바뀝니다(lib/screenBots, 차례 errorPlan).
  * 그림 판(gradient) 위에 polygonOffset으로 얹고, (모양, 그림)마다 InstancedMesh 하나(드로 콜 여덟 이하)에 앞에서부터 count만 그립니다.
  * 7c에 그림 묶음(faces)이 숨으면 함께 숨습니다.
  */
@@ -285,7 +285,7 @@ function SkyReplicas({ tiles, atlas }: { tiles: string[]; atlas: GradientAtlas }
  */
 export function SkyScreens({ atlas, trends: allTrends, overlay }: { atlas: GradientAtlas; trends: TrendVideo[]; overlay: Texture | null }) {
   const tiles = useMemo(() => atlas.tileIds.filter((id) => id !== STATIC_TILE), [atlas]);
-  // 효과가 걸리는 동안(7b 노이즈의 복제·7c 꺼짐·탈출·미래 장면)은 Trend 스크린을 영상이 없을 때처럼 같은 번호의 gradient 판으로 그립니다(Phase 14e).
+  // 효과가 걸리는 동안(7b 노이즈의 복제·7c 꺼짐·탈출·미래 장면)은 Trend 스크린을 영상이 없을 때처럼 같은 번호의 gradient 판으로 그립니다.
   const shown = useThumbnailsShown();
   const trends = shown ? allTrends : NO_VIDEOS;
   const groups = useMemo(() => {
@@ -309,7 +309,7 @@ export function SkyScreens({ atlas, trends: allTrends, overlay }: { atlas: Gradi
     const crts = SKY_SCREENS.filter((screen) => screen.model === "crt");
     const posterScreens = new Set(posters.map((poster) => poster.screen));
     return {
-      // 주사선 덮개는 우리 그림(gradient)의 브라운관 화면에만. YouTube 썸네일 위에는 얹지 않습니다(Phase 14e).
+      // 주사선 덮개는 우리 그림(gradient)의 브라운관 화면에만. YouTube 썸네일 위에는 얹지 않습니다.
       crtCover: crts.filter((screen) => !posterScreens.has(screen)).map(crtMatrix),
       gradient: [...gradient.entries()],
       posters,
@@ -328,7 +328,7 @@ export function SkyScreens({ atlas, trends: allTrends, overlay }: { atlas: Gradi
     }),
     [],
   );
-  // 탈출 결말의 새벽(Phase 14a): 꺼진 스크린·복제는 새벽이 밝아지기 전에 숨김(lib/escape의 skyScreensShown, 되감으면 다시 보임)
+  // 탈출 결말의 새벽: 꺼진 스크린·복제는 새벽이 밝아지기 전에 숨김(lib/escape의 skyScreensShown, 되감으면 다시 보임)
   const root = useRef<Group>(null);
   useFrame(() => {
     const quiet = noiseSignals.state.quiet;

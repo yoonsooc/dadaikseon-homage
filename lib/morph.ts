@@ -121,7 +121,7 @@ export interface MorphPlan {
   topTable: number[];
   /** 캐릭터 높이(0 ~ 1.2m) 안에 걸친 TV가 축에서 가장 멀리 나온 거리(A 0~1을 samples칸) */
   reachTable: number[];
-  /** 떨어지지 않는 TV 가운데 가장 낮은 밑면(m, A 0~1을 samples칸). 받침(Phase 16a)이 그 밑에서 따라 올라옵니다(plinthLiftAt) */
+  /** 떨어지지 않는 TV 가운데 가장 낮은 밑면(m, A 0~1을 samples칸). 받침이 그 밑에서 따라 올라옵니다(plinthLiftAt) */
   baseTable: number[];
   samples: number;
 }
@@ -505,7 +505,7 @@ export function towerTopAt(plan: MorphPlan, a: number): number {
 }
 
 /**
- * A에서 받침(Phase 16a)이 바닥 위로 올라온 높이(0 ~ height). 변하는 탑의 가장 낮은 밑면을 넘지 않아, 원작 탑의 맨 아랫줄(바닥에 섬)을
+ * A에서 받침이 바닥 위로 올라온 높이(0 ~ height). 변하는 탑의 가장 낮은 밑면을 넘지 않아, 원작 탑의 맨 아랫줄(바닥에 섬)을
  * 뚫지 않고 그 밑에서 따라 올라와 끝(A 1)에 미래 탑의 맨 아래 단 밑면(= 받침 높이)과 만납니다. A만의 함수라 되감기도 그대로입니다.
  */
 export function plinthLiftAt(plan: MorphPlan, a: number, height: number): number {
@@ -536,7 +536,7 @@ export function towerReachAt(plan: MorphPlan, a: number): number {
 }
 
 /**
- * 자라는 탑이 캐릭터를 바깥으로 밀어냄(시나리오 3절): 발이 바닥 가까이(그 높이에 탑이 있음)이고 축에서 reach + 몸 반지름보다 가까우면
+ * 자라는 탑이 캐릭터를 바깥으로 밀어냄: 발이 바닥 가까이(그 높이에 탑이 있음)이고 축에서 reach + 몸 반지름보다 가까우면
  * 같은 방위로 그 거리까지 옮깁니다. 경사로 안쪽 끝(limit)보다 더 밀지는 않습니다. 옮기지 않으면 null입니다.
  */
 export function pushFromTower(

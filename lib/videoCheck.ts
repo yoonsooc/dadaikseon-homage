@@ -1,4 +1,4 @@
-// 붙여 넣은 영상의 상태를 사이트의 영상 확인 서버(Cloudflare Worker, workers/video-check)에 묻는 쪽의 순수 계산(Phase 17d).
+// 붙여 넣은 영상의 상태를 사이트의 영상 확인 서버(Cloudflare Worker, workers/video-check)에 묻는 쪽의 순수 계산.
 // 재생해도 되는지는 여기서 정하지 않고 lib/youtubePolicy의 checkedEmbedAllowed가 정합니다.
 // node --test로 검증하므로 상대 경로 .ts만 import합니다.
 import type { VideoStatus } from "./youtubePolicy.ts";

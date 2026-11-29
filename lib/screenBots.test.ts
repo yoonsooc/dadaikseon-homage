@@ -28,7 +28,7 @@ import { skyScreenLayout } from "./sky.ts";
 import { buildTower } from "./tower.ts";
 import { mayShowThumbnail } from "./youtubePolicy.ts";
 
-// 7b 오류 화면과 화면에서 나오는 봇(Phase 16c). components/canvas/errorPlan.ts와 같은 재료(탑·하늘 배치)로 만듭니다.
+// 7b 오류 화면과 화면에서 나오는 봇. components/canvas/errorPlan.ts와 같은 재료(탑·하늘 배치)로 만듭니다.
 
 const tower = buildTower(
   TOWER,

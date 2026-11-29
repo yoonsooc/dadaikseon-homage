@@ -3,7 +3,7 @@ import { useGridStore, type GridState } from "@/lib/store";
 import { feedAgeDays, madeForKidsIndex, type VideoFeed } from "@/lib/videoFeed";
 import { checkedMadeForKids, youtubeCaptureOff, youtubeVisible, type VideoStatus } from "@/lib/youtubePolicy";
 
-// 장면이 YouTube 정책 판정(lib/youtubePolicy)을 읽는 자리(Phase 14e).
+// 장면이 YouTube 정책 판정(lib/youtubePolicy)을 읽는 자리.
 // - 영상 목록(VideoFeed)의 아동용 여부는 페이지마다 고정이라 모듈 값으로 둡니다. drei <Html>의 화면 DOM은 따로 된 React 루트라
 //   컨텍스트가 닿지 않기 때문입니다. SceneLoader가 처음 그릴 때 한 번 넣습니다.
 // - 썸네일을 그대로 보여도 되는지는 스토어의 시기·미래 장면·탈출 단계만의 함수라, 값이 바뀔 때만 다시 그립니다.
@@ -20,7 +20,7 @@ export function registerFeed(feed: Pick<VideoFeed, "videos" | "fixed" | "fetched
   fresh = (feedAgeDays(feed.fetchedAt, Date.now()) ?? 0) < FEED_MAX_AGE_DAYS;
 }
 
-/** 붙여 넣은 영상마다 영상 확인 서버가 알려 준 상태(Phase 17d). 이 방문 동안만 메모리에 두고 저장하지 않습니다. */
+/** 붙여 넣은 영상마다 영상 확인 서버가 알려 준 상태. 이 방문 동안만 메모리에 두고 저장하지 않습니다. */
 const checked = new Map<string, VideoStatus>();
 
 /** 붙여 넣은 영상의 상태를 넣습니다(UrlInputModal이 assignVideo 전에 부름, 그래야 그 TV가 다시 그릴 때 읽음). */
@@ -43,7 +43,7 @@ export function madeForKidsOf(videoId: string): boolean | null {
   return checkedMadeForKids(checked.get(videoId));
 }
 
-// 홍보용 캡처 모드(`?youtube=off`, Phase 17g). 주소 인자는 페이지마다 고정이라 처음 물을 때 한 번 읽어 둡니다.
+// 홍보용 캡처 모드(`?youtube=off`). 주소 인자는 페이지마다 고정이라 처음 물을 때 한 번 읽어 둡니다.
 // 서버 HTML(window 없음)에서는 꺼진 것(false)으로 둡니다.
 let captureOff: boolean | undefined;
 

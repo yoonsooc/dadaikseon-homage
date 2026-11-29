@@ -1,4 +1,4 @@
-// 영상 확인 Worker 검사(Phase 17d). 실제 YouTube API·Cloudflare를 부르지 않고, fetch와 KV를 메모리의 가짜로 바꿔 넣습니다.
+// 영상 확인 Worker 검사. 실제 YouTube API·Cloudflare를 부르지 않고, fetch와 KV를 메모리의 가짜로 바꿔 넣습니다.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { handle } from "../src/index.js";

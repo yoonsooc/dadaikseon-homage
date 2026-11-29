@@ -11,8 +11,8 @@ import { tiled, useSurface } from "./surfaces";
 import { RAMP_OUTER, RAMP_SWEEP, rampEndCollider, rampHeightAt } from "@/lib/hall";
 
 // 나선 경사로(판 + 탑 쪽 난간벽 + 나무 손잡이 + 끝의 막이 벽). 홀 벽·천장이 무너지는 동안에도 서 있다가 번쩍임 꼭대기에 잔해와 함께
-// 사라지므로(Phase 13a 뒤 사용자 결정, EraWorld) 홀(Hall)과 따로 둡니다. 모양은 lib/hall.ts의 높이 함수(rampHeightAt)를 그대로 따라 걷는 면과 보이는 면이 같습니다.
-// 폭 4.5m로 바깥 끝(16m)이 홀 벽에 붙어 바깥 난간벽이 없습니다(Phase 13a).
+// 사라지므로(사용자 결정, EraWorld) 홀(Hall)과 따로 둡니다. 모양은 lib/hall.ts의 높이 함수(rampHeightAt)를 그대로 따라 걷는 면과 보이는 면이 같습니다.
+// 폭 4.5m로 바깥 끝(16m)이 홀 벽에 붙어 바깥 난간벽이 없습니다.
 
 /** 경사로를 나누는 칸 수(한 바퀴에 96칸). 칸 하나가 약 0.87m(가운데 줄)입니다. */
 const SEGMENTS = Math.round(RAMP.turns * 96);
@@ -25,7 +25,7 @@ function helixStrips(sections: Array<(h: number) => [[number, number], [number, 
   const positions: number[] = [];
   const uvs: number[] = [];
   const indices: number[] = [];
-  // UV는 미터(Phase 14b): u = 가운데 반지름에서의 호 길이(반지름마다 다르게 재면 띠를 가로질러 u가 크게 어긋나 그림이 늘어짐),
+  // UV는 미터: u = 가운데 반지름에서의 호 길이(반지름마다 다르게 재면 띠를 가로질러 u가 크게 어긋나 그림이 늘어짐),
   // v = 반지름 + 높이(걷는 면은 반지름, 난간벽 옆면은 높이를 따라 늘어남)
   const middle = (RAMP.innerRadius + RAMP_OUTER) / 2;
   const point = (sweep: number, r: number, y: number) => {
@@ -108,7 +108,7 @@ export function Ramp() {
   );
   const end = rampEndCollider();
   const railMaterial = useEnvReflection(HALL_REFLECT.rail.gain);
-  // 경사로 판·난간벽·끝의 막이 벽이 함께 쓰는 밝은 베이지 테라초(Phase 14b, 홀 바닥과 같은 집안). 그림은 캔버스, 굴곡·거칠기는 공용 KTX2
+  // 경사로 판·난간벽·끝의 막이 벽이 함께 쓰는 밝은 베이지 테라초(홀 바닥과 같은 집안). 그림은 캔버스, 굴곡·거칠기는 공용 KTX2
   const material = useMemo(() => {
     const map = hallSurface("ramp");
     map.repeat.setScalar(1 / SURFACE.ramp.period);

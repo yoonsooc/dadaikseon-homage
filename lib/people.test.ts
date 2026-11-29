@@ -8,7 +8,7 @@ import { curveAt, fieldHeight, findRoute, heightField, pathAt, pathPenetration, 
 import { hash01 } from "./quat.ts";
 import { buildTower } from "./tower.ts";
 
-// 탈출 결말의 사람들(Phase 13d-2): 더미를 뚫지 않는 길, 클립의 차례, 끝 자세, 차림.
+// 탈출 결말의 사람들: 더미를 뚫지 않는 길, 클립의 차례, 끝 자세, 차림.
 
 const CHASSIS = { width: CHASSIS_SIZE[0], height: CHASSIS_SIZE[1], depth: CHASSIS_SIZE[2] };
 const SCREEN = { width: CRT_DIMENSIONS.screenWidth, height: CRT_DIMENSIONS.screenHeight, centerY: SCREEN_CENTER[1] };
@@ -58,7 +58,7 @@ test("사람들의 길: 더미의 어느 상자도 뚫지 않음(발 ≥ 지나�
       const end = plan.path[plan.path.length - 1];
       assert.ok(Math.abs(Math.hypot(end.x, end.z) - plan.to) < 1e-9 && end.y === 0, "고리 위의 빈 땅에 섬");
       const start = plan.path[0];
-      // emerge + 2m 안에 높이 제한 아래의 틈이 없는 방위만 더미 가장자리 쪽(emergeOuter)까지(Phase 14a)
+      // emerge + 2m 안에 높이 제한 아래의 틈이 없는 방위만 더미 가장자리 쪽(emergeOuter)까지
       assert.ok(Math.hypot(start.x, start.z) >= PEOPLE.emerge - 0.8 - 1e-9 && Math.hypot(start.x, start.z) <= PEOPLE.emerge + PEOPLE.emergeOuter + 1e-9, "더미 속(emerge 둘레)에서 나옴");
     }
   }
@@ -115,7 +115,7 @@ test("사람들의 길: 빈 땅이 있으면 상자 위를 넘지 않고 틈으�
     for (const p of plan.path) {
       if (Math.hypot(p.x, p.z) < 11.5) continue;
       total++;
-      // 땅은 탑 밑 받침(Phase 16a)의 단 윗면이거나 바닥(0)입니다.
+      // 땅은 탑 밑 받침의 단 윗면이거나 바닥(0)입니다.
       if (p.y === groundAt(Math.hypot(p.x, p.z), tiers)) ground++;
     }
   }

@@ -25,7 +25,7 @@ if (typeof window !== "undefined") {
  */
 export function ShiftSkip() {
   const shift = useGridStore((state) => state.shift);
-  // 탈출 결말(Phase 13c)도 같은 띠와 건너뛰기를 씁니다(건너뛰면 끝 상태: 무너진 탑, 사라진 봇, 7c의 정적)
+  // 탈출 결말도 같은 띠와 건너뛰기를 씁니다(건너뛰면 끝 상태: 무너진 탑, 사라진 봇, 7c의 정적)
   const escaping = useGridStore((state) => state.escape === "running");
   const cinematic = shift === "forward" || shift === "reverse" || escaping;
   const button = useRef<HTMLButtonElement>(null);

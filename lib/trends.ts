@@ -20,7 +20,7 @@ import { FEED_VERSION, type VideoFeed } from "./videoFeed";
 /**
  * 타워·하늘의 Trend 화면에 쓸 영상 목록(서버 전용, 계약은 lib/videoFeed의 VideoFeed).
  * YouTube Data API v3에서 검색어 몇 개(config/trends.ts의 TRENDS.search)로 search.list → videos.list(status, snippet)를 부르고
- * (Phase 17b, docs/feed-worker.md 0단계), 키가 없거나 호출이 실패하면 config/trends.ts의 고정 목록을 씁니다.
+ * (docs/feed-worker.md 0단계), 키가 없거나 호출이 실패하면 config/trends.ts의 고정 목록을 씁니다.
  * 사이트는 정적 내보내기(next.config.ts의 `output: "export"`)라 이 함수는 `next build` 때만 돌고, 받은 목록이
  * 모든 페이지의 HTML에 고정됩니다. 목록을 새로 받으려면 다시 빌드합니다(docs/deploy.md의 예약 재빌드).
  *
@@ -40,8 +40,8 @@ export function getVideoFeed(): Promise<VideoFeed> {
 
 let memo: Promise<VideoFeed> | undefined;
 
-// 목록의 출처는 이 파일 하나입니다(Phase 14e, 17b에서 인기 급상승 → 검색으로 바꿈). 나중에 별도 서버가 실행 중에 JSON을 내려주면, 같은 계약(lib/videoFeed의 VideoFeed)을
-// parseFeed로 읽어 이 함수의 결과 자리에 넣으면 됩니다. 계약은 docs/deploy.md 7절.
+// 목록의 출처는 이 파일 하나입니다(17b에서 인기 급상승 → 검색으로 바꿈). 나중에 별도 서버가 실행 중에 JSON을 내려주면, 같은 계약(lib/videoFeed의 VideoFeed)을
+// parseFeed로 읽어 이 함수의 결과 자리에 넣으면 됩니다. 계약은 docs/deploy.md의 "영상 목록의 계약".
 
 /** 목록 밖에서 화면에 쓰는 고정 영상: 필드 TV의 기본 영상과 고정 목록. 아동용 여부를 빌드 때 함께 조회합니다. */
 const FIXED_IDS = [...new Set([...INITIAL_MONITORS.map((monitor) => monitor.defaultVideoId), ...FALLBACK_TRENDS.map((item) => item.videoId)])];

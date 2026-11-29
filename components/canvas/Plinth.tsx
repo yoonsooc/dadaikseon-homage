@@ -14,11 +14,11 @@ import { eraLight, eraShift, eraWarmup } from "./eraSignals";
 import { MORPH_PLAN } from "./shiftPlan";
 import { tiled, useSurface } from "./surfaces";
 
-// 미래 탑 밑의 둥근 계단식 받침(Phase 16a, "미래 타워는 바닥에 너무 딱 붙어 있다").
-// 단(lib/tower의 towerPlinth)마다 원기둥 하나를 합친 지오메트리 하나(콘크리트: 14b 표면 질감의 field 맵)와, 단 모서리마다 가는 발광 띠를
+// 미래 탑 밑의 둥근 계단식 받침("미래 타워는 바닥에 너무 딱 붙어 있다").
+// 단(lib/tower의 towerPlinth)마다 원기둥 하나를 합친 지오메트리 하나(콘크리트: 표면 질감의 field 맵)와, 단 모서리마다 가는 발광 띠를
 // 합친 지오메트리 하나(내장 MeshBasicMaterial)로 드로 콜 둘입니다. 걷기 충돌체는 lib/tower의 towerColliders가 같은 단으로 만듭니다.
 //
-// 보이기: 미래 세계에서는 늘, 미래 장면(13a) 중에는 변하는 탑의 가장 낮은 밑면 밑에서 따라 올라옴(lib/morph의 plinthLiftAt, A만의 함수).
+// 보이기: 미래 세계에서는 늘, 미래 장면 중에는 변하는 탑의 가장 낮은 밑면 밑에서 따라 올라옴(lib/morph의 plinthLiftAt, A만의 함수).
 // 원작 홀 시기에는 숨깁니다. 불러오는 동안에는 셰이더를 미리 만들도록 보이게 둡니다.
 // 빛: 띠의 밝기는 장면 조명의 비율(eraLight.factor, 7c에 어두워짐)과 탈출 결말의 새벽(eraLight.dawn)을 따릅니다. 깜빡이지 않습니다.
 // SceneRoot에서 EraWorld 뒤에 두어, 그 묶음(Noise의 7c 어둡게 포함)이 이번 프레임의 eraLight를 다 쓴 다음에 읽습니다.

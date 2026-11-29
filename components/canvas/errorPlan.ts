@@ -5,7 +5,7 @@ import { botSource, errorSchedule, errorVariant, fromSky, skyPath, towerPath, ty
 import { TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
 import { SCREEN_POINTS } from "./towerParts";
 
-// 7b 오류 화면과 화면에서 나오는 봇의 고정 계획(Phase 16c). 계산은 lib/screenBots(순수 함수, 테스트), 여기서는 탑·하늘의 실제 화면을 넣어 한 번만 만듭니다.
+// 7b 오류 화면과 화면에서 나오는 봇의 고정 계획. 계산은 lib/screenBots(순수 함수, 테스트), 여기서는 탑·하늘의 실제 화면을 넣어 한 번만 만듭니다.
 // TowerNoise(탑의 오류 겹), Sky(하늘의 오류 겹), Noise(봇의 나오는 곳과 길)가 같은 값을 읽어 화면 그림과 봇이 어긋나지 않습니다.
 
 const SALT = { tower: 101, sky: 202, towerVariant: 11, skyVariant: 23 };

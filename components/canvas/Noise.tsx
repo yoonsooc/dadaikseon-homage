@@ -57,9 +57,9 @@ import { FALLS, FALL_OF, REPLICAS, toProgress } from "./noisePlan";
 import { CHASSIS_GEOMETRY, SCREEN_GEOMETRY } from "./towerParts";
 import { applyBody, useTowerBodies } from "./panelBodies";
 
-// 7b 노이즈의 세 장면과 7c 질문(「다다익선 오마주 시나리오」 2절 7b·7c, 「7b 노이즈의 세 장면」). 값은 config/noise.ts, 계산은 lib/noise.ts·lib/crowd.ts.
+// 7b 노이즈의 세 장면과 7c 질문. 값은 config/noise.ts, 계산은 lib/noise.ts·lib/crowd.ts.
 // 모든 상태는 진행률의 함수(noiseAt)라 되감으면 그대로 줄어들고, 물리(NoisePhysics, Rapier, 지연 로드)는 앞으로 작게 넘을 때 태어난 것에만 얹습니다.
-// - ① 증식: 봇 「방울」 무리(부품마다 InstancedMesh, 스키닝·봇별 Object3D 없음), 탑·하늘의 오류 화면에서 나옴(Phase 16c, errorPlan·lib/screenBots), 스팸 댓글 블록(문구마다 InstancedMesh)
+// - ① 증식: 봇 「방울」 무리(부품마다 InstancedMesh, 스키닝·봇별 Object3D 없음), 탑·하늘의 오류 화면에서 나옴(errorPlan·lib/screenBots), 스팸 댓글 블록(문구마다 InstancedMesh)
 // - ② 필터 버블: 캐릭터 둘레의 반투명 구(탑 화면의 같은 그림·깜빡임은 TowerNoise)
 // - ③ 과잉: 탑 TV가 바깥으로 복제되어 자람(섀시·화면 InstancedMesh 둘), 넘친 TV가 떨어짐. HUD Load는 LoadMonitor가 같은 진행률로 넘침
 // - 7c 질문: 노이즈의 시계가 멈추고(봇·블록·낙하가 그 자리에 멈춤) 화면이 모두 꺼지며 꼭대기 빨간 전구만 빛남. 조명·안개·배경도 어두워짐
@@ -94,7 +94,7 @@ function useNoiseDirector() {
     const progress = store.era.progress;
     // 미래 세계에서 전환 연출이 없을 때만(연출 중·홀에서는 노이즈 없음)
     const live = activeWorld.mode === "future" && eraShift.state.phase === "idle";
-    // 탈출(Phase 13c): 끝난 뒤에는 7c의 정적(신호가 끊겨 노이즈가 돌아오지 않음), 연출 중에는 시계가 멈추고 깨짐이 다 내려오면 정적
+    // 탈출: 끝난 뒤에는 7c의 정적(신호가 끊겨 노이즈가 돌아오지 않음), 연출 중에는 시계가 멈추고 깨짐이 다 내려오면 정적
     const escape = store.escape;
     // 노이즈의 모습은 신호를 끊은 순간(fromProgress)에서 멈춤(스크롤해도 스팸·복제가 더 늘지 않음)
     let state = live ? noiseAt(escape === "idle" ? progress : escapeSignals.fromProgress, NOISE_LEVEL) : noiseAt(0, NOISE_LEVEL);
@@ -111,7 +111,7 @@ function useNoiseDirector() {
     noiseSignals.reduced = reduced.matches;
     if (state.active && !state.quiet && !reduced.matches && escape === "idle") noiseSignals.time += Math.min(delta, 0.1);
     // 7c: 장면 조명을 어둡게(EraWorld가 이번 프레임에 쓴 값 위에 곱함). 안개는 StudioFog, 배경은 <html data-noise="quiet">. 탈출 중에는 깨짐을 따라 어두워짐
-    // 결말(Phase 13d-3): 신호를 끊은 뒤에는 7c의 어둠으로 가지 않고, 깨짐을 따라 어두워졌다가 새벽(eraLight.dawn)으로 걷힘. 새벽의 빛은 SceneRoot가 섞음
+    // 결말: 신호를 끊은 뒤에는 7c의 어둠으로 가지 않고, 깨짐을 따라 어두워졌다가 새벽(eraLight.dawn)으로 걷힘. 새벽의 빛은 SceneRoot가 섞음
     const ending = live && escape !== "idle";
     eraLight.dawn = ending ? escapeDawn(escapeSignals.elapsed) : 0;
     if (ending) eraLight.factor *= 1 + (ESCAPE.dim - 1) * fade;
@@ -151,7 +151,7 @@ function useNoiseDirector() {
 // ---------- ① 봇 ----------
 
 /**
- * 봇 id가 나오는 곳(Phase 16c): 다섯째마다 하늘의 오류 화면, 나머지는 탑의 낮은 단 오류 화면(errorPlan의 pathOf, lib/screenBots).
+ * 봇 id가 나오는 곳: 다섯째마다 하늘의 오류 화면, 나머지는 탑의 낮은 단 오류 화면(errorPlan의 pathOf, lib/screenBots).
  * 화면 면 안쪽에서 기다렸다가(emergeDelay) 밀고 나와 땅으로 내려옵니다. 큰 점프·?era=·동작 줄이기에서는 캐릭터 둘레에 바로 섭니다.
  */
 function spawnBot(id: number, burst: boolean, crowdSize: number): Spawn {
@@ -270,7 +270,7 @@ function Bots() {
       memo.current.progress = -1;
       return;
     }
-    // 큰 점프(?era=·빠른 스크롤·처음 들어섬)면 새 봇은 캐릭터 둘레에 바로, 작은 스크롤이면 모두 화면에서 나옴(Phase 16c)
+    // 큰 점프(?era=·빠른 스크롤·처음 들어섬)면 새 봇은 캐릭터 둘레에 바로, 작은 스크롤이면 모두 화면에서 나옴
     const progress = useGridStore.getState().era.progress;
     const before = memo.current.progress;
     memo.current.progress = progress;
@@ -363,7 +363,7 @@ const PHRASES = NOISE.spam.phrases;
 const BLOCK = (() => {
   const geometry = new BoxGeometry(1, 1, 1);
   const uv = geometry.attributes.uv;
-  // Phase 13c: 윗면(2)도 빈 띠로. 물리로 구르거나 방위가 돌아간 블록의 윗면 글자가 거꾸로·거울처럼 보이던 것을 없앰(옆에서 보는 앞뒤 글자만 남김)
+  // 윗면(2)도 빈 띠로. 물리로 구르거나 방위가 돌아간 블록의 윗면 글자가 거꾸로·거울처럼 보이던 것을 없앰(옆에서 보는 앞뒤 글자만 남김)
   for (const face of [0, 1, 2, 3]) for (let k = 0; k < 4; k++) uv.setXY(face * 4 + k, 0.5, 0.02);
   uv.needsUpdate = true;
   return geometry;
@@ -401,7 +401,7 @@ function SpamRain() {
     birth: new Float32Array(BLOCK_CAP),
     drops: [] as BlockDrop[],
     heights: [] as number[],
-    /** 탈출(Phase 17h, 17 뒤): 블록마다 PERCH_STRIDE개(처음 자세, 내려앉을 높이, 시작 E). 탈출이 시작된 첫 프레임에 그 자세에서 한 번 구함(되감기로 idle이면 비움) */
+    /** 탈출: 블록마다 PERCH_STRIDE개(처음 자세, 내려앉을 높이, 시작 E). 탈출이 시작된 첫 프레임에 그 자세에서 한 번 구함(되감기로 idle이면 비움) */
     perch: null as Float32Array | null,
   });
 
@@ -448,7 +448,7 @@ function SpamRain() {
     const size = new Vector3(...NOISE.spam.size);
     const up = new Vector3(0, 1, 0);
     const slots = PHRASES.map(() => 0);
-    // 탈출(Phase 17h): 탑이 무너지면 단·턱에 얹혀 있던 블록이 아래의 판·더미로 떨어져 내려앉음. 높이는 처음 자세와 E만의 함수
+    // 탈출: 탑이 무너지면 단·턱에 얹혀 있던 블록이 아래의 판·더미로 떨어져 내려앉음. 높이는 처음 자세와 E만의 함수
     const escape = useGridStore.getState().escape;
     if (escape === "idle" && data.perch) {
       data.perch = null;
@@ -477,7 +477,7 @@ function SpamRain() {
         v.set(drop.x, y, drop.z);
         q.setFromAxisAngle(up, drop.yaw);
       }
-      // 탈출 중에는 노이즈 시계와 물리의 쉼 판정이 멈춰, 떨어지던 블록(계산식 비·몸 mode 1)이 공중에 멈춤(17 뒤). 그래서 모든 블록을 첫 프레임의
+      // 탈출 중에는 노이즈 시계와 물리의 쉼 판정이 멈춰, 떨어지던 블록(계산식 비·몸 mode 1)이 공중에 멈춤. 그래서 모든 블록을 첫 프레임의
       // 자세로 모으고, 그 뒤로는 몸의 자세 대신 그 자세와 E만으로 그림(얹힌 것은 무너질 때, 탑 밖에서 떨어지던 것은 바로 받침까지 떨어짐)
       if (gather) {
         gather[i] = { x: v.x, y: v.y, z: v.z, half: verticalHalf([q.x, q.y, q.z, q.w], HALF_BLOCK) };
@@ -604,7 +604,7 @@ const REPLICA_TINTS = Array.from({ length: REPLICA_CAP }, (_, r) => {
 
 function Replicas({ atlas }: { atlas: GradientAtlas }) {
   const chassis = useRef<InstancedMesh>(null);
-  // 7b 복제·넘친 TV: 2026 화면 모델이 오면 밟는 상자(충돌 상자와 같은 크기) 위의 평면 패널, 흑연색으로(Phase 13d)
+  // 7b 복제·넘친 TV: 2026 화면 모델이 오면 밟는 상자(충돌 상자와 같은 크기) 위의 평면 패널, 흑연색으로
   const panelBodies = useTowerBodies();
   useEffect(() => {
     if (panelBodies) applyBody(chassis.current, panelBodies.block, panelBodies.graphite);
@@ -615,7 +615,7 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
   const fallStart = useRef(new Float32Array(FALLS.length).fill(-1));
   /** 내려앉은 넘친 TV의 걷기 충돌체를 마지막으로 만든 때의 열쇠(바뀔 때만 다시 만듦) */
   const restKey = useRef("");
-  /** 탈출(Phase 17h): 낙하 계획마다 [처음 높이, 내려앉을 높이]. 탑의 턱에 내려앉았던 넘친 TV가 무너진 뒤 아래 판으로 떨어짐 */
+  /** 탈출: 낙하 계획마다 [처음 높이, 내려앉을 높이]. 탑의 턱에 내려앉았던 넘친 TV가 무너진 뒤 아래 판으로 떨어짐 */
   const perch = useRef<Float32Array | null>(null);
 
   useLayoutEffect(() => {
@@ -736,7 +736,7 @@ function Replicas({ atlas }: { atlas: GradientAtlas }) {
       gather.forEach((entry, i) => table.set([entry.item.y, to[i]], entry.k * 2));
       perch.current = table;
     }
-    // 떨어지는 동안(Phase 17h)은 높이가 바뀌므로 0.1m 단위로 열쇠에 넣음
+    // 떨어지는 동안은 높이가 바뀌므로 0.1m 단위로 열쇠에 넣음
     const key = rested.map((item) => `${item.k}:${phys.mode[item.k]}:${item.center[1].toFixed(1)}`).join(",");
     if (key !== restKey.current) {
       restKey.current = key;
@@ -776,7 +776,7 @@ function haloTexture(): CanvasTexture {
   return texture;
 }
 
-/** 7c의 빨간 전구: 안테나 비컨의 가운데(Phase 13d, 옛 첨탑 끝 + 0.04) */
+/** 7c의 빨간 전구: 안테나 비컨의 가운데(옛 첨탑 끝 + 0.04) */
 const BULB_Y = (TOWER_TIERS.at(-1)?.yMax ?? 0) + TOWER.antenna.beaconY * TOWER.antenna.scale;
 
 function Bulb() {
@@ -827,7 +827,7 @@ export function Noise({ atlas }: { atlas: GradientAtlas }) {
       <BubbleSphere />
       <Replicas atlas={atlas} />
       <Bulb />
-      {/* Phase 13c: 탈출 결말(무너지는 탑, 갇혀 있던 사람들, 시간표) */}
+      {/* 탈출 결말(무너지는 탑, 갇혀 있던 사람들, 시간표) */}
       <Escape />
       {physics && (
         <Suspense fallback={null}>

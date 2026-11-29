@@ -5,7 +5,7 @@ import { CHARACTER, WORLD } from "../config/world.ts";
 import { moversNear, resolveMovers, sidestep, type Mover } from "./bump.ts";
 import { stepCharacter, type CharacterState } from "./character.ts";
 
-// Phase 15a: 사람·NPC·봇과의 부딪힘(막힘·밀려 나옴·갇히지 않음)과 걷는 사람의 옆걸음.
+// 사람·NPC·봇과의 부딪힘(막힘·밀려 나옴·갇히지 않음)과 걷는 사람의 옆걸음.
 
 const DT = 1 / 60;
 const person = (x: number, z: number, soft = false): Mover => ({ x, z, radius: soft ? BUMP.bots.radius : BUMP.people.radius, yMin: 0, yMax: soft ? BUMP.bots.height : BUMP.people.height, soft });

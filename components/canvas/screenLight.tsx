@@ -80,7 +80,7 @@ export function ScreenGlowMaterial({ opacity }: { opacity: number }) {
   );
 }
 
-// 받침(Phase 16a)이 덮는 안쪽은 받침의 맨 아래 단 바깥에서부터 빛이 퍼집니다.
+// 받침이 덮는 안쪽은 받침의 맨 아래 단 바깥에서부터 빛이 퍼집니다.
 const POOL: PoolShape = { inner: TOWER_PLINTH[0]?.radius ?? TOWER.tiers[0].radius, ...TOWER.light.pool };
 /** 웅덩이 원판을 바닥에서 띄우는 거리(m). 걸을 수 있는 영역의 경계 표시(1cm)보다 조금 높습니다. */
 const POOL_LIFT = 0.015;

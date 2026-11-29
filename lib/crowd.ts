@@ -3,7 +3,7 @@
 //
 // 그리는 쪽(components/canvas/Noise)은 매 프레임 setCrowdSize(진행률에서 나온 수) → stepCrowd를 부르고 x·y·z·heading·phase를 인스턴스 행렬로 씁니다.
 // 캐릭터 가까이의 봇은 NoisePhysics(Rapier)가 맡아(physical 1) 그 자리를 써 넣고, stepCrowd는 그 봇을 옮기지 않습니다.
-// 규칙(시나리오 3절): 봇은 캐릭터를 막지 않습니다. 캐릭터 둘레 clearance 안에 들어온 봇은 바로 밀려나고, 봇의 빠르기는 걷기보다 느립니다.
+// 규칙: 봇은 캐릭터를 막지 않습니다. 캐릭터 둘레 clearance 안에 들어온 봇은 바로 밀려나고, 봇의 빠르기는 걷기보다 느립니다.
 
 import { NOISE } from "../config/noise.ts";
 
@@ -12,7 +12,7 @@ export const BOT = {
   /** 아직 나오지 않음(그리지 않음) */
   dormant: 0,
   /**
-   * 화면에서 나와 땅으로 내려오는 중(Phase 16c). stepCrowd에 emerge(lib/screenBots의 길)를 주면 나온 뒤의 시각 age만의 함수로
+   * 화면에서 나와 땅으로 내려오는 중. stepCrowd에 emerge(lib/screenBots의 길)를 주면 나온 뒤의 시각 age만의 함수로
    * 자리가 정해지고(age < 0이면 아직 화면 속에서 기다림, 그리지 않음), 주지 않으면 예전처럼 중력으로 떨어집니다.
    */
   falling: 1,
@@ -36,7 +36,7 @@ export interface Crowd {
   phase: Float32Array;
   /** 키 배율 */
   scale: Float32Array;
-  /** falling 봇이 화면에서 나온 뒤의 시각(s). 0보다 작으면 아직 기다림(Phase 16c) */
+  /** falling 봇이 화면에서 나온 뒤의 시각(s). 0보다 작으면 아직 기다림 */
   age: Float32Array;
   state: Uint8Array;
   /** 1이면 물리(Rapier)가 자리를 씀 */
@@ -169,7 +169,7 @@ export function occupancy(
   z: number,
   radius: number,
   area: number = NOISE.bots.prewarm.area,
-  /** 캐릭터 발의 높이(m). 주면 높이 차가 yRange보다 큰 봇은 세지 않습니다(탑 위의 캐릭터를 땅의 봇이 점령하지 않게, Phase 16c 뒤) */
+  /** 캐릭터 발의 높이(m). 주면 높이 차가 yRange보다 큰 봇은 세지 않습니다(탑 위의 캐릭터를 땅의 봇이 점령하지 않게) */
   y?: number,
   yRange = OCCUPY_Y_RANGE,
 ): { count: number; ratio: number } {
@@ -212,11 +212,11 @@ export interface CrowdTarget {
   /** 캐릭터가 땅 위에 있는지(턱 위에 올라가 있으면 봇은 밑에서 모이기만 함) */
   grounded: boolean;
   /**
-   * 캐릭터에서 추적 카메라 쪽을 가리키는 수평 단위 벡터(Phase 13c). 주면 그 방향의 부채꼴(viewCone) 안에 든 봇이 옆으로 비켜
+   * 캐릭터에서 추적 카메라 쪽을 가리키는 수평 단위 벡터. 주면 그 방향의 부채꼴(viewCone) 안에 든 봇이 옆으로 비켜
    * 카메라와 캐릭터 사이가 비고, 무리가 화면 아래를 자갈 더미처럼 메우지 않습니다. 없으면 비키지 않습니다.
    */
   view?: { x: number; z: number };
-  /** 화면에서 나오는 봇의 길(Phase 16c). 주면 falling 봇은 이 길을 따라 내려오고, 없으면 중력으로 떨어집니다 */
+  /** 화면에서 나오는 봇의 길. 주면 falling 봇은 이 길을 따라 내려오고, 없으면 중력으로 떨어집니다 */
   emerge?: EmergeFn;
 }
 
@@ -332,7 +332,7 @@ export function stepCrowd(crowd: Crowd, target: CrowdTarget, dt: number, config 
       if (along > cone.cos) side = ((along - cone.cos) / (1 - cone.cos)) * cone.strength;
     }
     // 멈추는 거리는 번호마다 다름(먼저 나온 봇이 안쪽): 번호 i의 봇은 i마리가 area씩 차지한 원판의 가장자리에서 멈춰,
-    // 무리가 캐릭터 둘레에 고른 간격의 원판을 이룹니다(Phase 13c: 640마리가 한가운데로 몰려 자갈 더미처럼 뭉치던 것을 풂).
+    // 무리가 캐릭터 둘레에 고른 간격의 원판을 이룹니다(640마리가 한가운데로 몰려 자갈 더미처럼 뭉치던 것을 풂).
     const stop = Math.sqrt(arrive * arrive + (i * config.prewarm.area) / Math.PI);
     const want = dist <= stop || side > 0 ? 0 : Math.min(maxSpeed, (dist - stop) * 1.6);
     let ax = (dx / dist) * want - crowd.vx[i];

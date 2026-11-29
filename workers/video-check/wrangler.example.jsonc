@@ -1,4 +1,4 @@
-// 붙여 넣은 YouTube 영상의 상태를 확인하는 Worker(Phase 17d). wrangler는 이 폴더에서만 돌립니다(README.md).
+// 붙여 넣은 YouTube 영상의 상태를 확인하는 Worker. wrangler는 이 폴더에서만 돌립니다(README.md).
 // 비밀 값(YOUTUBE_API_KEY)은 이 파일에 넣지 않고 `npx wrangler@4 secret put YOUTUBE_API_KEY`로 넣습니다.
 {
   "$schema": "https://unpkg.com/wrangler@4/config-schema.json",

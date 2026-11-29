@@ -1,4 +1,4 @@
-// 바닥·경사로·밟는 TV 상자의 표면 질감(Phase 14b). 텍스처는 assets-src/build-surfaces.mjs가 만들어 public/textures/에 두고
+// 바닥·경사로·밟는 TV 상자의 표면 질감. 텍스처는 assets-src/build-surfaces.mjs가 만들어 public/textures/에 두고
 // (KTX2, 원본은 assets-src/textures/의 Poly Haven CC0 사진 텍스처와 코드로 만든 무늬), 앱은 components/canvas/surfaces.ts가 읽습니다.
 // 반복 주기는 모두 미터입니다. 같은 텍스처를 여러 주기로 겹쳐(알베도 8m, 노멀 2m, 거칠기 5.7m, 큰 얼룩 47m) 반복이 눈에 띄지 않게 합니다.
 // 이 파일은 빌드 스크립트(Node의 타입 지우기)도 읽으므로 다른 모듈을 가져오지 않습니다.

@@ -9,7 +9,7 @@ import { buildOriginalTower, originalTowerColliders, type TowerUnit } from "./or
 const layout = buildOriginalTower();
 const count = (filter: (u: TowerUnit) => boolean) => layout.units.filter(filter).length;
 
-test("원작 탑은 TV 정확히 1,003대(시나리오 4절의 단별 표)", () => {
+test("원작 탑은 TV 정확히 1,003대(시나리오의 단별 표)", () => {
   assert.equal(layout.units.length, 1003);
   assert.equal(layout.units.length, ORIGINAL_TOWER.total);
   assert.equal(count((u) => u.part === "base"), 346);

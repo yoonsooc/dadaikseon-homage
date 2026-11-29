@@ -1,4 +1,4 @@
-// 표면 질감 텍스처(Phase 14b): 미래 광장의 콘크리트 판석, 홀 바닥·경사로가 함께 쓰는 테라초 노멀, 밟는 TV 상자의 몸.
+// 표면 질감 텍스처: 미래 광장의 콘크리트 판석, 홀 바닥·경사로가 함께 쓰는 테라초 노멀, 밟는 TV 상자의 몸.
 //   node assets-src/build-surfaces.mjs     # public/textures/*.ktx2 (+ 확인용 PNG는 assets-src/build/surfaces/)
 //
 // 원본(assets-src/textures/polyhaven/, 모두 CC0, Poly Haven):

@@ -1,4 +1,4 @@
-// 탈출 결말에서 무너진 더미에서 나오는 "갇혀 있던 사람들"의 모형(인스턴싱용 부품과 클립별 자세). Phase 13d-2에서 Fable의 군중 모형으로 바꿨습니다.
+// 탈출 결말에서 무너진 더미에서 나오는 "갇혀 있던 사람들"의 모형(인스턴싱용 부품과 클립별 자세). Fable의 군중 모형으로 바꿨습니다.
 //
 // GLB(public/models/human_crowd.glb, assets-src/build-web.mjs가 KTX2 + meshopt로 압축)는 스키닝 없는 단단한 노드 모형입니다(human.json):
 // - 관절 노드 16개: Root > Pelvis > Torso > Head, Torso > UpperArm{L,R} > Forearm{L,R} > Hand{L,R}, Pelvis > Thigh{L,R} > Shin{L,R} > Foot{L,R}.

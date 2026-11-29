@@ -1,4 +1,4 @@
-// 스키닝 캐릭터(사용자 캐릭터, GUIDE)의 걸음 섞기(Phase 15b). three.js에 기대지 않는 순수 계산이라 node --test로 검증합니다.
+// 스키닝 캐릭터(사용자 캐릭터, GUIDE)의 걸음 섞기. three.js에 기대지 않는 순수 계산이라 node --test로 검증합니다.
 // 컴포넌트(components/canvas/skinnedFigure.tsx)는 여기서 받은 클립별 몫·시각을 AnimationMixer의 action에 쓰기만 합니다.
 //
 // - 걸음 몫(locomotionWeights): 실제 수평 빠르기로 Idle → Walk → Run → Sprint 중 이웃한 둘만 섞습니다.

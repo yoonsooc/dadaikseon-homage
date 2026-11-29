@@ -1,4 +1,4 @@
-// 붙여 넣은 YouTube 주소의 상태를 확인하는 Worker(Phase 17d). 영상 목록은 사이트 빌드 때 검색하므로 /feed는 없습니다.
+// 붙여 넣은 YouTube 주소의 상태를 확인하는 Worker. 영상 목록은 사이트 빌드 때 검색하므로 /feed는 없습니다.
 // - GET /video?id=<11자리>: KV v:<id>에 있으면 그것, 없으면 하루 상한 안에서 videos.list(part=status, 1단위)를 한 번 불러 7일 보관
 // - GET /health: {ok:true}
 // 키(env.YOUTUBE_API_KEY)는 wrangler secret으로만 넣고 X-Goog-Api-Key 헤더로만 보냅니다(주소에 넣지 않음).

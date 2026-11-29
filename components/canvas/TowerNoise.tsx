@@ -22,11 +22,11 @@ import { errorTextures } from "./errorScreens";
 //   앞쪽 spread(m) 안이 같은 그림입니다. 아직 다가간 TV가 없으면 ②가 시작될 때 캐릭터에게 가장 가까운 탑 TV입니다.
 // - ② 먼 화면의 깜빡임 / 7c 꺼짐: 먼 차례부터 자극적인 원색 판을 얹고 화면마다 박자를 어긋나게 1초에 2.2번 이하로 바꿉니다(lib/noise의 flickerColor).
 //   7c(질문)에는 같은 묶음이 901장을 모두 덮어 검은 화면(꺼짐)이 됩니다. 동작 줄이기에서는 색이 바뀌지 않습니다.
-// - 깨기(Phase 13c, 드로 콜 하나 더): X로 깬 화면에서 금이 이웃 화면으로 번지고(lib/escape의 crackRadius, 버블의 근원이면 더 멀리), 탈출의
+// - 깨기(드로 콜 하나 더): X로 깬 화면에서 금이 이웃 화면으로 번지고(lib/escape의 crackRadius, 버블의 근원이면 더 멀리), 탈출의
 //   "신호 끊기"에서는 위에서부터 모든 화면이 깨집니다(shatterAt).
-// - 오류 화면(Phase 16c, 드로 콜 넷 이하): 7b가 시작하면 화면이 하나씩 우리 오류 그림으로 바뀝니다(lib/screenBots, 차례는 errorPlan). 그림마다
+// - 오류 화면(드로 콜 넷 이하): 7b가 시작하면 화면이 하나씩 우리 오류 그림으로 바뀝니다(lib/screenBots, 차례는 errorPlan). 그림마다
 //   InstancedMesh 하나에 바뀌는 차례로 행렬을 넣어 두고 앞에서부터 count만 그립니다. 바탕 그림(gradient) 위, 버블·깜빡임·금 아래에 놓여
-//   그 효과들이 오류 화면 위에도 걸립니다. 썸네일은 0.70에 이미 gradient로 바뀌어 있어(14e) YouTube 그림 위에는 얹히지 않습니다. 금 간 화면은 깨진 유리 그림 한 장으로 덮고 C의 대상에서 빠집니다.
+//   그 효과들이 오류 화면 위에도 걸립니다. 썸네일은 0.70에 이미 gradient로 바뀌어 있어 YouTube 그림 위에는 얹히지 않습니다. 금 간 화면은 깨진 유리 그림 한 장으로 덮고 C의 대상에서 빠집니다.
 
 const COUNT = TOWER_TVS.length;
 const POINTS: Vec3[] = SCREEN_POINTS.map((point) => [point.center.x, point.center.y, point.center.z]);
@@ -43,7 +43,7 @@ interface TowerNoiseProps {
   fallback: Texture | null;
 }
 
-/** 탑의 금 간 화면의 그림 번호와 색. 무너진 더미(Escape)의 화면이 바뀌는 순간 같은 모습에서 시작하도록 함께 씀(Phase 15a) */
+/** 탑의 금 간 화면의 그림 번호와 색. 무너진 더미(Escape)의 화면이 바뀌는 순간 같은 모습에서 시작하도록 함께 씀 */
 export const CRACK_PATTERN = 2;
 export const CRACK_COLOR = "#8a8f99";
 

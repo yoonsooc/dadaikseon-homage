@@ -15,12 +15,12 @@ import { playerBody } from "./playerBody";
 import { NOISE_LEVEL, setInstances } from "./noiseSignals";
 import { accumulatePose, buildPeopleModel, TINT_SLOT, type FigureModel } from "./peopleModel";
 
-// 탈출 결말의 "갇혀 있던 사람들"(Phase 13d-2): Fable의 군중 모형(peopleModel)을 부품마다 InstancedMesh 하나로 그립니다(스키닝·사람별 Object3D 없음).
+// 탈출 결말의 "갇혀 있던 사람들": Fable의 군중 모형(peopleModel)을 부품마다 InstancedMesh 하나로 그립니다(스키닝·사람별 Object3D 없음).
 // 자리·클립·클립 시각은 E만의 함수(lib/escape의 peoplePlans·personPose, 더미를 피하는 길은 lib/people)이고, 여기서는 그 값으로 부품 행렬을 씁니다.
 // 머리 장식은 그 변형의 사람만 슬롯을 갖습니다(장식마다 인스턴스 수가 다름). 색은 처음에 한 번(슬롯마다 인스턴스 색), 행렬은 매 프레임.
 
 const COUNT = PEOPLE.count[NOISE_LEVEL];
-/** 사람마다 그리는 자리의 옆걸음(x, z). 계획과 따로 부드럽게 따라가는 그리기만의 값(Phase 15a) */
+/** 사람마다 그리는 자리의 옆걸음(x, z). 계획과 따로 부드럽게 따라가는 그리기만의 값 */
 const OFFSETS = new Float32Array(COUNT * 2);
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const LOOKS = Array.from({ length: COUNT }, (_, j) => personLook(j, PEOPLE.look.variants, PEOPLE.look.palette, hash01));
@@ -84,7 +84,7 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
     // 사람마다 자세를 한 번 구해 그 사람의 부품 슬롯에 씀
     plans.forEach((plan, j) => {
       const p = personPose(plan, e);
-      // 옆걸음(Phase 15a): 걷는 길이 캐릭터 곁을 지나면 그리는 자리만 옆으로(계획·클립 시각은 그대로)
+      // 옆걸음: 걷는 길이 캐릭터 곁을 지나면 그리는 자리만 옆으로(계획·클립 시각은 그대로)
       const close = p.walking && Math.abs(p.x - playerBody.x) < near && Math.abs(p.z - playerBody.z) < near;
       const aim = close ? sidestep(p, playerBody, { x: Math.sin(p.heading), z: Math.cos(p.heading) }) : { dx: 0, dz: 0 };
       OFFSETS[j * 2] += (aim.dx - OFFSETS[j * 2]) * follow;

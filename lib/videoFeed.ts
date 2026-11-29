@@ -1,6 +1,6 @@
-// 영상 목록의 계약(Phase 14e). 탑·하늘의 Trend 화면과 필드 TV가 쓰는 영상은 모두 이 모양 하나로 들어옵니다.
-// 지금은 빌드 때 lib/trends.ts가 YouTube Data API 검색(Phase 17b)으로 받아 이 모양으로 만들고 HTML에 굽습니다. 나중에 별도 서버가
-// 실행 중에 JSON으로 내려줄 때도 같은 모양이면 되고, 그 JSON은 parseFeed로 검사한 뒤에 씁니다(계약은 docs/deploy.md 7절).
+// 영상 목록의 계약. 탑·하늘의 Trend 화면과 필드 TV가 쓰는 영상은 모두 이 모양 하나로 들어옵니다.
+// 지금은 빌드 때 lib/trends.ts가 YouTube Data API 검색으로 받아 이 모양으로 만들고 HTML에 굽습니다. 나중에 별도 서버가
+// 실행 중에 JSON으로 내려줄 때도 같은 모양이면 되고, 그 JSON은 parseFeed로 검사한 뒤에 씁니다(계약은 docs/deploy.md의 "영상 목록의 계약").
 // node --test로 검증하므로 config/trends.ts 말고는 import하지 않습니다.
 import type { TrendVideo } from "../config/trends.ts";
 
@@ -13,7 +13,7 @@ export interface VideoFeed {
   source: string;
   /** 출처 이름(개인정보처리방침 판에 그대로 적음). 예: "검색어 'AI generated video' · 'AI 영상' · '쇼츠 자동 생성'의 결과" */
   label: string;
-  /** HUD 한 줄에 적는 짧은 이름(없으면 label). 예: "검색어 3개의 결과". 판 번호를 올리지 않는 선택 칸입니다(Phase 17b). */
+  /** HUD 한 줄에 적는 짧은 이름(없으면 label). 예: "검색어 3개의 결과". 판 번호를 올리지 않는 선택 칸입니다. */
   shortLabel?: string;
   /** 목록을 받은 시각(ISO 8601). 모르면 null. 화면의 "… 기준" 날짜이고, 30일 안에 새로 받아야 합니다(III.E.4). */
   fetchedAt: string | null;
@@ -49,7 +49,7 @@ function readVideos(value: unknown, limit: number): TrendVideo[] {
 
 /**
  * 바깥에서 온 JSON을 계약에 맞는 목록으로 읽습니다. 판 번호가 다르거나 모양이 틀리면 null(부르는 쪽이 고정 목록을 씀).
- * 형식이 틀린 영상과 중복은 뺍니다. 아동용으로 표시된 영상(madeForKids true)도 Phase 17c부터 그대로 두고 값만 읽습니다.
+ * 형식이 틀린 영상과 중복은 뺍니다. 아동용으로 표시된 영상(madeForKids true)도 그대로 두고 값만 읽습니다.
  * 남은 영상의 차례는 바꾸지 않습니다.
  */
 export function parseFeed(payload: unknown, limit: number): VideoFeed | null {

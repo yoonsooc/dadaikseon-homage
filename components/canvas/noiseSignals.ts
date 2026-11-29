@@ -23,7 +23,7 @@ export const noiseSignals = {
   /** ② 필터 버블: 번지는 그림(캐릭터가 마지막으로 다가간 탑 화면의 그림)과 그 화면의 자리. 복제(③)도 같은 그림을 씁니다. */
   picture: null as Texture | null,
   source: null as [number, number, number] | null,
-  /** 근원 화면의 탑 TV 번호(없으면 −1). 이 화면을 깨면 금이 더 멀리 번집니다(Phase 13c) */
+  /** 근원 화면의 탑 TV 번호(없으면 −1). 이 화면을 깨면 금이 더 멀리 번집니다 */
   sourceIndex: -1,
   /**
    * ① 봇 무리(lib/crowd). 봇마다 번호가 고정이라 나중 Phase가 removeBot(crowd, id)로 하나씩 없애고, occupancy로 캐릭터 둘레의 점령을 잽니다.
@@ -52,7 +52,7 @@ export const noisePhysics = {
   /** 블록의 계산식 자세: [x, y, z, yaw]와 태어났는지(그리는 쪽이 씀, 물리가 고정 충돌체를 만들 때 읽음) */
   blockRest: new Float32Array(NOISE.spam.cap[NOISE_LEVEL] * 4),
   blockLanded: new Uint8Array(NOISE.spam.cap[NOISE_LEVEL]),
-  /** 탈출(Phase 17h): 탑의 단·턱에 얹혀 있던 블록이 무너진 뒤 내려앉는 가운데 높이(lib/escape의 perchDrops). 얹혀 있지 않으면 NaN. 물리가 그 블록의 고정 충돌체를 옮길 때 읽음 */
+  /** 탈출: 탑의 단·턱에 얹혀 있던 블록이 무너진 뒤 내려앉는 가운데 높이(lib/escape의 perchDrops). 얹혀 있지 않으면 NaN. 물리가 그 블록의 고정 충돌체를 옮길 때 읽음 */
   blockPerch: new Float32Array(NOISE.spam.cap[NOISE_LEVEL]).fill(NaN),
   /** 지금 물리 몸이 있는 봇 수(검증용) */
   botBodies: 0,

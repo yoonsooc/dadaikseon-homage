@@ -1,5 +1,5 @@
 // HUD의 한 줄 안내(조작 버튼 위): 지금 할 수 있는 일을 하나만 고릅니다. 데스크톱은 키 칩(`X 길게`)이 누를 것을 말하므로 글에서 되풀이하지 않고,
-// 터치는 버튼 이름(깨기·끊기·줌인·나가기)과 "꾹"(길게 누르기)으로 말합니다(Phase 13d-3).
+// 터치는 버튼 이름(깨기·끊기·줌인·나가기)과 "꾹"(길게 누르기)으로 말합니다.
 // 새 동작이 생기면(id가 바뀜) HUD가 잠깐 강조합니다. DOM에 기대지 않아 node --test로 검증합니다.
 
 import { BREAK } from "../config/escape.ts";
@@ -40,7 +40,7 @@ export interface Hint {
 /** 지금의 한 줄 안내. 조작을 받지 않는 동안(불러오기·인트로·연출)은 null */
 export function contextHint(c: HintContext): Hint | null {
   if (!c.control) return null;
-  // 길게 누르는 시간(Phase 17a: 깨기 0.9초, 끊기 1.5초, config/escape의 BREAK.holdSeconds)을 안내에 적음
+  // 길게 누르는 시간(깨기 0.9초, 끊기 1.5초, config/escape의 BREAK.holdSeconds)을 안내에 적음
   const hold = (target: keyof typeof BREAK.holdSeconds) => `${BREAK.holdSeconds[target]}초`;
   const key = (desktop: string) => (c.touch ? null : desktop);
   // 데스크톱은 키 칩(keys)이 "무엇을 누를지"를 말하므로 글은 "무엇이 되는지"만 적고, 터치는 버튼 이름(깨기·끊기·줌인·나가기)으로 말합니다
@@ -61,7 +61,7 @@ export function contextHint(c: HintContext): Hint | null {
 }
 
 /**
- * HUD 이름표(앞에 있는 것의 이름)가 보여 줄 대상(Phase 17a): 줌인한 TV → C의 대상이 GUIDE면 GUIDE → 커서를 올린 TV → C의 대상 TV → 고장 난 TV.
+ * HUD 이름표(앞에 있는 것의 이름)가 보여 줄 대상: 줌인한 TV → C의 대상이 GUIDE면 GUIDE → 커서를 올린 TV → C의 대상 TV → 고장 난 TV.
  * C·터치 버튼이 GUIDE와 말하는 동안 커서 아래의 TV 이름이 이름표를 덮지 않게, GUIDE를 커서보다 먼저 둡니다.
  */
 export function plateTarget(ids: { focused: string | null; hovered: string | null; nearby: string | null; blocked: string | null }, npcId: string, isTv: (id: string) => boolean): { kind: "tv"; id: string } | { kind: "npc" } | null {
