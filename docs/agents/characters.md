@@ -1,0 +1,45 @@
+# 사람·NPC·캐릭터 모형
+
+이 문서는 [AGENTS.md](../../AGENTS.md)의 영역별 규칙입니다. 늘 지킬 원칙과 검증·보안·문서 운영은 AGENTS.md에 있습니다.
+
+- **사람·NPC·캐릭터 모형**:
+  - 군중 모형
+    - 갇혀 있던 사람들의 모형은 Fable의 군중 `human_crowd.glb`입니다(관절 노드 16개 `Root > Pelvis > Torso > Head·UpperArm·Forearm·Hand, Pelvis > Thigh > Shin > Foot`, `Head` 아래 머리 장식 여섯, 클립 `Idle`·`Walk`·`Run`·`Stumble`, LOD1 `_lod1`).
+    - `peopleModel.ts`가 이 모형에서 부품·클립별 자세를 뽑습니다.
+    - `People.tsx`는 부품마다 InstancedMesh 하나로 그립니다(스키닝·사람별 Object3D 없음, 색은 틴트 슬롯마다 인스턴스 색).
+    - 자리와 클립, 클립 시각은 E만의 함수입니다(`lib/escape`의 `peoplePlans`·`personPose`).
+  - 무너진 더미를 피하는 길
+    - 무너진 더미를 피하는 길은 `lib/people`이 높이 마당 위의 최단 경로로 구합니다(발 높이 ≥ 지나는 자리의 높이, 발 높이 상한 `PEOPLE.route.maxHeight` 1.2m).
+    - 사람들과 NPC가 `lib/escape`의 `pileRouter`를 함께 씁니다(NPC는 `leadPlan`·`leadPose`).
+    - 더미의 모양(`rubblePlans`)을 바꾸면 `lib/people.test.ts`가 먼저 잡아냅니다.
+  - 부딪힘
+    - 사람·NPC·봇과의 부딪힘은 걷기 충돌체(`Collider`, 밟고 설 수 있음)와 따로 `lib/bump`의 `resolveMovers`가 맡습니다.
+    - `People`·`Npc`가 그린 자리를 `escapeSignals`의 `moverSignals`에 씁니다.
+    - Player는 걸음 뒤에 둘레 `BUMP.near`(6m) 안의 사람·NPC(단단함)와 봇(`noiseSignals.crowd`를 바로 읽음, 무름)을 원기둥으로 모아 풉니다.
+    - 바깥으로 걷는 움직임은 막지 않습니다. 봇의 밀기는 합쳐도 걷기보다 느려서 갇히지 않습니다(테스트).
+    - 걷는 사람과 이끄는 NPC의 옆걸음은 그리기에만 들어가고(`sidestep`) 계획·시각은 그대로입니다. 원기둥도 그린 자리를 씁니다.
+  - 스키닝 캐릭터와 GUIDE
+    - 캐릭터(`hero_skinned.glb`)와 GUIDE(`guide_skinned.glb`)는 스키닝 모형입니다. 둘 다 뼈 22개의 SkinnedMesh 하나씩이고 `skinnedFigure.tsx`가 그립니다.
+    - 한 명씩이라 인스턴싱하지 않습니다(군중은 그대로 단단한 인스턴스).
+    - AnimationMixer는 섞기만 하고 시각은 `lib/locomotion`이 정합니다. 모든 action의 timeScale은 0이고 매 프레임 `action.time`을 정합니다.
+    - 빠르기로 Idle·Walk·Run·Sprint 중 이웃한 둘을 섞습니다. 걸음 클립은 하나의 정규화 위상을 따릅니다(클립마다 timeScale = 빠르기 / 클립 빠르기). Start·Stop·Land·Jump는 짧게 씁니다.
+    - 기울기는 gltf.scene을 감싼 group에 주고 `Root` 관절은 건드리지 않습니다. three.js는 뼈 이름의 점을 지웁니다(`Shoulder.L` → `ShoulderL`).
+    - 모형이 오기 전에는 예전의 단단한 모형이 대신합니다. 압축은 `--only=hero_skinned,guide_skinned`입니다(위치 양자화 없음, `JOINTS_0`·`WEIGHTS_0` 그대로).
+  - GUIDE의 대사와 말풍선
+    - GUIDE의 대사는 `config/guide.ts`(값만, 사용자가 다듬음)입니다.
+    - 상황·줄 번호·앞장서기는 `lib/guide`, 스토어는 `guideSay`·`guideProgress`·`guideLead`입니다.
+    - 말풍선은 drei `<Html>`(transform 없음)이고 z-index는 캔버스 위, 암전 막 아래(16,777,260~16,777,270)입니다.
+    - 줌인 중에는 그리지 않고 YouTube 플레이어가 떠 있으면 숨깁니다(`PLAYER_GUARD`).
+  - 받침의 단
+    - 받침의 단은 충돌체의 `step` 표시로 땅에 선 몸이 `CHARACTER.stepUp`(0.27m)까지 걸어 오릅니다.
+    - 탑의 단·디딤돌에는 표시를 붙이지 않습니다(단 > 더블점프 불변식).
+  - 캐릭터의 모습
+    - 캐릭터의 모습은 `playerModel.tsx`입니다(Fable의 사용자 캐릭터 `human_hidden.glb`, 값 `config/world.ts`의 `PLAYER_FIGURE`).
+    - 충돌·카메라·발밑 그림자는 `Player`가 그대로 맡습니다.
+  - NPC 모습
+    - NPC 모습은 `npcModel.tsx`만 고칩니다.
+    - 군중 모형의 한 변형을 고정 색으로 쓰고 값은 `config/npc.ts`의 `NPC.figure.look`입니다.
+    - 같은 GLB를 `People`도 읽으므로 복제본에서 재질을 바꿉니다.
+  - 캐릭터와 NPC 공통
+    - 둘 다 `rigidFigure.tsx`(AnimationMixer로 Idle·Walk·Run, 모형이 오기 전에는 기본 도형 `Character`)를 씁니다.
+    - GLB는 `assets-src/build-web.mjs`(`--only=human_crowd,human_hidden`)로 압축하고 `models.ts`의 `loadRigidGlb`로 읽습니다.
