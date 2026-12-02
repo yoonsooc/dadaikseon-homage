@@ -2944,6 +2944,13 @@ html[data-yt-player="on"] .guide-arrow {
   letter-spacing: 0.06em;
 }
 
+/* 밝은 새벽(탑이 무너진 뒤, <html data-dawn="bright">, components/canvas/Noise): 판 없이 장면 위에 놓인 오른쪽 위 링크를
+   검은 글자와 흰 번짐으로 뒤집어 밝은 하늘에서도 읽히게 합니다. 선택자가 더 구체적이라 아래 터치 기기 규칙의 색도 덮습니다. */
+html[data-dawn="bright"] .hud-legal-links {
+  color: var(--color-ink);
+  text-shadow: 0 0 8px rgb(255 255 255 / 0.85);
+}
+
 /* 터치 기기의 약관·개인정보 링크: 메뉴 대신 YouTube 로고 아래 작은 글자로 늘 보이고, 손가락이 닿는 높이(44px)입니다. */
 @media (pointer: coarse) {
   .hud-legal-links {

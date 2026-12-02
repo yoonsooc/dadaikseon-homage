@@ -27,7 +27,7 @@ import { CHASSIS_SIZE } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
 import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, stepEmerging, waiting, type EmergeFn, type Spawn } from "@/lib/crowd";
-import { emergePose, emergeScale, queueEmerge } from "@/lib/screenBots";
+import { emergePose, emergeScale, queueEmerge, tumbleTurn } from "@/lib/screenBots";
 import { crowdGround, pathOf, planPath } from "./errorPlan";
 import { botVanishAt, escapeDawn, perchDrops, perchFall, perchStart, restingBox, shatterAt, stepOccupation, vanishScale, verticalHalf, type PerchItem } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
@@ -144,6 +144,9 @@ function useNoiseDirector() {
       dawnShown.current = dawn;
       if (dawn > 0) root.style.setProperty("--dawn", String(dawn));
       else root.style.removeProperty("--dawn");
+      // 밝은 새벽: 오른쪽 위 링크를 검은 글자로(globals.css의 html[data-dawn="bright"])
+      if (dawn >= ESCAPE.dawn.hudInk) root.dataset.dawn = "bright";
+      else delete root.dataset.dawn;
     }
   }, -1);
 }
@@ -184,6 +187,20 @@ const emerge: EmergeFn = (id, age, out) => {
   }
   emergePose(path, age, out);
 };
+
+/** 4×4 열 우선 a(ao부터) × b(bo부터)를 out의 at 자리에 씀 */
+function multiply4(out: Float32Array, at: number, a: Float32Array, ao: number, b: Float32Array, bo: number) {
+  for (let c = 0; c < 4; c++) {
+    const b0 = b[bo + c * 4];
+    const b1 = b[bo + c * 4 + 1];
+    const b2 = b[bo + c * 4 + 2];
+    const b3 = b[bo + c * 4 + 3];
+    for (let r = 0; r < 4; r++) out[at + c * 4 + r] = a[ao + r] * b0 + a[ao + 4 + r] * b1 + a[ao + 8 + r] * b2 + a[ao + 12 + r] * b3;
+  }
+}
+
+/** 탑에서 떨어지는 봇 한 마리의 자세(몸통 turn × 팔다리 flail)를 담는 자리 */
+let TURNED = new Float32Array(0);
 
 /** 봇 행렬(이동 · Y 회전 · 배율) × 부품 행렬 p(열 우선)를 out의 at 자리에 씀 */
 function writeBotPart(out: Float32Array, at: number, x: number, y: number, z: number, heading: number, s: number, p: Float32Array, po: number) {
@@ -315,10 +332,19 @@ function Bots() {
       // 화면에서 밀고 나오는 동안은 달리기, 뛰어내리거나 떠 내려오는 동안은 구르기
       const pushing = s === BOT.falling && crowd.age[i] < (pathOf(i)?.push ?? 0);
       const frames = pushing ? model.run : s === BOT.falling ? model.tumble : noiseSignals.reduced || speed < NOISE.bots.idleSpeed ? null : model.run;
-      const pose = frames ? frames[Math.floor(crowd.phase[i] * frames.length) % frames.length] : model.rest;
+      let pose = frames ? frames[Math.floor(crowd.phase[i] * frames.length) % frames.length] : model.rest;
       const vanish = rank && rank[i] >= 0 ? vanishScale(escapeSignals.elapsed, botVanishAt(rank[i], escapeSignals.botTotal)) : 1;
       if (vanish <= 0.001) continue;
       const path = s === BOT.falling ? pathOf(i) : null;
+      if (path && !path.sky && !pushing) {
+        // 탑에서 떨어지는 봇: 몸통은 천천히 정수 바퀴(tumbleTurn), 팔다리는 1초 주기로 버둥댐(낮은 낙하에서도)
+        const n = model.flail.length;
+        const turn = model.turn[Math.floor(tumbleTurn(path, crowd.age[i]) * n) % n];
+        const flail = model.flail[Math.floor(crowd.phase[i] * n) % n];
+        if (TURNED.length !== flail.length) TURNED = new Float32Array(flail.length);
+        for (let p = 0; p < flail.length; p += 16) multiply4(TURNED, p, turn, 0, flail, p);
+        pose = TURNED;
+      }
       const scale = crowd.scale[i] * vanish * (path ? emergeScale(path, crowd.y[i]) : 1);
       for (let p = 0; p < parts.length; p++) {
         const mesh = list[p];

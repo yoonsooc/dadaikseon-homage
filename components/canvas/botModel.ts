@@ -24,6 +24,13 @@ export interface BotModel {
   rest: Float32Array;
   run: Float32Array[];
   tumble: Float32Array[];
+  /**
+   * Tumble을 몸통 돌기와 팔다리로 나눈 것(같은 장 수). turn[k]는 k장에서 Pelvis가 쉬는 자세로부터 움직인 행렬(16칸),
+   * flail[k]는 k장의 부품 행렬에서 그 움직임을 뺀 것(몸통은 서 있고 팔다리만 버둥댐). turn[j] × flail[k]이면 몸통은 j장, 팔다리는 k장이고
+   * j = k이면 tumble[k]와 같습니다. 탑에서 떨어지는 봇이 몸통은 천천히, 팔다리는 1초 주기로 움직이는 데 씁니다.
+   */
+  turn: Float32Array[];
+  flail: Float32Array[];
   body: MeshStandardMaterial;
   glow: MeshStandardMaterial;
 }
@@ -108,5 +115,27 @@ export async function buildBotModel(renderer: object, lod: 0 | 1): Promise<BotMo
   const run = clip("Run", RUN_FRAMES);
   const tumble = clip("Tumble", TUMBLE_FRAMES);
   mixer.stopAllAction();
-  return { parts, rest, run, tumble, body, glow };
+  const { turn, flail } = splitTumble(tumble, rest, parts.findIndex((part) => part.node === "Pelvis"));
+  return { parts, rest, run, tumble, turn, flail, body, glow };
+}
+
+/** Tumble의 장마다 Pelvis의 움직임(turn)과 그것을 뺀 부품 행렬(flail)로 나눔. Pelvis 부품이 없으면 몸통은 그대로 */
+function splitTumble(tumble: Float32Array[], rest: Float32Array, pelvis: number): { turn: Float32Array[]; flail: Float32Array[] } {
+  const identity = new Matrix4();
+  if (pelvis < 0) return { turn: tumble.map(() => Float32Array.from(identity.elements)), flail: tumble };
+  const restInverse = new Matrix4().fromArray(rest, pelvis * 16).invert();
+  const move = new Matrix4();
+  const back = new Matrix4();
+  const part = new Matrix4();
+  const turn: Float32Array[] = [];
+  const flail: Float32Array[] = [];
+  for (const frame of tumble) {
+    move.fromArray(frame, pelvis * 16).multiply(restInverse);
+    turn.push(Float32Array.from(move.elements));
+    back.copy(move).invert();
+    const out = new Float32Array(frame.length);
+    for (let k = 0; k < frame.length; k += 16) part.fromArray(frame, k).premultiply(back).toArray(out, k);
+    flail.push(out);
+  }
+  return { turn, flail };
 }

@@ -10,7 +10,7 @@ import { sidestep } from "@/lib/bump";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
 import { greetSpot, guideSpot, outsideTower } from "@/lib/escape";
-import { freshTalk, moreLines } from "@/lib/guide";
+import { besideWarp, freshTalk, moreLines } from "@/lib/guide";
 import { towerReachAt } from "@/lib/morph";
 import { NOISE_START } from "@/lib/noise";
 import { MORPH_PLAN } from "./shiftPlan";
@@ -23,7 +23,7 @@ import { type CharacterMotion } from "./Character";
 import { activeWorld } from "./activeWorld";
 import { escapeLeadSpot } from "./Escape";
 import { escapeSignals, moverSignals } from "./escapeSignals";
-import { npcSpot, sidePoint } from "./field";
+import { npcSpot, playerWarp, sidePoint, standPoint } from "./field";
 import { NpcFigure } from "./npcModel";
 import { playerBody } from "./playerBody";
 import { selectThumbnailsShown } from "./youtubeGate";
@@ -73,6 +73,15 @@ export function Npc({ onStopUser }: NpcProps) {
   /** 이끄는 동안 캐릭터를 비켜 가는 옆걸음(그리기만) */
   const aside = useRef({ x: 0, z: 0 });
   const stopUser = useRef(onStopUser);
+  /**
+   * TV 워프를 따라와 선 자리(NPC.follow): GUIDE가 설 TV 옆자리와 캐릭터의 줌인 자리. 캐릭터가 그 자리에서 멀어지면 비움.
+   * seq는 마지막으로 본 playerWarp.seq
+   */
+  const warped = useRef<{ seq: number; side: { x: number; y: number; z: number; yaw: number } | null; stand: { x: number; y: number; z: number } | null }>({
+    seq: playerWarp.seq,
+    side: null,
+    stand: null,
+  });
   /** 지난 프레임에 안내 중이었는지(끝나면 제자리로 돌려 놓음) */
   const guided = useRef(false);
   /** 손짓(skinnedFigure가 읽음): 스토어의 마지막 말에서 */
@@ -144,11 +153,33 @@ export function Npc({ onStopUser }: NpcProps) {
     let hidden = false;
     /** 차단기를 가리키는 줄을 말하는 중: 캐릭터 대신 차단기를 봄 */
     const pointing = guiding && store.escape === "idle" && store.npcTalking && store.guideSay?.point === true;
+    // TV 워프 따라오기: 안내 중(탈출 전)에 캐릭터가 TV 클릭으로 멀리 옮겨 가면 GUIDE도 그 TV 옆자리로 워프(작아졌다 커지며 나타남)
+    const follow = warped.current;
+    if (follow.seq !== playerWarp.seq) {
+      follow.seq = playerWarp.seq;
+      const tv = guiding && store.escape === "idle" ? findTv(playerWarp.tvId) : undefined;
+      follow.side = tv ? sidePoint(tv, NPC.sideStep) : null;
+      follow.stand = tv ? standPoint(tv) : null;
+      if (follow.side) {
+        Object.assign(pose.current, follow.side);
+        figure.current?.scale.setScalar(0.001);
+      }
+    }
+    if (follow.stand && (!guiding || store.escape !== "idle" || !besideWarp(playerBody, follow.stand))) {
+      follow.side = null;
+      follow.stand = null;
+    }
     if (guiding) {
       const current = pose.current;
       let goal: { x: number; z: number; yaw: number };
       let lift = 0;
-      if (store.escape === "idle") {
+      if (store.escape === "idle" && follow.side) {
+        // 워프해 온 TV 옆자리에 머묾(캐릭터가 그 자리에서 멀어질 때까지). 가리키는 줄이면 그 자리에서 차단기 쪽으로
+        aside.current.x = aside.current.z = 0;
+        const side = follow.side;
+        goal = pointing ? { x: side.x, z: side.z, yaw: Math.atan2(CUT_POINT.x - side.x, CUT_POINT.z - side.z) } : side;
+        lift = side.y;
+      } else if (store.escape === "idle") {
         aside.current.x = aside.current.z = 0;
         // 차단기 가리키기: 가리키는 줄을 말하는 동안은 걷지 않고 제자리에서 차단기(CutBox) 쪽으로 돌아 Point.
         // 앞장서 걷기(예전 leadRoute)는 느리고 따라가기 어려워 뺐고, 길은 차단기 위의 빛기둥과 화면 끝 화살표(GuideMarker)가 알림
@@ -187,6 +218,8 @@ export function Npc({ onStopUser }: NpcProps) {
       const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
       if (d > 8 || reduced) {
         Object.assign(current, { x: goal.x, z: goal.z });
+        // 멀리 건너뛰면 워프처럼 작아졌다 커지며 나타남(동작 줄이기에서는 바로)
+        if (d > 8 && !reduced) figure.current?.scale.setScalar(0.001);
       } else if (d > 0.05) {
         const stepLength = Math.min(d, GUIDE.speed * delta * Math.min(1, d / 0.6));
         current.x += (dx / d) * stepLength;
@@ -194,7 +227,7 @@ export function Npc({ onStopUser }: NpcProps) {
         walking = stepLength / Math.max(delta, 1e-3);
         face = Math.atan2(dx, dz);
       }
-      current.y = store.escape !== "idle" ? lift : groundAt(current.x, current.z);
+      current.y = store.escape !== "idle" || follow.side ? lift : groundAt(current.x, current.z);
       if (walking < 0.2) face = goal.yaw;
       npcSpot.x = current.x;
       npcSpot.z = current.z;

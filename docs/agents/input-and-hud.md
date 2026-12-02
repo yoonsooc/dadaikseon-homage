@@ -86,6 +86,7 @@
     - 목록(`nav`)은 3D 없이 TV에 닿는 길이라 늘 DOM에 둡니다.
   - 화면 띠
     - YouTube 로고와 개인정보처리방침·YouTube 약관 링크는 어느 기기에서도 화면 띠에 늘 보입니다(`youtubeMark: "bar"`, `legal: "bar"`, 정책).
+    - 이 링크는 판 없이 장면 위에 놓이므로, 탈출 결말의 새벽이 `ESCAPE.dawn.hudInk` 넘게 밝아지면 `Noise`가 `<html data-dawn="bright">`를 붙이고 CSS가 검은 글자로 뒤집습니다. 장면 위에 바로 놓이는 글자를 더하면 이 상태도 봅니다.
     - 터치의 손짓 안내 다시 보기는 링크 줄 끝의 `?`입니다.
   - 질문 장면 판
     - 질문 장면 판(`#era-final`)의 크기는 `--hud-top`·`--hud-bottom`·`--final-bottom`(터치 버튼 위 끝 재측정값)이 정합니다.

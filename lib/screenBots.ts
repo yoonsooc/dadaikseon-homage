@@ -163,7 +163,10 @@ export interface EmergePath {
    */
   hops: Float64Array | null;
   heading: number;
-  /** 떨어지는 동안 공중제비 빠르기(바퀴/s, 봇의 Tumble 클립 한 번이 한 바퀴)와 몸이 수평으로 도는 빠르기(rad/s) */
+  /**
+   * 떨어지는 동안 공중제비 빠르기(바퀴/s)와 몸이 수평으로 도는 빠르기(rad/s). 하늘은 Tumble 클립을 이 빠르기로(몸통과 팔다리 함께),
+   * 탑은 몸통만 이 빠르기로 돌리고 팔다리는 1초 주기로 버둥댑니다(tumbleTurn, components/canvas/botModel의 flail)
+   */
   tumble: number;
   yaw: number;
   /** 하늘: 떠 내려오며 살랑이는 위상 */
@@ -355,8 +358,8 @@ export function emergePose(path: EmergePath, age: number, out: EmergePose, confi
     out.vx = (land[0] / r) * config.walkOut;
     out.vz = (land[1] / r) * config.walkOut;
   }
-  // 공중제비: 하늘은 그대로 빠르게, 탑은 천천히 정수 바퀴(끝에서 바로 선 자세)
-  out.phase = fract(t * path.tumble);
+  // 팔다리의 버둥거림은 늘 1초 주기(하늘은 공중제비 클립 그대로, 탑은 몸통을 뺀 클립). 탑의 몸통 돌기는 tumbleTurn
+  out.phase = fract(t);
   out.done = s >= 1;
   if (out.done) {
     out.x = land[0];
@@ -364,6 +367,16 @@ export function emergePose(path: EmergePath, age: number, out: EmergePose, confi
     out.y = path.floor;
   }
   return out;
+}
+
+/**
+ * 탑 길의 몸통 공중제비 위상(0~1, 한 바퀴가 1): path.tumble 바퀴/s로 정수 바퀴라 땅에 닿으면 0(바로 선 자세).
+ * 밀고 나오는 동안과 하늘 길은 0(하늘 봇은 공중제비 클립이 몸통까지 돌림)
+ */
+export function tumbleTurn(path: EmergePath, age: number): number {
+  if (path.sky) return 0;
+  const t = Math.min(path.fall, Math.max(0, age - path.push));
+  return fract(t * path.tumble);
 }
 
 /** 길 위의 봇 키 배율: 하늘 길이면 화면 높이에서 skyScale배 → 땅에서 1배, 탑 길이면 늘 1 */

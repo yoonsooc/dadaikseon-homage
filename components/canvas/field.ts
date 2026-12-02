@@ -101,5 +101,11 @@ export const npcSpot: Interactable & { y: number } = {
   priority: true,
 };
 
+/**
+ * 줌인으로 캐릭터가 멀리 옮겨 간 일(TV 클릭 워프 등). Player가 seq를 올리고 그 TV를 적으며, Npc가 seq가 바뀐 것을 보고 GUIDE를
+ * 그 TV 옆자리로 옮깁니다(NPC.follow).
+ */
+export const playerWarp = { seq: 0, tvId: null as string | null };
+
 /** C 키로 고를 수 있는 것 전부: 모든 TV와 NPC. npcSpot은 같은 객체라 자리가 바뀌면 그대로 반영됩니다. */
 export const WORLD_TARGETS: Interactable[] = [...WORLD_INTERACTABLES, npcSpot];

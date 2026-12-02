@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GUIDE_LINES, GUIDE_MARK } from "../config/guide.ts";
-import { advanceTalk, beamLevel, edgeArrow, freshTalk, guideTopic, markerShown, moreLines, pointsAtCut, speechMs, type GuideContext, type MarkerContext } from "./guide.ts";
+import { NPC } from "../config/npc.ts";
+import { advanceTalk, beamLevel, besideWarp, edgeArrow, freshTalk, guideTopic, markerShown, moreLines, pointsAtCut, speechMs, warpMoved, type GuideContext, type MarkerContext } from "./guide.ts";
 
 const BASE: GuideContext = { future: true, noise: false, quiet: false, escape: "idle", sentinel: false, occupied: false, broke: false, atAntenna: false };
 
@@ -143,4 +144,16 @@ test("머리 위 C 표시: 지금 묶음을 아직 한 줄도 듣지 않았을 �
   // 시기가 바뀌어 묶음이 바뀌면 다시 뜸
   assert.equal(freshTalk(step.progress, "beforeBreak"), true);
   assert.equal(freshTalk(step.progress, null), false, "홀 시기(할 말 없음)");
+});
+
+test("TV 워프 따라오기: 멀리 옮겨 간 줌인만 워프로 보고, 캐릭터가 그 자리에서 멀어지면 GUIDE가 돌아감", () => {
+  const { warp, leave } = NPC.follow;
+  const here = { x: 0, y: 0, z: 10 };
+  assert.equal(warpMoved(here, { x: 0, y: 0, z: 10 + warp * 0.5 }), false, "곁의 TV에 C로 줌인");
+  assert.equal(warpMoved(here, { x: 2, y: 20, z: 3 }), true, "탑 위 화면을 클릭해 옮겨 감");
+  const stand = { x: 2, y: 20, z: 3 };
+  assert.equal(besideWarp({ x: 2.5, y: 20, z: 3 }, stand), true, "줌인을 풀고 그 자리에 서 있음");
+  assert.equal(besideWarp({ x: 2, y: 20, z: 3 + leave + 0.1 }, stand), false, "턱을 따라 멀어짐");
+  assert.equal(besideWarp({ x: 2, y: 0, z: 3 }, stand), false, "탑에서 내려감");
+  assert.ok(leave > warp * 0.5, "곁에 서는 범위가 워프 판정보다 좁지 않음");
 });

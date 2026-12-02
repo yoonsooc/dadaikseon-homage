@@ -5,6 +5,7 @@
 //   화면 끝 화살표를 띄울지, 빛기둥의 밝기, 화면 밖 차단기를 가리키는 화살표의 자리·각입니다(예전의 앞장서는 길은 뺌).
 
 import { GUIDE_BUBBLE, GUIDE_LINES, GUIDE_MARK, type GuideLine, type GuideTopic } from "../config/guide.ts";
+import { NPC } from "../config/npc.ts";
 
 export interface GuideContext {
   /** 미래 세계(7a 이상)인지, 7b 노이즈 중인지, 7c(조용해진 뒤)인지 */
@@ -87,6 +88,20 @@ export function moreLines(
 export function speechMs(text: string | null, floor: number, config = GUIDE_BUBBLE): number {
   if (!text) return floor;
   return Math.max(floor, config.baseMs + text.length * config.msPerChar);
+}
+
+// ---------- TV 워프 따라오기 ----------
+
+type Point3 = { x: number; y: number; z: number };
+
+/** 줌인으로 캐릭터가 옮겨 간 거리가 follow.warp를 넘는지(TV 클릭 워프): 넘으면 GUIDE가 그 TV 옆자리로 따라 워프 */
+export function warpMoved(from: Point3, to: Point3, config: { warp: number } = NPC.follow): boolean {
+  return Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) > config.warp;
+}
+
+/** 캐릭터가 워프해 선 자리(stand)에서 follow.leave 안에 있는지: 그동안 GUIDE가 TV 옆자리에 머묾 */
+export function besideWarp(player: Point3, stand: Point3, config: { leave: number } = NPC.follow): boolean {
+  return Math.hypot(player.x - stand.x, player.y - stand.y, player.z - stand.z) <= config.leave;
 }
 
 // ---------- 차단기 가리키기 ----------
