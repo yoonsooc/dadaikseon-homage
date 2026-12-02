@@ -1,7 +1,9 @@
 // 7b의 오류 화면과 화면에서 나오는 봇. 7b 문·하늘 판을 대신합니다.
 // - 오류 화면: 7b가 시작하면(진행률 0.70, mayShowThumbnail이 이미 false라 YouTube 화면은 gradient로 바뀐 뒤) 화면이 하나씩
 //   우리 오류 그림으로 바뀝니다. 화면마다 바뀌는 l은 고정 난수의 차례라 진행률만의 함수이고, 되감으면 그대로 돌아갑니다.
-// - 봇의 나오는 곳: 봇 번호 id가 태어나는 l(botBirth, noiseAt의 봇 수의 역)에 이미 오류로 바뀐 화면 가운데 하나(botSource).
+// - 봇의 나오는 곳: 봇 번호 id가 태어나는 l(botBirth, noiseAt의 봇 수의 역)에 이미 오류로 바뀐 화면 가운데 하나. 하늘은 고정 난수(botSource),
+//   탑은 태어날 때 캐릭터에게 가까운 화면(botSourceNear)이라 탑 위에 올라가 있어도 곁에서 나옵니다.
+// - 나오는 차례: 1초에 기기별 rate마리까지 줄을 서서 나옵니다(queueEmerge). 빠르게 스크롤해도 한꺼번에 와르르 나오지 않습니다.
 // - 길: 화면 면 안쪽에서 밀고 나와(push) 탑이면 뛰어내리고, 하늘이면 천천히 떠 내려와 땅에 닿습니다. 나온 뒤의 시각 age만의 함수(emergePose).
 // node --test로 검증하므로 상대 경로 .ts만 import합니다.
 import { NOISE } from "../config/noise.ts";
@@ -64,11 +66,10 @@ export function errorVariant(index: number, salt: number, variants: number = NOI
   return Math.floor(hash01(index * 7919 + salt) * variants) % variants;
 }
 
-/** 봇 id가 태어나는 l: botCount(l) > id가 되는 가장 이른 l */
+/** 봇 id가 태어나는 l: botCount(l) > id가 되는 가장 이른 l(botCount = ⌊initial × 2^((l − firstAt) / doubleEvery)⌋의 역) */
 export function botBirth(id: number, config = NOISE.bots): number {
-  let doublings = 0;
-  while (config.initial * 2 ** doublings <= id && doublings < 30) doublings++;
-  return config.firstAt + doublings * config.doubleEvery;
+  if (id < config.initial) return config.firstAt;
+  return config.firstAt + config.doubleEvery * Math.log2((id + 1) / config.initial);
 }
 
 /** 하늘 화면에서 나오는 봇인지(다섯째마다) */
@@ -76,20 +77,60 @@ export function fromSky(id: number, every: number = NOISE.bots.skyEvery): boolea
   return id % every === every - 1;
 }
 
-/** 봇 id가 나오는 화면: 태어날 때 이미 오류로 바뀐 화면(spawnOrder의 앞쪽) 가운데 고정 난수로 하나 */
-export function botSource(id: number, schedule: ErrorSchedule, config = NOISE.bots): number {
+/** 봇 id가 태어날 때 이미 오류로 바뀐, 봇이 나올 수 있는 화면 수(spawnOrder의 앞 k개, 적어도 1) */
+function switchedCount(id: number, schedule: ErrorSchedule, config: typeof NOISE.bots): number {
   const list = schedule.spawnOrder;
-  if (list.length === 0) return -1;
   const birth = botBirth(id, config);
   let k = 0;
   while (k < list.length && schedule.at[list[k]] <= birth) k++;
-  k = Math.max(1, k);
+  return Math.max(1, k);
+}
+
+/** 봇 id가 나오는 화면: 태어날 때 이미 오류로 바뀐 화면(spawnOrder의 앞쪽) 가운데 고정 난수로 하나(하늘 화면) */
+export function botSource(id: number, schedule: ErrorSchedule, config = NOISE.bots): number {
+  const list = schedule.spawnOrder;
+  if (list.length === 0) return -1;
+  const k = switchedCount(id, schedule, config);
   return list[Math.floor(hash01(id * 977 + 5) * k) % k];
 }
 
-/** 한꺼번에 태어난 봇이 화면 속에서 기다리는 시각(s). Spawn의 age는 이 값의 음수 */
-export function emergeDelay(id: number, config = NOISE.emerge): number {
-  return hash01(id * 389 + 17) * config.stagger;
+/**
+ * 봇 id가 나오는 탑 화면: 태어날 때 이미 오류로 바뀐 화면 가운데 캐릭터(at)에게 가장 가까운 near대에서 고정 난수로 하나.
+ * 캐릭터가 탑 높이 올라가 있어도 곁의 화면에서 나와 뛰어내리므로 떨어지는 봇이 화면에 들어옵니다. 화면이 없으면 -1
+ */
+export function botSourceNear(
+  id: number,
+  schedule: ErrorSchedule,
+  anchors: ReadonlyArray<{ x: number; y: number; z: number }>,
+  at: { x: number; y: number; z: number },
+  near: number = NOISE.emerge.near,
+  config = NOISE.bots,
+): number {
+  const list = schedule.spawnOrder;
+  if (list.length === 0) return -1;
+  const k = switchedCount(id, schedule, config);
+  const n = Math.max(1, Math.min(near, k));
+  // 가까운 n대(k는 많아야 수백이라 매번 훑음)
+  const best: Array<[number, number]> = [];
+  for (let j = 0; j < k; j++) {
+    const a = anchors[list[j]];
+    const d = (a.x - at.x) ** 2 + (a.y - at.y) ** 2 + (a.z - at.z) ** 2;
+    if (best.length < n) best.push([d, list[j]]);
+    else if (d < best[n - 1][0]) best[n - 1] = [d, list[j]];
+    else continue;
+    best.sort((p, q) => p[0] - q[0]);
+  }
+  return best[Math.floor(hash01(id * 977 + 5) * best.length) % best.length][1];
+}
+
+/**
+ * 화면에서 나오는 차례: 줄(queue, 다음 봇이 나올 수 있는 가장 이른 시각)의 뒤에 서서 1초에 rate마리까지 나옵니다.
+ * 봇마다 고정 난수 × jitter만큼 더 기다려 일정한 박자가 되지 않습니다. delay는 지금(now)부터 기다리는 시각(Spawn의 age는 그 음수)
+ */
+export function queueEmerge(queue: number, now: number, id: number, rate: number, config = NOISE.emerge): { delay: number; queue: number } {
+  const start = Math.max(queue, now);
+  const step = rate > 0 ? 1 / rate : 0;
+  return { delay: start - now + hash01(id * 389 + 17) * config.jitter, queue: start + step };
 }
 
 /** 화면 하나의 자리: 화면 면 가운데와 바깥을 보는 단위 법선 */

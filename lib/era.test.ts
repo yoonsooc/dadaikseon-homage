@@ -13,6 +13,7 @@ import {
   jumpThreshold,
   progressFromScroll,
   scrollFromProgress,
+  stepSegment,
   trackPosition,
 } from "./era.ts";
 
@@ -338,4 +339,35 @@ test("?era=에 구간 id를 주면 그 구간의 시작(검증용)", () => {
   assert.equal(eraFromQuery("?era=1"), 1, "수로 읽히는 값은 진행률(구간 1이 아님)");
   assert.equal(eraFromQuery("?era=5c"), 0.39);
   assert.equal(eraFromQuery("?era=9z"), null);
+});
+
+test("▲▼ 한 칸: 다음은 다음 구간의 시작, 이전은 앞 구간의 시작이고 처음·끝에서는 갈 곳이 없음", () => {
+  const spans = eraSpans();
+  // 처음(프롤로그)에서 이전은 없고, 다음은 둘째 구간의 시작
+  assert.equal(stepSegment(0, -1), null);
+  assert.equal(stepSegment(0, 1), spans[1].start);
+  // 구간 가운데에서도 이전은 앞 구간의 시작(지금 구간의 처음이 아님), 다음은 다음 구간의 시작
+  const mid = (spans[3].start + spans[3].end) / 2;
+  assert.equal(stepSegment(mid, -1), spans[2].start);
+  assert.equal(stepSegment(mid, 1), spans[4].start);
+  // 한 칸씩 끝까지 가면 구간마다 한 번 멈추고(자막이 하나씩 넘어감), 마지막에서 다음은 없음
+  let at = 0;
+  const visited = [eraAt(at).id];
+  for (;;) {
+    const next = stepSegment(at, 1);
+    if (next === null) break;
+    at = next;
+    visited.push(eraAt(at).id);
+  }
+  assert.deepEqual(visited, spans.map((span) => span.id));
+  assert.equal(stepSegment(1, 1), null);
+  // 거꾸로도 구간마다 한 번
+  const back = [eraAt(at).id];
+  for (;;) {
+    const prev = stepSegment(at, -1);
+    if (prev === null) break;
+    at = prev;
+    back.push(eraAt(at).id);
+  }
+  assert.deepEqual(back, spans.map((span) => span.id).reverse());
 });

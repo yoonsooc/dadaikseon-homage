@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { checkedStatusOf, madeForKidsOf, selectThumbnailsShown, usePlayerCover, useYouTubeOff } from "@/components/canvas/youtubeGate";
+import { checkedStatusOf, madeForKidsOf, selectAnyThumbnailsShown, selectTvThumbnailsShown, usePlayerCover, useYouTubeOff } from "@/components/canvas/youtubeGate";
 import { FEATURES } from "@/config/features";
 import { REFERENCES_HASH, REFERENCES_TITLE } from "@/config/references";
 import { FUTURE_START } from "@/lib/eraTower";
@@ -59,9 +59,9 @@ export function YouTubeMark({ href, height = 64 }: { href: string; height?: numb
   );
 }
 
-/** 지금 화면에 YouTube 썸네일이 보이는 때(미래 세계이고 효과가 없는 동안) */
-function selectYouTubeOnScreen(state: Parameters<typeof selectThumbnailsShown>[0]): boolean {
-  return state.era.progress >= FUTURE_START && selectThumbnailsShown(state);
+/** 지금 화면에 YouTube 썸네일이 보이는 때(2026 세계이고 효과가 없는 동안, 탈출이 끝난 뒤의 필드 TV 포함) */
+function selectYouTubeOnScreen(state: Parameters<typeof selectAnyThumbnailsShown>[0]): boolean {
+  return state.era.progress >= FUTURE_START && selectAnyThumbnailsShown(state);
 }
 
 /** HUD 머리말 아래의 출처 표시와 늘 보이는 링크 */
@@ -116,8 +116,9 @@ export function LegalLinks({
 export function FocusedYouTube({ titleOf }: { titleOf: (videoId: string) => string | undefined }) {
   const focusedId = useGridStore((state) => state.focusedId);
   const screen = useGridStore((state) => (state.focusedId ? state.screens[state.focusedId] : undefined));
-  const shown = useGridStore(selectThumbnailsShown);
-  if (!focusedId || !findTv(focusedId) || screen?.kind !== "youtube" || !shown) return null;
+  const kind = findTv(focusedId)?.kind;
+  const shown = useGridStore((state) => kind !== undefined && selectTvThumbnailsShown(state, kind));
+  if (!focusedId || !kind || screen?.kind !== "youtube" || !shown) return null;
   const href = youtubeWatchUrl(screen.videoId);
   const embeddable = embedAllowed(madeForKidsOf(screen.videoId));
   const pasted = checkedStatusOf(screen.videoId) !== undefined;
@@ -150,7 +151,15 @@ export function YouTubeNotice() {
   const dismissed = useSyncExternalStore(noSubscribe, () => readNoticeDismissed(localStore), () => true);
   const [closed, setClosed] = useState(false);
   const captureOff = useYouTubeOff();
-  if (!ready || dismissed || closed || captureOff) return null;
+  const shown = ready && !dismissed && !closed && !captureOff;
+  // 보이는 동안 html[data-yt-notice]를 붙입니다. 터치 기기에서는 조작 버튼 줄이 이 고지 위로 올라서고, 닫으면 화면 아래로 내려갑니다(globals.css).
+  useEffect(() => {
+    if (!shown) return;
+    const root = document.documentElement;
+    root.dataset.ytNotice = "shown";
+    return () => void delete root.dataset.ytNotice;
+  }, [shown]);
+  if (!shown) return null;
   return (
     <div className="hud-plate yt-notice pointer-events-auto normal-case" role="note">
       <span>

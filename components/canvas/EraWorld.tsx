@@ -30,7 +30,7 @@ const rescue: { since: number | null } = { since: null };
 function needsRescue(): boolean {
   const { x, y, z } = playerBody;
   if (outsideHall(x, z, CHARACTER.radius)) return true;
-  // 미래 세계에는 경사로가 없어 그 아래 바닥(11.5~16m)에 설 수 있습니다. 홀로 돌아오면 그 자리는 경사로 판 속이라 옮깁니다.
+  // 미래 세계에는 경사로가 없어 그 아래 바닥(13.5~18m)에 설 수 있습니다. 홀로 돌아오면 그 자리는 경사로 판 속이라 옮깁니다.
   if (Math.hypot(x, z) > RAMP.innerRadius - CHARACTER.radius) return true;
   if (y > HALL.ceiling - CHARACTER.height) return true;
   return y > 0.05 && Math.hypot(x, z) < ORIGINAL_LAYOUT.base.radius + CHARACTER.radius;

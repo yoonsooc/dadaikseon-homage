@@ -102,3 +102,15 @@ export function writeScrollLearned(storage: () => StorageLike | null | undefined
     return false;
   }
 }
+
+export type EraHoldTuning = { readonly startSpeed: number; readonly maxSpeed: number; readonly rampSeconds: number };
+
+/**
+ * ▲▼ 단추를 held초 누르고 있을 때의 스크롤 빠르기(화면 높이/초). startSpeed에서 시작해 rampSeconds 동안 고르게 늘어 maxSpeed에 머뭅니다.
+ * 값은 config/era의 ERA_HOLD이고, 화면 높이를 곱해 px/s로 쓰는 쪽은 components/ui/EraScroll.tsx입니다.
+ */
+export function holdScrollSpeed(held: number, tuning: EraHoldTuning): number {
+  const t = Number.isFinite(held) ? Math.max(0, held) : 0;
+  const k = tuning.rampSeconds > 0 ? Math.min(1, t / tuning.rampSeconds) : 1;
+  return tuning.startSpeed + (tuning.maxSpeed - tuning.startSpeed) * k;
+}

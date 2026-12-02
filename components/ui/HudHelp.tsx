@@ -130,7 +130,7 @@ export function LockBanner({ touch }: { touch: boolean }) {
 const CARDS = [
   { icon: "◉", title: "왼쪽 끌기 = 걷기", body: "왼쪽 아래 원을 끌면 걷고, 끝까지 밀면 달립니다." },
   { icon: "↔", title: "가로 밀기 = 둘러보기", body: "빈 곳을 옆으로 밀면 시점이 돕니다." },
-  { icon: "↕", title: "세로 밀기 = 시기 바꾸기", body: "위아래로 밀면 1988부터 미래까지 시기가 바뀝니다." },
+  { icon: "↕", title: "세로 밀기 = 시기 바꾸기", body: "위아래로 밀면 1988부터 2026까지 시기가 바뀝니다." },
 ] as const;
 
 const localStore = () => window.localStorage;

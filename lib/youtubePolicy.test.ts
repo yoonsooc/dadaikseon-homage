@@ -7,7 +7,9 @@ import {
   checkedEmbedAllowed,
   checkedMadeForKids,
   embedAllowed,
+  fieldMayShowThumbnail,
   mayShowThumbnail,
+  pasteBlock,
   playbackAllowed,
   playerFits,
   readNoticeDismissed,
@@ -56,6 +58,26 @@ test("효과가 없는 동안만 썸네일을 그대로 보여 준다", () => {
   // 미래 장면(번쩍임·암전)과 탈출 결말(깨짐·무너짐·더미)
   for (const shift of ["flash", "running", "cinema"]) assert.equal(mayShowThumbnail({ ...calm, shift }), false);
   for (const escape of ["running", "done"]) assert.equal(mayShowThumbnail({ ...calm, escape }), false);
+});
+
+test("필드 TV는 탈출 결말이 끝난 뒤에 다시 YouTube를 보여 준다", () => {
+  // 효과가 없는 동안은 탑과 같음
+  assert.equal(fieldMayShowThumbnail(calm), true);
+  assert.equal(fieldMayShowThumbnail({ ...calm, progress: NOISE_START }), false);
+  assert.equal(fieldMayShowThumbnail({ ...calm, progress: QUIET_START }), false);
+  // 탈출이 도는 동안(번쩍임·암전·무너짐)은 막고, 끝나면 7b·7c 어디서든 보여 줌
+  assert.equal(fieldMayShowThumbnail({ ...calm, progress: 0.8, escape: "running" }), false);
+  assert.equal(fieldMayShowThumbnail({ ...calm, progress: 0.8, escape: "done" }), true);
+  assert.equal(fieldMayShowThumbnail({ ...calm, progress: 1, escape: "done" }), true);
+  assert.equal(fieldMayShowThumbnail({ ...calm, progress: 0.8, escape: "done", shift: "flash" }), false);
+  // 탑·하늘 화면은 탈출 뒤에도 우리 그림
+  assert.equal(mayShowThumbnail({ ...calm, progress: 0.8, escape: "done" }), false);
+  const done = { progress: 0.8, shift: "idle", escape: "done" };
+  assert.equal(youtubeVisible({ captureOff: false, fresh: true, effects: done, field: true }), true);
+  assert.equal(youtubeVisible({ captureOff: false, fresh: true, effects: done }), false);
+  // 캡처 모드·오래된 목록은 필드도 막음
+  assert.equal(youtubeVisible({ captureOff: true, fresh: true, effects: done, field: true }), false);
+  assert.equal(youtubeVisible({ captureOff: false, fresh: false, effects: done, field: true }), false);
 });
 
 test("깨기·노이즈가 시작되는 경계는 7b의 시작이다", () => {
@@ -154,4 +176,27 @@ test("고지 닫힘 기억은 저장소가 막혀도 예외가 없다", () => {
   assert.equal(readNoticeDismissed(blocked), false);
   assert.equal(writeNoticeDismissed(blocked), false);
   assert.equal(writeNoticeDismissed(() => null), false);
+});
+
+test("영상 주소로 바꾸기를 막는 까닭: 화면에 YouTube를 띄울 수 없을 때만", () => {
+  const base = { captureOff: false, fresh: true };
+  assert.equal(pasteBlock({ ...base, effects: calm }), null);
+  assert.equal(pasteBlock({ ...base, effects: calm, field: true }), null);
+  assert.equal(pasteBlock({ ...base, effects: { ...calm, progress: NOISE_START } }), "effects");
+  assert.equal(pasteBlock({ ...base, effects: { ...calm, progress: NOISE_START }, field: true }), "effects");
+  // 탈출이 끝나면 필드 TV만 다시 됨
+  const done = { progress: 0.8, shift: "idle", escape: "done" };
+  assert.equal(pasteBlock({ ...base, effects: done, field: true }), null);
+  assert.equal(pasteBlock({ ...base, effects: done }), "effects");
+  assert.equal(pasteBlock({ captureOff: true, fresh: true, effects: calm }), "capture");
+  assert.equal(pasteBlock({ captureOff: false, fresh: false, effects: calm }), "stale");
+  // youtubeVisible과 늘 맞음(막는 까닭이 없으면 보임)
+  for (const progress of [0.5, 0.69, 0.7, 0.8, 0.95]) {
+    for (const escape of ["idle", "running", "done"]) {
+      for (const field of [false, true]) {
+        const input = { ...base, effects: { progress, shift: "idle", escape }, field };
+        assert.equal(pasteBlock(input) === null, youtubeVisible(input));
+      }
+    }
+  }
 });

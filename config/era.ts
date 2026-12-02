@@ -164,6 +164,17 @@ export const ERA_SEGMENTS: readonly EraSegment[] = [
 export const ERA_SCROLL_SCREENS = 16;
 
 /**
+ * 터치 기기의 ▲▼ 단추(components/ui/EraScroll의 .era-step)를 누르고 있는 동안의 스크롤 빠르기(화면 높이/초, lib/eraRail의 holdScrollSpeed).
+ * 누르는 동안에만 움직이고 떼면 멈춥니다. 처음에는 startSpeed로 천천히 움직여 한 구간(평균 화면 약 1.2개)에 2초 남짓 걸리고,
+ * rampSeconds 동안 계속 누르면 maxSpeed까지 고르게 빨라집니다. [추정]
+ */
+export const ERA_HOLD = {
+  startSpeed: 0.5,
+  maxSpeed: 1.6,
+  rampSeconds: 1.5,
+} as const;
+
+/**
  * 스크롤이 아주 빨리 뛸 때(휠을 풀어 돌리는 무한 휠, 트랙패드 튕기기, End 키, 눈금 누르기) 장면과 자막이 따라가는 방식.
  * 스크롤 자체는 브라우저 기본 그대로 두고(휠을 가로채지 않음), 진행률을 둘로 나눕니다.
  * - target: 스크롤 위치에서 바로 나온 진행률(lib/era의 progressFromScroll)

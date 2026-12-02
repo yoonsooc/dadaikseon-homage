@@ -3,24 +3,32 @@ import assert from "node:assert/strict";
 import { BREAK, ESCAPE, OCCUPY, PEOPLE } from "../config/escape.ts";
 import { CHASSIS_SIZE, CRT_DIMENSIONS, SCREEN_CENTER } from "../config/monitors.ts";
 import { TOWER } from "../config/tower.ts";
-import { CHARACTER, WORLD } from "../config/world.ts";
+import { CHARACTER, FOLLOW_CAMERA, TOUCH_HUD, WORLD } from "../config/world.ts";
+import { followOffset } from "./camera.ts";
 import { stepCharacter, type CharacterState } from "./character.ts";
 import {
   HOLD_IDLE,
   OCCUPY_IDLE,
+  antennaClear,
+  antennaFall,
+  antennaGround,
+  antennaPoseAt,
   atAntenna,
   botVanishAt,
   collidersNear,
   crackRadius,
   escapeCutAt,
   escapeDawn,
+  fieldScreensDark,
   skyScreensShown,
   escapeGroundSpot,
   escapeShade,
   escapeShot,
   glassGlows,
   guideLine,
+  greetSpot,
   guideSpot,
+  outsideTower,
   personPose,
   peoplePlans,
   groundAt,
@@ -563,4 +571,79 @@ test("탈출 첫 자세가 어떤 상태든(떨어지던 비, 턱에 쉰 것, �
   const far = items.findIndex((item, i) => kinds[i] === "떨어지던 비" && perchStart(item, tiers) === 0 && settled[i] < item.y - 1);
   assert.ok(far >= 0, "탑 밖의 떨어지던 비가 있음");
   assert.equal(perchFall(items[far].y, settled[far], towerDownAt(), ESCAPE, 0), settled[far], "무너질 때쯤이면 이미 받침 위");
+});
+
+test("2026의 GUIDE: 탑 밑동 앞에 선 캐릭터 왼쪽 곁(말 걸기 거리 안), 탑 밖, 세로 휴대폰 화면 안", () => {
+  // 미래 탑 밑동을 막 벗어난 자리(탑 안이면 밀어 냄)와 그 바로 앞에 선 캐릭터. 카메라는 캐릭터 뒤(축 반대쪽)에서 탑을 봅니다.
+  const clear = 9.4;
+  const aspect = 390 / 844;
+  const halfH = Math.atan(Math.tan(((TOUCH_HUD.fov.max * Math.PI) / 180) / 2) * aspect);
+  const { back } = followOffset(FOLLOW_CAMERA.pitch, FOLLOW_CAMERA.distance * FOLLOW_CAMERA.maxPullback, FOLLOW_CAMERA.lookHeight);
+  for (const angle of [0, 1, 2.5, -2]) {
+    const player = { x: Math.sin(angle) * clear, z: Math.cos(angle) * clear };
+    const spot = outsideTower(greetSpot(player), clear);
+    assert.ok(Math.hypot(spot.x, spot.z) >= clear - 1e-9, "탑 밖");
+    const near = Math.hypot(spot.x - player.x, spot.z - player.z);
+    assert.ok(near > 0.8 && near < 2.6, `캐릭터에서 ${near.toFixed(2)}m`);
+    // 탑을 볼 때 왼쪽: 앞(축 쪽)과 GUIDE 쪽의 외적(y)이 음수
+    const fx = -player.x / clear;
+    const fz = -player.z / clear;
+    const left = fx * (spot.z - player.z) - fz * (spot.x - player.x);
+    assert.ok(left < 0, `왼쪽 ${left}`);
+    const camera = { x: player.x - fx * back, z: player.z - fz * back };
+    const toPlayer = Math.atan2(player.x - camera.x, player.z - camera.z);
+    const toGuide = Math.atan2(spot.x - camera.x, spot.z - camera.z);
+    const off = Math.abs(Math.atan2(Math.sin(toGuide - toPlayer), Math.cos(toGuide - toPlayer)));
+    assert.ok(off < halfH - 0.03, `화면 가운데에서 ${((off * 180) / Math.PI).toFixed(1)}°, 반폭 ${((halfH * 180) / Math.PI).toFixed(1)}°`);
+  }
+  // 캐릭터를 마주 봄
+  const player = { x: 0, z: 20 };
+  const spot = greetSpot(player);
+  assert.ok(Math.abs(Math.atan2(Math.sin(spot.yaw - Math.atan2(player.x - spot.x, player.z - spot.z)), 1)) < 1e-9);
+  // 탑 밖이면 그대로
+  assert.deepEqual(outsideTower(spot, 9.4), spot);
+});
+
+test("필드 TV의 어두운 유리는 7c·탈출 중에만 놓이고 탈출이 끝나면 걷힌다", () => {
+  assert.equal(fieldScreensDark(false, "idle"), false);
+  assert.equal(fieldScreensDark(true, "idle"), true);
+  assert.equal(fieldScreensDark(true, "running"), true);
+  assert.equal(fieldScreensDark(true, "done"), false);
+});
+
+test("무너질 때 안테나: 천천히 기울기 시작해 중력보다 빨리 떨어지지 않고, 판 더미를 뚫지 않고 눕는다", () => {
+  const tiers = built.tiers;
+  const length = TOWER.antenna.beaconY * TOWER.antenna.scale;
+  const fall = antennaFall(tiers, length);
+  const ground = antennaGround(tiers);
+  const last = tiers.length - 1;
+  const rest = tiers[0].yMin + (last + 1) * ESCAPE.plateStack;
+  const g = 9.81;
+  const [c0] = ESCAPE.collapse;
+  const sinkStart = ESCAPE.sink[0];
+  // 무너지기 전은 똑바로 선 맨 위
+  assert.deepEqual(antennaPoseAt(fall, c0 - 1), { base: tiers[last].yMax, tilt: 0 });
+  // 맨 위 단이 빠지기 시작할 때는 아직 거의 서 있음(혼자 먼저 넘어가지 않음)
+  assert.ok(antennaPoseAt(fall, sinkStart).tilt < 0.1);
+  let prev = antennaPoseAt(fall, c0);
+  for (let e = c0; e <= ESCAPE.seconds + 0.5; e += 1 / 60) {
+    const pose = antennaPoseAt(fall, e);
+    assert.ok(pose.base >= rest - 1e-4, `${e.toFixed(2)}: 판 아래`);
+    // 중력보다 빨리 떨어지지 않음(맨 위 단이 빠지기 시작한 때부터 자유 낙하가 상한)
+    const t = Math.max(0, e - sinkStart);
+    assert.ok(pose.base >= tiers[last].yMax - 0.5 * g * t * t - 0.05, `${e.toFixed(2)}: 자유 낙하보다 빠름`);
+    // 밑동이 아직 서 있는 아래 단 위(내려앉는 단의 윗면 위)
+    tiers.forEach((tier, i) => {
+      const top = tier.yMax + (rest - (last - i) * ESCAPE.plateStack - tier.yMax) * tierSink(i, tiers.length, e);
+      if (i < last) assert.ok(pose.base >= top - 0.05, `${e.toFixed(2)}: ${i}단 안으로 들어감`);
+    });
+    assert.ok(antennaClear(pose.base, pose.tilt, length, ground) || pose.tilt < 0.01, `${e.toFixed(2)}: 더미를 뚫음`);
+    // 끊기지 않음
+    assert.ok(Math.abs(pose.base - prev.base) < 0.6 && Math.abs(pose.tilt - prev.tilt) < 0.15, `${e.toFixed(2)}: 튐`);
+    prev = pose;
+  }
+  // 끝에는 판 위에 옆으로 누움(60° 넘게), 탈출이 끝나기 전에 멈춤
+  const end = antennaPoseAt(fall, ESCAPE.seconds);
+  assert.ok(Math.abs(end.base - rest) < 1e-4 && end.tilt > Math.PI / 3, `${end.tilt}`);
+  assert.deepEqual(antennaPoseAt(fall, ESCAPE.seconds - 2), end, "끝나기 2초 전에는 이미 멈춤");
 });

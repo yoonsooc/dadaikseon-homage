@@ -179,7 +179,7 @@ export function outsideHall(x: number, z: number, bodyRadius: number): boolean {
 
 /**
  * 홀 밖의 캐릭터를 옮길 홀 안쪽 바닥(y = 0): 같은 방위의 탑과 경사로 사이 빈 바닥(rescueRadius). 이 자리는 미래 탑의 밑동·디딤돌(약 9.3m)과
- * 경사로 안쪽 끝(11.5m) 사이라 경사로에 막히지 않고 되감기 연출 중에도 탑에 박히지 않습니다. 벽 가까이(경사로 아래)로 옮기면 추적 카메라가
+ * 경사로 안쪽 끝(13.5m) 사이라 경사로에 막히지 않고 되감기 연출 중에도 탑에 박히지 않습니다. 벽 가까이(경사로 아래)로 옮기면 추적 카메라가
  * 벽에 붙어 화면이 벽으로 찼습니다.
  */
 export function rescuePoint(x: number, z: number): { x: number; z: number } {

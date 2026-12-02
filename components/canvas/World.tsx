@@ -9,7 +9,7 @@ import { useEnvReflection } from "./envLight";
 import { tiled, useSurface } from "./surfaces";
 
 // 바닥 원판의 반지름. 가장자리가 안개 속에 완전히 묻히는 크기입니다: 걸을 수 있는 반지름(44m)에 카메라가 물러나는 거리와
-// 안개가 끝나는 거리를 더한 값으로, 세로 화면(물러남 1.5배)에서 44 + 9.9 + 225 ≈ 279m입니다. 카메라의 far(400m)보다는 가까워야 합니다.
+// 안개가 끝나는 거리를 더한 값으로, 세로 화면(물러남 1.3배)에서 44 + 8.6 + 225 ≈ 278m입니다. 카메라의 far(400m)보다는 가까워야 합니다.
 const GROUND_RADIUS = 280;
 /** 격자 한 칸의 크기(m) = 판석 한 장 */
 const CELL = SURFACE.field.cell;

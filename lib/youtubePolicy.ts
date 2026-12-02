@@ -1,6 +1,7 @@
 // YouTube API 서비스 정책에 맞추는 판정. 화면 컴포넌트는 이 함수들의 답만 따릅니다.
 // - 썸네일은 고치지 않고 보여 준다: 노이즈·깨기·꺼짐·탈출·미래 장면처럼 화면에 효과가 걸리는 동안에는
-//   YouTube 화면을 우리 그림(gradient)으로 먼저 바꾼다(mayShowThumbnail, substituteTile).
+//   YouTube 화면을 우리 그림(gradient)으로 먼저 바꾼다(mayShowThumbnail, substituteTile). 필드 TV는 탈출 결말이 끝나면
+//   효과가 걷혀 다시 보여 준다(fieldMayShowThumbnail).
 // - 플레이어는 한 번에 하나, 줌인한 TV에서만, 아동용 여부를 조회한 영상만, 화면에 200×200px 이상일 때만 띄운다(playbackAllowed).
 //   붙여 넣은 영상은 영상 확인 서버가 상태를 조회했고 임베드할 수 있을 때만 "조회한 영상"이 된다(checkedEmbedAllowed).
 //   아동용 영상도 띄운다: 사이트에 추적·분석·광고가 없고 플레이어는 youtube-nocookie.com이다. 조회(정책 III.E.4.j)는 그대로 한다.
@@ -25,6 +26,15 @@ export function mayShowThumbnail(effects: ThumbnailEffects, noiseStart: number =
   return effects.progress < noiseStart && effects.shift === "idle" && effects.escape === "idle";
 }
 
+/**
+ * 필드 TV의 썸네일을 그대로 보여도 되는지. mayShowThumbnail과 같되, 탈출 결말이 끝난 뒤(escape "done")에는 다시 보여 줍니다.
+ * 그때는 노이즈 시계가 멈추고 봇이 모두 사라졌으며 필드 TV 앞의 어두운 유리도 걷혀(lib/escape의 fieldScreensDark),
+ * 필드 TV 화면에 걸리는 효과가 없습니다. 탑·하늘·무너진 더미의 화면은 그대로 우리 그림입니다.
+ */
+export function fieldMayShowThumbnail(effects: ThumbnailEffects, noiseStart: number = NOISE_START): boolean {
+  return mayShowThumbnail(effects, noiseStart) || (effects.escape === "done" && effects.shift === "idle");
+}
+
 /** 캡처 모드를 켜는 주소 인자 이름과 값: `?youtube=off` */
 export const YOUTUBE_CAPTURE_PARAM = "youtube";
 const CAPTURE_OFF_VALUES = new Set(["off", "0", "false", "no"]);
@@ -45,6 +55,8 @@ export interface YouTubeVisibility {
   /** 목록이 30일 안에 받은 것인지(정책 III.E.4) */
   fresh: boolean;
   effects: ThumbnailEffects;
+  /** 필드 TV의 화면인지(fieldMayShowThumbnail). 없으면 탑·하늘 화면의 판정입니다. */
+  field?: boolean;
 }
 
 /**
@@ -52,7 +64,22 @@ export interface YouTubeVisibility {
  * 효과가 걸리지 않는 동안(mayShowThumbnail)만. 장면의 모든 YouTube 화면과 HUD의 로고가 이 답 하나를 따릅니다(components/canvas/youtubeGate).
  */
 export function youtubeVisible(input: YouTubeVisibility, noiseStart: number = NOISE_START): boolean {
-  return !input.captureOff && input.fresh && mayShowThumbnail(input.effects, noiseStart);
+  const effectsClear = input.field ? fieldMayShowThumbnail(input.effects, noiseStart) : mayShowThumbnail(input.effects, noiseStart);
+  return !input.captureOff && input.fresh && effectsClear;
+}
+
+/**
+ * 줌인한 TV에서 "영상 주소로 화면 바꾸기"를 막는 까닭. 지금 그 화면에 YouTube를 띄울 수 없으면 바꿔도 우리 그림만 보여 버그처럼
+ * 보이므로, 버튼을 끄고 까닭을 적습니다. capture: 캡처 모드, stale: 목록이 기한을 넘김, effects: 노이즈 장면·탈출 등 효과 구간
+ * (필드 TV는 탈출이 끝나면 다시 됨). 띄울 수 있으면 null
+ */
+export type PasteBlock = "capture" | "stale" | "effects" | null;
+
+export function pasteBlock(input: YouTubeVisibility, noiseStart: number = NOISE_START): PasteBlock {
+  if (input.captureOff) return "capture";
+  if (!input.fresh) return "stale";
+  const clear = input.field ? fieldMayShowThumbnail(input.effects, noiseStart) : mayShowThumbnail(input.effects, noiseStart);
+  return clear ? null : "effects";
 }
 
 /**

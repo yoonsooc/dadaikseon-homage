@@ -193,6 +193,34 @@ async function compressTextures(document, { normalSize } = {}) {
   return report;
 }
 
+/**
+ * 군중(human_crowd)의 baseColor에 그려진 점 눈 두 개(512² 텍스처의 x 60~66·85~91, y 442~444)를 지웁니다. 얼굴 앞면 UV 안이라
+ * 위아래 줄(y0 − 1, y1 + 1)의 피부색을 세로로 섞어 메웁니다. 눈과 입은 앱이 머리 부품을 따라가는 선으로 그립니다(components/canvas/faceParts).
+ * 원본(assets-src/build/human_crowd.glb)은 그대로 두고 웹용 GLB만 바꿉니다. LOD1도 같은 텍스처라 baseColor를 모두 고칩니다.
+ */
+const CROWD_EYES = { x0: 56, x1: 95, y0: 439, y1: 447, size: 512 };
+async function eraseCrowdEyes(document) {
+  const { x0, x1, y0, y1, size } = CROWD_EYES;
+  for (const texture of document.getRoot().listTextures()) {
+    if (!/baseColor/i.test(texture.getName())) continue;
+    const { data, info } = await sharp(texture.getImage()).raw().toBuffer({ resolveWithObject: true });
+    if (info.width !== size || info.height !== size) throw new Error(`human_crowd: baseColor 크기가 ${info.width}×${info.height}(${size} 기대). 눈 자리를 다시 재야 합니다`);
+    const c = info.channels;
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        const k = (y - (y0 - 1)) / (y1 + 1 - (y0 - 1));
+        for (let ch = 0; ch < c; ch++) {
+          const top = data[((y0 - 1) * size + x) * c + ch];
+          const bottom = data[((y1 + 1) * size + x) * c + ch];
+          data[(y * size + x) * c + ch] = Math.round(top + (bottom - top) * k);
+        }
+      }
+    }
+    texture.setImage(new Uint8Array(await sharp(data, { raw: { width: size, height: size, channels: c } }).png().toBuffer())).setMimeType("image/png");
+  }
+  return document;
+}
+
 async function finish(document, name, { quantizePositions = true, normalSize } = {}) {
   // keepAttributes: Screen 재질에는 텍스처가 없어 prune이 화면의 UV(TEXCOORD_0)를 지우는데, 앱이 그 UV로 채널을 그립니다.
   await document.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }));
@@ -227,7 +255,7 @@ if (wants("antenna2026")) total += await finish(await io.read(join(SOURCE, "ante
 // 사람 가족(Fable의 human.py): 관절 노드 16개(Root > Pelvis > Torso > Head·팔 셋·다리 셋)의 단단한 노드 모형, 클립 Idle·Walk·Run·Stumble.
 // 군중(human_crowd)은 봇처럼 LOD1(_lod1)을 합치고 노멀 맵을 256으로 줄입니다(키 1m의 사람을 결말의 넓은 자리에서 봄).
 // 사용자 캐릭터(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
-if (wants("human_crowd")) total += await finish(await botDocument("human_crowd"), "human_crowd", { quantizePositions: false, normalSize: 256 });
+if (wants("human_crowd")) total += await finish(await eraseCrowdEyes(await botDocument("human_crowd")), "human_crowd", { quantizePositions: false, normalSize: 256 });
 if (wants("human_hidden")) total += await finish(await io.read(join(SOURCE, "human_hidden.glb")), "human_hidden", { quantizePositions: false, normalSize: 512 });
 // 스키닝 캐릭터(Fable의 skinned.py): 사용자 캐릭터(hero_skinned)와 GUIDE(guide_skinned), 뼈 22개·영향 최대 3개의 SkinnedMesh 하나씩.
 // 위치를 양자화하지 않습니다(양자화의 배율이 메시 노드 변환에 들어가면 뼈의 역바인드 행렬과 어긋남). 양자화 대상은 NORMAL·TANGENT·TEXCOORD뿐이라

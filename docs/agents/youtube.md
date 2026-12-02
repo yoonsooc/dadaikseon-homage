@@ -9,9 +9,12 @@
     - 그 화면은 `substituteTile`의 gradient 판으로 먼저 바뀝니다.
     - 탑 `TvTower`, 하늘 `SkyScreens`, 필드 `CrtMonitor`, DOM `TvScreen`이 모두 `components/canvas/youtubeGate`를 읽습니다.
     - 새 효과를 더하면 그 구간이 이 판정에 들어가는지 먼저 봅니다.
+    - 필드 TV(`CrtMonitor`)만은 `fieldMayShowThumbnail`(게이트의 `useFieldThumbnailsShown`)을 따라 탈출 결말이 끝난 뒤 다시 YouTube를 보여 줍니다. 그 앞의 어두운 유리는 `lib/escape`의 `fieldScreensDark`로 함께 걷힙니다. 탈출 뒤 필드 TV 앞에 새 효과·물체를 두면 이 판정도 함께 고칩니다.
+    - HUD의 YouTube 로고는 `selectAnyThumbnailsShown`, 줌인 띠와 이름표는 TV 종류별 `selectTvThumbnailsShown`을 씁니다.
   - 플레이어
     - **플레이어 앞에는 아무것도 두지 않습니다**(HUD·덮개·버튼 포함, Full 모드의 나가기 버튼은 플레이어 위 띠).
     - 플레이어는 `playbackAllowed`(줌인한 TV 하나, 아동용 여부 조회됨, 200×200px 이상)일 때만 띄웁니다.
+    - 줌인을 풀면 플레이어를 내립니다. 줌아웃한 3D 화면은 200px보다 작아지고, 캐릭터·사람이 앞을 지나며(RMF Overlays), 카메라를 돌리면 보이지 않는 채 소리만 남기 때문입니다(개발자 정책 III.I.9).
     - 붙여 넣은 영상은 영상 확인 Worker가 상태를 조회했고 임베드할 수 있을 때만 "조회됨"입니다.
     - `checkedEmbedAllowed`·`checkedMadeForKids`는 `youtubeGate`의 `madeForKidsOf`가 씁니다. 판정을 다른 곳에 두지 않습니다.
   - 아동용

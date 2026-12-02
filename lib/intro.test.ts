@@ -91,7 +91,7 @@ test("경로: 위로 솟지 않고 곧바로 물러나며 시선이 내려옴. �
       const over = CHASSIS_SIZE[1] * monitor.scale + 0.4;
       assert.ok(Math.hypot(p.x - mx, p.z - mz) > reach || p.y > over, `t=${t}에 ${monitor.id}를 지남(높이 ${p.y})`);
     }
-    // 원작 홀 안(벽 반지름 16m)이고 탑(기단 바깥 약 4.3m)에 닿지 않음. 필드 TV 검사는 미래 세계의 자리라 늘 통과합니다.
+    // 원작 홀 안(벽 반지름 18m)이고 탑(기단 바깥 약 4.3m)에 닿지 않음. 필드 TV 검사는 미래 세계의 자리라 늘 통과합니다.
     const fromAxis = Math.hypot(p.x, p.z);
     assert.ok(fromAxis < HALL.wallRadius - 0.3 && fromAxis > 4.6, `t=${t} 축에서 ${fromAxis}m`);
     nearestSpawn = Math.min(nearestSpawn, Math.hypot(p.x - HALL.spawn.x, p.z - HALL.spawn.z));

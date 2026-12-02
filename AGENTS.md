@@ -15,7 +15,7 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 | 폴더·파일 위치, 새 모듈을 둘 곳 | [docs/agents/architecture.md](docs/agents/architecture.md) |
 | 재질·드로 콜·인스턴싱, DOM 화면(`TvScreen`), 장면 위의 막, 카메라 계산, 환경맵 반사, 표면 질감, GLB·KTX2 | [docs/agents/rendering.md](docs/agents/rendering.md) |
 | 키·스크롤·터치 입력, 조작 단계, 불러오기·인트로, 시기 진행 표시, 출처 판, 질문 장면의 판, 터치 HUD | [docs/agents/input-and-hud.md](docs/agents/input-and-hud.md) |
-| 시기 전환(`EraWorld`·`activeWorld`), 원작 홀, 복원, 미래 전환 장면, 미래 탑의 화면·받침·안테나 | [docs/agents/era-world.md](docs/agents/era-world.md) |
+| 시기 전환(`EraWorld`·`activeWorld`), 원작 홀, 복원, 2026 전환 장면, 2026 탑의 화면·받침·안테나 | [docs/agents/era-world.md](docs/agents/era-world.md) |
 | 노이즈 장면, 질문 장면, 오류 화면과 봇, 봇 점령 잠금, 깨기, 탈출 결말 | [docs/agents/noise-and-escape.md](docs/agents/noise-and-escape.md) |
 | 갇혀 있던 사람들, NPC·GUIDE, 사용자 캐릭터 모형, 부딪힘 | [docs/agents/characters.md](docs/agents/characters.md) |
 | YouTube 썸네일·플레이어·영상 목록·로고 | [docs/agents/youtube.md](docs/agents/youtube.md) |
@@ -44,7 +44,7 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 - **숫자는 `config/`, 판정은 `lib/`**: 코드에 숫자를 박지 않고, 새 판정 로직은 순수 함수와 테스트로 둡니다(architecture).
 - **진행률·연출 시각만의 함수**: 시기별 모습과 장면은 진행률이나 장면 시각만의 함수로 두어 되감기·큰 점프·`?era=`에서 저절로 맞게 합니다. 물리는 앞으로 나아갈 때의 정해진 사건에만 씁니다(era-world, noise-and-escape).
 - **세계는 다시 만들지 않음**: 시기별 묶음은 늘 붙여 두고 보이기만 바꿉니다. 빛처럼 셰이더를 바꾸는 것은 처음부터 세기 0으로 붙여 둡니다(era-world).
-- **새 조작은 `canControl`을 따름**: 불러오는 중·인트로·미래 장면·탈출 결말 중에는 받지 않습니다(input-and-hud).
+- **새 조작은 `canControl`을 따름**: 불러오는 중·인트로·2026 전환 장면·탈출 결말 중에는 받지 않습니다(input-and-hud).
 - **동작 줄이기**: `prefers-reduced-motion`에서 움직이는 것은 멈추거나 즉시 전환합니다(input-and-hud).
 - **YouTube 그림은 고치지 않음**: 효과는 우리 그림에만 걸고, 플레이어 앞에는 아무것도 두지 않습니다(youtube).
 - **키는 비밀**: `YOUTUBE_API_KEY` 값을 출력·기록·커밋하지 않습니다(아래 보안).

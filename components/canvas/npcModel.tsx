@@ -8,6 +8,7 @@ import { fixedLook } from "@/lib/people";
 import { Character, type CharacterMotion } from "./Character";
 import { PEOPLE_GEAR, PEOPLE_NODES, TINT_SLOT } from "./peopleModel";
 import { RigidFigure } from "./rigidFigure";
+import { FACE } from "@/config/face";
 import { SkinnedFigure, type FigureGesture } from "./skinnedFigure";
 
 // NPC(GUIDE)의 모습. 스키닝 guide_skinned(skinnedFigure: 캐릭터와 같은 걸음 섞기 + 손짓 Talk·Beckon·Point·Wave)가 그리고,
@@ -69,6 +70,7 @@ export function NpcFigure({ alert, motion, gesture }: { alert: boolean; motion: 
   return (
     <SkinnedFigure
       url={FIGURE.skinnedUrl}
+      face={FACE.guide}
       motion={motion}
       gesture={gesture}
       onMaterials={glow}

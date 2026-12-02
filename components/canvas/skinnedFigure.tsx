@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
-import { AnimationMixer, LoopRepeat, type AnimationAction, type Group, type Mesh, type MeshStandardMaterial, type Object3D } from "three";
+import { AnimationMixer, LoopRepeat, Mesh, type AnimationAction, type Group, type MeshStandardMaterial, type Object3D } from "three";
 import { LOCOMOTION } from "@/config/world";
 import type { GuideGesture } from "@/config/guide";
 import {
@@ -20,6 +20,8 @@ import {
 } from "@/lib/locomotion";
 import type { CharacterMotion } from "./Character";
 import { loadRigidGlb } from "./models";
+import { FACE_MATERIAL, faceGeometry } from "./faceParts";
+import type { FaceLayout } from "@/config/face";
 
 // 스키닝 사람 모형: Fable의 hero_skinned(사용자 캐릭터)와 guide_skinned(GUIDE). 뼈 22개의 SkinnedMesh 하나, 재질 하나(MeshStandardMaterial).
 // 한 명씩이라 인스턴싱하지 않습니다(캐릭터와 GUIDE 둘뿐, 군중은 그대로 단단한 인스턴스).
@@ -59,6 +61,8 @@ interface SkinnedFigureProps {
   fallback: ReactNode;
   gesture?: RefObject<FigureGesture | null>;
   onMaterials?: (materials: MeshStandardMaterial[]) => void;
+  /** 얼굴(선 눈·입)의 배치(config/face). 주면 Head 뼈의 자식으로 붙여 머리와 함께 움직입니다 */
+  face?: FaceLayout;
 }
 
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -68,7 +72,7 @@ function place(action: AnimationAction, time: number) {
   action.time = time;
 }
 
-export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials }: SkinnedFigureProps) {
+export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials, face }: SkinnedFigureProps) {
   const gl = useThree((state) => state.gl);
   const handle = useRef<Loaded | null>(null);
   const [scene, setScene] = useState<Object3D | null>(null);
@@ -106,6 +110,15 @@ export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials }: S
           const material = mesh.material as MeshStandardMaterial;
           if (!materials.includes(material)) materials.push(material);
         });
+        // 얼굴: Head 뼈의 자식(얼굴 정점은 머리 뼈만 따라가므로 함께 움직임, assets-src/face-measure.mjs)
+        const head = face ? loaded.getObjectByName("Head") : undefined;
+        if (face && head) {
+          const mark = new Mesh(faceGeometry(face), FACE_MATERIAL);
+          mark.name = "Face";
+          mark.frustumCulled = false;
+          mark.raycast = () => undefined;
+          head.add(mark);
+        }
         handle.current = { scene: loaded, mixer, actions, materials };
         setScene(loaded);
       })
@@ -113,7 +126,7 @@ export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials }: S
     return () => {
       alive = false;
     };
-  }, [gl, url]);
+  }, [gl, url, face]);
 
   useFrame((_, delta) => {
     const loaded = handle.current;

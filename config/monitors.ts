@@ -79,7 +79,7 @@ export const FIELD_CLUSTER_LAYOUT = { spread: 2.3, setback: 0.4 } as const;
 // 필드 TV(다시 묶음). 전에는 여섯 대가 시작 지점 앞과 반지름 약 20m 둘레에 한 대씩 흩어져 있어 눈에 띄지 않았습니다.
 // 이제 세 대씩 묶음 셋이 받침(바깥 끝 약 12.4m) 둘레를 120°마다 둘러서고, 묶음의 화면은 받침 둘레의 걷는 길(반지름 12.8m, 받침 바로 밖)을 봅니다.
 // 탑을 한 바퀴 돌면 묶음 셋을 차례로 지나고, 묶음 앞에 서면 가운데의 YouTube 화면과 양옆의 gradient 화면이 함께 보입니다.
-// - 가운데 TV는 원작 홀 벽(16m) 밖에 서야 해서 radius는 18m입니다(홀 시기의 인트로 경로가 필드 TV를 지나지 않음, lib/intro.test).
+// - 가운데 TV는 원작 홀 벽(18m, 두께 0.5m) 밖에 서야 해서 radius는 20m입니다(홀 시기의 인트로 경로가 필드 TV를 지나지 않음, lib/intro.test).
 // - 충돌 판정이 "세로 기둥"을 전제하므로 회전은 Y축(요)만 씁니다. 화면은 로컬 +Z를 향합니다.
 // - scale은 1.2를 넘기지 않습니다(받침을 더한 윗면이 더블점프 높이 약 1.3m 안에 들어와야 합니다).
 // - NPC가 평소 서는 자리(받침 위 -z, 방위 π)와 겹치지 않게 묶음의 방위는 π에서 0.6rad 넘게 떨어져 있습니다.
@@ -87,7 +87,7 @@ export const FIELD_CLUSTERS: FieldClusterConfig[] = [
   {
     id: 'north',
     azimuth: 0.45,
-    radius: 18,
+    radius: 20,
     viewRadius: 12.8,
     pool: { reach: 4.2, peak: 0.5 },
     members: [
@@ -129,7 +129,7 @@ export const FIELD_CLUSTERS: FieldClusterConfig[] = [
   {
     id: 'east',
     azimuth: 0.45 + (2 * Math.PI) / 3,
-    radius: 18,
+    radius: 20,
     viewRadius: 12.8,
     pool: { reach: 4.2, peak: 0.5 },
     members: [
@@ -170,7 +170,7 @@ export const FIELD_CLUSTERS: FieldClusterConfig[] = [
   {
     id: 'west',
     azimuth: 0.45 - (2 * Math.PI) / 3,
-    radius: 18,
+    radius: 20,
     viewRadius: 12.8,
     pool: { reach: 4.2, peak: 0.5 },
     members: [

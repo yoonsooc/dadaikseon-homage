@@ -5,6 +5,7 @@ import type { MeshStandardMaterial } from "three";
 import { PLAYER_FIGURE } from "@/config/world";
 import { Character, type CharacterMotion } from "./Character";
 import { RigidFigure } from "./rigidFigure";
+import { FACE } from "@/config/face";
 import { SkinnedFigure } from "./skinnedFigure";
 
 // 사용자 캐릭터의 모습. 검정에 가까운 바가지 머리, 흰 마스크, 짙은 칼라·어깨의 갈색 누빔 재킷, 작은 꽃무늬의 밝은 바지, 짙은 펠트 실내화,
@@ -18,6 +19,7 @@ export function PlayerFigure({ motion, onMaterials }: { motion: RefObject<Charac
   return (
     <SkinnedFigure
       url={PLAYER_FIGURE.skinnedUrl}
+      face={FACE.hero}
       motion={motion}
       onMaterials={onMaterials}
       fallback={

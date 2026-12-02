@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type MouseEvent } from "react";
-import type { EraSegmentId } from "@/config/era";
+import { useEffect, useRef, useState, type CSSProperties, type MouseEvent, type PointerEvent } from "react";
+import { ERA_HOLD, type EraSegmentId } from "@/config/era";
 import {
   activeMarker,
   captionFor,
@@ -12,12 +12,21 @@ import {
   followProgress,
   progressFromScroll,
   scrollFromProgress,
+  stepSegment,
 } from "@/lib/era";
 import { useGridStore } from "@/lib/store";
 import { beginShift, gateShown, settleAfter, shiftCaption } from "@/lib/transition";
 import { ESCAPE } from "@/config/escape";
 import { eraShift } from "@/components/canvas/eraSignals";
-import { initialScrollHint, railState, readScrollLearned, stepScrollHint, writeScrollLearned } from "@/lib/eraRail";
+import { holdScrollSpeed, initialScrollHint, railState, readScrollLearned, stepScrollHint, writeScrollLearned } from "@/lib/eraRail";
+
+/** ▲▼를 누르고 있는 동안의 상태: 다음 프레임 번호, 누르기 시작한 시각·지난 프레임 시각(ms), 소수점까지 든 스크롤 위치(px) */
+interface Hold {
+  frame: number;
+  started: number;
+  last: number;
+  y: number;
+}
 
 const MARKERS = eraMarkers();
 /** 마지막 구간(7c 질문)의 시작. 더 내려갈 곳이 없으므로 여기부터는 스크롤 안내를 띄우지 않습니다. */
@@ -56,8 +65,8 @@ function scrollBehavior(): ScrollBehavior {
  * - 불러오는 동안·인트로 중(stage가 ready가 아님)과 TV에 줌인·Full인 동안에는 페이지 스크롤을 잠급니다(<html data-scroll>).
  * - 접속하면 맨 위에서 시작합니다(브라우저의 스크롤 복원을 끔). 검증용 `?era=0.9`는 조작 단계가 되면 그 진행률로 바로 옮깁니다.
  * - 오른쪽에 1988·2003·2018·2022·미래 눈금이 있는 진행 표시를 그립니다. 눈금을 누르면 그 시기로 스크롤합니다.
- *   지나온 쪽은 강조색, 남은 쪽은 흐린 선이고, 지금 자리 표식(.era-head-dot, 빨간 화살표)이 shown을 따라 눈금 사이에서도 이어서
- *   움직입니다(lib/eraRail의 railState). 지나온 눈금에는 data-passed를 붙입니다.
+ *   방송 타임코드 모양: 어두운 유리 캡슐 안에서 지나온 쪽은 흰 선, 남은 쪽은 흐린 선이고, 지금 자리는 캡슐을 가로지르는 빨간
+ *   재생선(.era-playhead)이 shown을 따라 눈금 사이에서도 이어서 움직입니다(lib/eraRail의 railState). 지나온 눈금에는 data-passed를 붙입니다.
  * - 스크롤 안내: 레일 옆의 작은 "스크롤 ↓ 시기 이동"(터치는 "밀어 올려 시기 이동"). 처음 온 방문자에게 보이고, 조금
  *   스크롤하면 숨고 localStorage에 기억하며, 스크롤 없이 한동안 있으면 다시 보입니다(lib/eraRail의 stepScrollHint).
  */
@@ -66,6 +75,9 @@ export function EraScroll() {
   const zoomed = useGridStore((state) => state.focusedId !== null || state.full !== "off");
   const shifting = useGridStore((state) => state.shift !== "idle" || state.escape === "running");
   const active = useGridStore((state) => activeMarker(state.era.progress, MARKERS));
+  /** ▲▼ 단추가 갈 곳이 있는지(스크롤 위치 그대로의 target 기준). 누르고 있기는 구간 안에서도 움직이므로 맨 위·맨 아래에서만 막습니다. */
+  const canPrev = useGridStore((state) => state.era.target > 0);
+  const canNext = useGridStore((state) => state.era.target < 1);
   const layout = useRef<Layout>({ anchors: [], maxScroll: 0 });
   const track = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLOListElement>(null);
@@ -78,6 +90,8 @@ export function EraScroll() {
    * 끼어들 때까지) target은 도착지로 둡니다.
    */
   const destination = useRef<{ progress: number; y: number } | null>(null);
+  /** ▲▼를 누르고 있는 동안의 스크롤(startHold). 떼면 null */
+  const hold = useRef<Hold | null>(null);
 
   // 접속하면 맨 위에서 시작합니다. 새로 고침해도 브라우저가 지난 스크롤 위치로 되돌리지 않게 합니다.
   useEffect(() => {
@@ -295,13 +309,63 @@ export function EraScroll() {
     window.scrollTo({ top: y, behavior });
   }
 
+  /**
+   * ▲▼를 누르고 있는 동안 페이지를 이어서 스크롤합니다(빠르기는 lib/eraRail의 holdScrollSpeed). 떼면 그 자리에 멈춥니다.
+   * 손가락으로 미는 것과 같은 길(스크롤 → target)이라 장면과 자막이 스크롤을 따라 천천히 바뀝니다. 한 번에 구간을 건너뛰지 않습니다.
+   */
+  function startHold(event: PointerEvent<HTMLButtonElement>, direction: 1 | -1) {
+    if (event.button !== 0) return;
+    // 길게 눌러도 글 선택·문맥 메뉴가 뜨지 않고, 떼기 전까지 손가락이 단추 밖으로 나가도 이 단추가 받습니다.
+    event.preventDefault();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    stopHold();
+    destination.current = null;
+    layout.current = measure();
+    const now = performance.now();
+    const state: Hold = { frame: 0, started: now, last: now, y: window.scrollY };
+    hold.current = state;
+    const tick = (time: number) => {
+      if (hold.current !== state) return;
+      const dt = Math.min(0.1, Math.max(0, (time - state.last) / 1000));
+      state.last = time;
+      const { maxScroll } = layout.current;
+      const speed = holdScrollSpeed((time - state.started) / 1000, ERA_HOLD) * window.innerHeight;
+      state.y = Math.min(maxScroll, Math.max(0, state.y + direction * speed * dt));
+      window.scrollTo({ top: Math.round(state.y), behavior: "instant" });
+      if (direction < 0 ? state.y <= 0 : state.y >= maxScroll) {
+        hold.current = null;
+        return;
+      }
+      state.frame = requestAnimationFrame(tick);
+    };
+    state.frame = requestAnimationFrame(tick);
+  }
+
+  function stopHold() {
+    if (hold.current) cancelAnimationFrame(hold.current.frame);
+    hold.current = null;
+  }
+
+  // 잠기면(미래 전환·탈출 연출, 줌인) 누르고 있어도 멈춥니다. 사라질 때도 멈춥니다.
+  useEffect(() => {
+    if (locked) stopHold();
+  }, [locked]);
+  useEffect(() => stopHold, []);
+
+  /** 키보드(Enter·Space)로 누르면 자막 하나만큼(이웃 구간의 시작으로) 옮깁니다(lib/era의 stepSegment). 포인터는 위의 누르고 있기를 씁니다. */
+  function step(event: MouseEvent<HTMLButtonElement>, direction: 1 | -1) {
+    if (event.detail > 0) return;
+    const to = stepSegment(useGridStore.getState().era.target, direction);
+    if (to !== null) jump(event, to);
+  }
+
   return (
     <nav className="era-progress" aria-label="시기" data-stage={stage} inert={locked}>
       <div ref={track} className="era-track" aria-hidden="true">
         <span className="era-fill" />
       </div>
-      {/* 지금 자리 표식: 막대 위에서 shown을 따라 이어서 움직입니다(--era-progress). */}
-      <span className="era-head-dot" aria-hidden="true" />
+      {/* 지금 자리: 캡슐을 가로지르는 빨간 재생선. shown을 따라 이어서 움직입니다(--era-progress). */}
+      <span className="era-playhead" aria-hidden="true" />
       <ol ref={list}>
         {MARKERS.map((marker, index) => (
           <li key={marker.id} style={{ "--at": (index + 0.5) / MARKERS.length } as CSSProperties}>
@@ -317,6 +381,37 @@ export function EraScroll() {
           </li>
         ))}
       </ol>
+      {/* 터치 기기에서만: 누르고 있는 동안 시기를 앞뒤로 옮기는 단추. 세로로 밀기와 같은 일을 합니다(globals.css의 .era-step). */}
+      <div className="era-step">
+        <button
+          type="button"
+          className="era-step-button"
+          aria-label="이전 시기"
+          disabled={!canPrev}
+          onPointerDown={(event) => startHold(event, -1)}
+          onPointerUp={stopHold}
+          onPointerCancel={stopHold}
+          onLostPointerCapture={stopHold}
+          onContextMenu={(event) => event.preventDefault()}
+          onClick={(event) => step(event, -1)}
+        >
+          <span aria-hidden="true">▲</span>
+        </button>
+        <button
+          type="button"
+          className="era-step-button"
+          aria-label="다음 시기"
+          disabled={!canNext}
+          onPointerDown={(event) => startHold(event, 1)}
+          onPointerUp={stopHold}
+          onPointerCancel={stopHold}
+          onLostPointerCapture={stopHold}
+          onContextMenu={(event) => event.preventDefault()}
+          onClick={(event) => step(event, 1)}
+        >
+          <span aria-hidden="true">▼</span>
+        </button>
+      </div>
       {/* 스크롤 안내. 데스크톱은 마우스 휠, 터치는 밀어 올리기 그림. 동작 줄이기에서는 움직이지 않습니다(globals.css). */}
       <p className="era-hint" data-shown={hint} aria-hidden={!hint}>
         <svg className="era-hint-icon hud-fine-only" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">

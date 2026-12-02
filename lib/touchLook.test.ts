@@ -42,9 +42,9 @@ test("다른 손가락(조이스틱·버튼)의 움직임은 시점에 섞이지
   assert.equal(moveDrag(IDLE_DRAG, 1, 10, 10, 10, TOUCH_LOOK), null);
 });
 
-test("가로 시야각: 세로 휴대폰은 약 24°, 정사각형은 세로 시야각과 같음", () => {
+test("가로 시야각: 세로 휴대폰은 약 27°, 정사각형은 세로 시야각과 같음", () => {
   const phone = (horizontalFov(PHONE_FOV, PHONE.width / PHONE.height) * 180) / Math.PI;
-  assert.ok(phone > 23 && phone < 25.5, `phone ${phone}`);
+  assert.ok(phone > 26 && phone < 28.5, `phone ${phone}`);
   assert.ok(Math.abs(horizontalFov(42, 1) - (42 * Math.PI) / 180) < 1e-12);
 });
 

@@ -11,8 +11,8 @@ import { botCount, NOISE_START, QUIET_START, noiseAt } from "./noise.ts";
 import {
   botBirth,
   botSource,
+  botSourceNear,
   countUpTo,
-  emergeDelay,
   emergePose,
   emergeScale,
   emergeSeconds,
@@ -20,6 +20,7 @@ import {
   errorSchedule,
   errorVariant,
   fromSky,
+  queueEmerge,
   skyPath,
   towerPath,
   type ScreenAnchor,
@@ -50,7 +51,7 @@ const ANCHORS: ScreenAnchor[] = tower.tvs.map((tv) => {
     nz: Math.cos(yaw),
   };
 });
-const SPAWN = tower.tvs.map((tv) => tv.tier <= NOISE.emerge.towerTiers && tv.pushed === 0 && tv.size === 1);
+const SPAWN = tower.tvs.map((tv) => tv.pushed === 0 && tv.size === 1);
 const TOWER_ERRORS = errorSchedule(SPAWN, NOISE.errors.tower, 101);
 const SKY_LAYOUT = skyScreenLayout(SKY.screens);
 const SKY_SPAWN = SKY_LAYOUT.map((screen) => {
@@ -121,19 +122,63 @@ test("봇은 태어날 때 이미 오류로 바뀐, 봇이 나올 수 있는 화
     assert.ok((sky ? SKY_SPAWN : SPAWN)[source], `${id}`);
     assert.ok(schedule.at[source] <= botBirth(id) + 1e-12, `봇 ${id}의 화면이 아직 오류가 아님`);
     assert.equal(botSource(id, schedule), source, "고정");
-    const delay = emergeDelay(id);
-    assert.ok(delay >= 0 && delay <= NOISE.emerge.stagger);
   }
   // 여러 화면에서 나옴
   const used = new Set(Array.from({ length: CAP }, (_, id) => (fromSky(id) ? -1 : botSource(id, TOWER_ERRORS))));
   assert.ok(used.size > 60, `${used.size}`);
 });
 
-test("탑 화면의 봇: 화면 면 안쪽에서 밀고 나와 낮은 단의 턱을 넘어 밑단 바깥 땅에 닿음", () => {
+test("탑 화면의 봇은 캐릭터에게 가까운, 이미 오류로 바뀐 화면에서 나옴(탑 위에 올라가 있어도 곁에서)", () => {
+  const near = NOISE.emerge.near;
+  for (const at of [
+    { x: 0, y: 1.2, z: 11 },
+    { x: 3, y: tower.tiers[6].yMax + 1.2, z: tower.tiers[6].outerRadius - 0.5 },
+    { x: -2, y: tower.tiers[10].yMax + 1.2, z: -tower.tiers[10].outerRadius },
+  ]) {
+    for (let id = 0; id < CAP; id++) {
+      if (fromSky(id)) continue;
+      const source = botSourceNear(id, TOWER_ERRORS, ANCHORS, at);
+      assert.ok(SPAWN[source] && TOWER_ERRORS.at[source] <= botBirth(id) + 1e-12, `봇 ${id}의 화면이 아직 오류가 아님`);
+      assert.equal(botSourceNear(id, TOWER_ERRORS, ANCHORS, at), source, "같은 자리면 같은 화면");
+      // 그때 바뀐 화면 가운데 near번째 안으로 가까움
+      const d = (i: number) => Math.hypot(ANCHORS[i].x - at.x, ANCHORS[i].y - at.y, ANCHORS[i].z - at.z);
+      const closer = TOWER_ERRORS.spawnOrder.filter((i) => TOWER_ERRORS.at[i] <= botBirth(id) + 1e-12 && d(i) < d(source) - 1e-9).length;
+      assert.ok(closer < near, `봇 ${id}: 더 가까운 화면 ${closer}대`);
+    }
+    // 수가 다 찼을 때(오류 화면이 많을 때) 나오는 화면은 캐릭터 높이 가까이(3m 안)
+    const late = CAP - 1 - (CAP % NOISE.bots.skyEvery === 0 ? 1 : 0);
+    const source = botSourceNear(late, TOWER_ERRORS, ANCHORS, at);
+    assert.ok(Math.abs(ANCHORS[source].y - at.y) < 3, `높이 차 ${(ANCHORS[source].y - at.y).toFixed(2)}m`);
+  }
+});
+
+test("나오는 줄: 한꺼번에 태어나도 1초에 rate마리까지, 줄이 비면 바로", () => {
+  for (const rate of [NOISE.emerge.rate.desktop, NOISE.emerge.rate.phone]) {
+    let queue = 0;
+    const delays: number[] = [];
+    for (let id = 0; id < 100; id++) {
+      const next = queueEmerge(queue, 10, id, rate);
+      queue = next.queue;
+      delays.push(next.delay);
+      assert.ok(next.delay >= 0);
+    }
+    // 100마리가 한 프레임에 태어나도 100 / rate초에 걸쳐 나옴
+    assert.ok(Math.abs(queue - (10 + 100 / rate)) < 1e-9);
+    const sorted = [...delays].sort((a, b) => a - b);
+    for (let k = 0; k + rate < sorted.length; k++) assert.ok(sorted[k + rate] - sorted[k] >= 1 - NOISE.emerge.jitter - 1e-9, "1초에 rate마리 남짓");
+    // 줄이 지난 뒤면 기다리지 않음(흔들림만)
+    const fresh = queueEmerge(queue, queue + 5, 7, rate);
+    assert.ok(fresh.delay <= NOISE.emerge.jitter);
+  }
+  assert.ok(NOISE.emerge.rate.phone < NOISE.emerge.rate.desktop);
+});
+
+test("탑 화면의 봇: 어느 단의 화면에서 나와도 아래 단의 턱을 뚫지 않고 밑단 바깥 땅에 닿음", () => {
   const out = pose();
-  for (let id = 0; id < CAP; id++) {
-    if (fromSky(id)) continue;
-    const source = botSource(id, TOWER_ERRORS);
+  const sources = TOWER_ERRORS.spawnOrder;
+  for (let j = 0; j < sources.length; j++) {
+    const source = sources[j];
+    const id = j % CAP;
     const anchor = ANCHORS[source];
     const tier = tower.tvs[source].tier;
     const path = towerPath(anchor, id, BASE);

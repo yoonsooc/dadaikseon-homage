@@ -53,6 +53,18 @@ export function eraAt(progress: number, spans: readonly EraSpan[] = CONFIG_SPANS
 }
 
 /**
+ * 이웃 구간으로 한 칸(터치의 ▲▼ 단추): 다음(+1)은 다음 구간의 시작, 이전(−1)은 앞 구간의 시작입니다. 자막은 구간마다 하나라
+ * 한 번 누르면 자막이 하나씩 넘어갑니다. 구간 가운데에 있어도 이전은 앞 구간의 시작입니다(지금 구간의 처음이 아님).
+ * 처음·끝 구간에서 더 갈 곳이 없으면 null입니다.
+ */
+export function stepSegment(progress: number, direction: 1 | -1, spans: readonly EraSpan[] = CONFIG_SPANS): number | null {
+  const { index } = eraAt(progress, spans);
+  const to = index + direction;
+  if (to < 0 || to >= spans.length) return null;
+  return spans[to].start;
+}
+
+/**
  * 스크롤 위치(y, px)를 진행률로 바꿉니다. anchors[i]는 구간 i의 구획 윗변이 화면 위에 닿는 스크롤 위치이고,
  * 마지막 구간은 maxScroll(끝까지 내린 위치)에서 끝납니다. 구획 높이가 내용 때문에 설정보다 길어져도
  * 구간 경계가 구획 경계와 맞도록 구간마다 따로 비례 배분합니다.
