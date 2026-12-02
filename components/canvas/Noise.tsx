@@ -28,7 +28,7 @@ import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
 import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, stepEmerging, waiting, type EmergeFn, type Spawn } from "@/lib/crowd";
 import { emergePose, emergeScale, queueEmerge } from "@/lib/screenBots";
-import { pathOf, planPath } from "./errorPlan";
+import { crowdGround, pathOf, planPath } from "./errorPlan";
 import { botVanishAt, escapeDawn, perchDrops, perchFall, perchStart, restingBox, shatterAt, stepOccupation, vanishScale, verticalHalf, type PerchItem } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
@@ -292,7 +292,7 @@ function Bots() {
       // 카메라 쪽 부채꼴은 비켜 둠(캐릭터와 둘레의 봇이 읽히게)
       const vx = -Math.sin(followView.yaw);
       const vz = -Math.cos(followView.yaw);
-      stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3, view: { x: vx, z: vz }, emerge }, delta);
+      stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3, view: { x: vx, z: vz }, emerge, ground: crowdGround }, delta);
       emergeQueue.clock += Math.min(delta, 0.05);
     } else if (escaping && !noiseSignals.reduced) {
       // 탈출 중에도 화면에서 나오던 봇은 땅까지 내려옴(공중에 멈춰 있지 않게)

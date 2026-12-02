@@ -8,7 +8,7 @@ import { loadBotModel } from "./models";
 
 /** 클립마다 뽑는 장 수 */
 const RUN_FRAMES = 24;
-const TUMBLE_FRAMES = 20;
+const TUMBLE_FRAMES = 60;
 
 export interface BotPart {
   /** 부품이 붙은 노드(Pelvis, Torso …) */

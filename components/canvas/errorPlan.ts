@@ -1,7 +1,9 @@
 import { NOISE } from "@/config/noise";
 import { SKY } from "@/config/sky";
+import { TOWER } from "@/config/tower";
 import { skyScreenLayout } from "@/lib/sky";
-import { botSource, botSourceNear, errorSchedule, errorVariant, fromSky, skyPath, towerPath, type EmergePath, type ErrorSchedule, type ScreenAnchor } from "@/lib/screenBots";
+import { botSource, botSourceNear, errorSchedule, errorVariant, fromSky, skyPath, towerLedges, towerPath, type EmergePath, type ErrorSchedule, type ScreenAnchor } from "@/lib/screenBots";
+import { plinthHeightAt, towerPlinth } from "@/lib/tower";
 import { TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
 import { SCREEN_POINTS } from "./towerParts";
 
@@ -40,6 +42,12 @@ export function variantGroups(schedule: ErrorSchedule, variants: readonly number
 
 const TOWER_ANCHORS: ScreenAnchor[] = SCREEN_POINTS.map(({ center, normal }) => ({ x: center.x, y: center.y, z: center.z, nx: normal.x, ny: normal.y, nz: normal.z }));
 const BASE_RADIUS = TOWER_TIERS[0].outerRadius;
+const PLINTH = towerPlinth(TOWER, TOWER_TIERS);
+/** 봇이 떨어지며 부딪히는 탑 단의 턱과 받침(lib/screenBots의 towerPath) */
+const LEDGES = towerLedges(TOWER_TIERS, PLINTH);
+
+/** 걷는 봇이 딛는 바닥 높이: 탑 밑 받침의 단 위면 그 높이, 밖이면 0 */
+export const crowdGround = (x: number, z: number) => plinthHeightAt(PLINTH, Math.hypot(x, z));
 
 const PATHS: Array<EmergePath | null | undefined> = [];
 
@@ -59,7 +67,7 @@ export function planPath(id: number, at: { x: number; y: number; z: number }): E
     }
   } else {
     const t = botSourceNear(id, TOWER_ERRORS, TOWER_ANCHORS, at);
-    if (t >= 0) path = towerPath(TOWER_ANCHORS[t], id, BASE_RADIUS);
+    if (t >= 0) path = towerPath(TOWER_ANCHORS[t], id, LEDGES);
   }
   PATHS[id] = path;
   return path;

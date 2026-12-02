@@ -218,6 +218,8 @@ export interface CrowdTarget {
   view?: { x: number; z: number };
   /** 화면에서 나오는 봇의 길. 주면 falling 봇은 이 길을 따라 내려오고, 없으면 중력으로 떨어집니다 */
   emerge?: EmergeFn;
+  /** 걷는 봇이 딛는 바닥 높이(탑 밑 받침의 단 등). 없으면 늘 0 그대로 */
+  ground?: (x: number, z: number) => number;
 }
 
 /** 화면에서 나오는 봇의 자리(emerge가 채움). done이면 땅에 닿아 무리에 들어감(vx·vz로 걷기 시작) */
@@ -226,6 +228,8 @@ export interface EmergePose {
   y: number;
   z: number;
   heading: number;
+  /** 클립 위상(0~1): 밀고 나올 때는 달리기, 떨어지는 동안은 공중제비 */
+  phase: number;
   vx: number;
   vz: number;
   done: boolean;
@@ -234,7 +238,7 @@ export interface EmergePose {
 /** 봇 번호와 나온 뒤의 시각(s) → 자리. 순수 함수여야 합니다(lib/screenBots의 emergePose) */
 export type EmergeFn = (id: number, age: number, out: EmergePose) => void;
 
-const POSE: EmergePose = { x: 0, y: 0, z: 0, heading: 0, vx: 0, vz: 0, done: false };
+const POSE: EmergePose = { x: 0, y: 0, z: 0, heading: 0, phase: 0, vx: 0, vz: 0, done: false };
 
 /** falling 봇 하나를 길(emerge)대로 dt만큼 옮김. 땅에 닿으면 walking으로 바꿈 */
 function stepOne(crowd: Crowd, i: number, step: number, emerge: EmergeFn): void {
@@ -246,9 +250,9 @@ function stepOne(crowd: Crowd, i: number, step: number, emerge: EmergeFn): void 
   crowd.y[i] = POSE.y;
   crowd.z[i] = POSE.z;
   crowd.heading[i] = POSE.heading;
-  crowd.phase[i] = fract(crowd.phase[i] + step);
+  crowd.phase[i] = POSE.phase;
   if (POSE.done) {
-    crowd.y[i] = 0;
+    crowd.y[i] = POSE.y;
     crowd.vx[i] = POSE.vx;
     crowd.vy[i] = 0;
     crowd.vz[i] = POSE.vz;
@@ -385,6 +389,7 @@ export function stepCrowd(crowd: Crowd, target: CrowdTarget, dt: number, config 
     }
     crowd.x[i] = nx;
     crowd.z[i] = nz;
+    if (target.ground) crowd.y[i] = target.ground(nx, nz);
     crowd.vx[i] = vx;
     crowd.vz[i] = vz;
     const moving = Math.hypot(vx, vz);
