@@ -20,14 +20,14 @@ import { TOWER } from "@/config/tower";
 import { antennaPoint, antennaYaw } from "@/lib/panels";
 import { type CharacterMotion } from "./Character";
 import { PlayerFigure } from "./playerModel";
-import { guideTopic } from "@/lib/guide";
+import { guideTopic, warpMoved } from "@/lib/guide";
 import type { GuideTopic } from "@/config/guide";
 import { NOISE_START, QUIET_START } from "@/lib/noise";
 import { activeWorld, refreshFallen } from "./activeWorld";
 import { eraLight } from "./eraSignals";
 import { breakScreen, breakSignals, buzz, escapeSignals, moverSignals, startEscape } from "./escapeSignals";
 import { noiseSignals } from "./noiseSignals";
-import { standPoint } from "./field";
+import { playerWarp, standPoint } from "./field";
 import { followView, playerBody, viewInput } from "./playerBody";
 
 /** 안테나 밑동의 차단기(CutPoint)의 월드 자리. 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). y는 차단기 상자의 높이(빛기둥·화살표) */
@@ -161,6 +161,11 @@ export function Player({ onInteract }: PlayerProps) {
     const tv = findTv(focusedId);
     if (!tv) return;
     const stand = standPoint(tv);
+    // 멀리 옮겨 가면(TV 클릭 워프) GUIDE가 따라 워프하도록 알림(Npc)
+    if (warpMoved(playerBody, stand)) {
+      playerWarp.seq += 1;
+      playerWarp.tvId = tv.id;
+    }
     Object.assign(playerBody, { ...stand, vx: 0, vy: 0, vz: 0, grounded: true, jumpsUsed: 0 });
     followView.yaw = stand.yaw;
     followView.pitch = FOLLOW_CAMERA.pitch;

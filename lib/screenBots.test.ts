@@ -25,6 +25,7 @@ import {
   HOP,
   towerLedges,
   towerPath,
+  tumbleTurn,
   type ScreenAnchor,
 } from "./screenBots.ts";
 import { skyScreenLayout } from "./sky.ts";
@@ -286,8 +287,13 @@ test("탑에서 떨어지는 봇은 천천히 정수 바퀴 돌아 바로 선 �
       assert.ok(Math.abs(out.heading - prev) < 0.05, "몸 방향이 한 번에 꺾이지 않음");
       prev = out.heading;
     }
-    emergePose(path, emergeSeconds(path) - 1e-9, out);
-    assert.ok(Math.min(out.phase, 1 - out.phase) < 1e-6, "바로 선 자세로 내려섬");
+    const end = tumbleTurn(path, emergeSeconds(path) - 1e-9);
+    assert.ok(Math.min(end, 1 - end) < 1e-6, "바로 선 자세로 내려섬");
+    assert.equal(tumbleTurn(path, path.push * 0.5), 0, "밀고 나오는 동안은 돌지 않음");
+    // 팔다리는 낮은 낙하에서도 1초 주기로 움직임
+    const a = emergePose(path, path.push + 0.1, out).phase;
+    const b = emergePose(path, path.push + 0.35, out).phase;
+    assert.ok(Math.abs(b - a - 0.25) < 1e-9, "팔다리 위상이 1초 주기로 흐름");
   }
   assert.ok(rolled > 0, "높이 떨어지면 돎");
   const screen = SKY_LAYOUT[botSource(NOISE.bots.skyEvery - 1, SKY_ERRORS)];

@@ -36,6 +36,7 @@
     - 상황·줄 번호·앞장서기는 `lib/guide`, 스토어는 `guideSay`·`guideProgress`·`guideLead`입니다.
     - 말풍선은 drei `<Html>`(transform 없음)이고 z-index는 캔버스 위, 암전 막 아래(16,777,260~16,777,270)입니다.
     - 줌인 중에는 그리지 않고 YouTube 플레이어가 떠 있으면 숨깁니다(`PLAYER_GUARD`).
+    - TV 워프 따라오기: 줌인으로 캐릭터가 `NPC.follow.warp` 넘게 옮겨 가면 `Player`가 `field`의 `playerWarp`를 올리고, `Npc`가 GUIDE를 그 TV의 `sidePoint`로 옮겨 캐릭터가 `follow.leave` 안에 있는 동안 머물게 합니다(판정 `lib/guide`의 `warpMoved`·`besideWarp`).
     - 할 말이 남았으면 말풍선 구석에 `C ▼`(`moreLines`), 지금 상황의 묶음을 아직 듣지 않았으면 머리 위에 흰 정육면체의 검은 C(`freshTalk`)를 띄웁니다. 묶음을 고르는 판정은 C를 누를 때와 같은 `Player`의 `guideTopicNow`입니다.
   - 받침의 단
     - 받침의 단은 충돌체의 `step` 표시로 땅에 선 몸이 `CHARACTER.stepUp`(0.27m)까지 걸어 오릅니다.
