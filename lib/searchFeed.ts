@@ -2,7 +2,7 @@
 // search.list(검색어마다) → videos.list(status, snippet, 50개씩)로 아동용·임베드 여부를 받아, 받은 차례를 바꾸지 않고 이어 붙입니다.
 // node --test로 검증하므로 config/trends.ts와 lib/videoFeed.ts 말고는 import하지 않습니다.
 import type { TrendVideo } from "../config/trends.ts";
-import { parseFeed, type VideoFeed } from "./videoFeed.ts";
+import { parseFeed, tidyTitle, type VideoFeed } from "./videoFeed.ts";
 
 const VIDEO_ID = /^[\w-]{11}$/;
 
@@ -95,8 +95,7 @@ export function playableVideos(ids: readonly string[], payloads: readonly unknow
     const item = byId.get(videoId);
     if (!item || item.status?.embeddable !== true || item.status.privacyStatus !== "public") continue;
     const madeForKids = typeof item.status.madeForKids === "boolean" ? item.status.madeForKids : null;
-    const title = item.snippet?.title;
-    out.push({ videoId, title: typeof title === "string" && title.trim() !== "" ? title.trim() : videoId, madeForKids });
+    out.push({ videoId, title: tidyTitle(item.snippet?.title, videoId), madeForKids });
   }
   return out;
 }

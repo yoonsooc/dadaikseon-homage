@@ -130,7 +130,7 @@ function ReferenceFigure({ image, title, href }: { image: ReferenceImage; title:
 }
 
 /**
- * 출처·레퍼런스 판의 글. 레퍼런스(config/references.ts), 출처·알림·크레딧(config/era.ts의 ERA_CREDITS), YouTube 출처.
+ * 출처 및 레퍼런스 판의 글. 레퍼런스(config/references.ts), 출처·알림·크레딧(config/era.ts의 ERA_CREDITS), YouTube 출처.
  * YouTube 썸네일은 고치지 않고(덮개·필터·자르기 없음) i.ytimg.com에서 바로 받아 영상으로 가는 링크로만 씁니다.
  * 〈다다익선〉 칸의 그림은 이 사이트의 1988 장면을 찍은 렌더이고, 디지몬 칸에는 그림이 없습니다.
  */
@@ -198,7 +198,7 @@ function ReferencesBody() {
         <YouTubeContent>
           <YouTubeLogoLink height={64} />
         </YouTubeContent>{" "}
-        탑·하늘의 영상 화면과 줌인 재생은 YouTube API Services를 씁니다. 썸네일과 영상은 각 게시자의 것이고 고치지
+        탑 및 하늘의 영상 화면과 줌인 재생은 YouTube API Services를 씁니다. 썸네일과 영상은 각 게시자의 것이고 고치지
         않고 보여 줍니다.{" "}
         <a href={YOUTUBE_TERMS_URL} target="_blank" rel="noopener noreferrer">
           YouTube 약관

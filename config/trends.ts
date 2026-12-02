@@ -42,6 +42,11 @@ export const TRENDS = {
   },
   /** 고정 목록을 쓸 때의 출처 이름 */
   fallbackLabel: "고정 목록 · Blender 오픈 무비(YouTube)",
+  /**
+   * 화면에 적는 영상 제목에서 바꿔 쓰는 구절([찾을 글, 바꿀 글]). 받은 제목의 뜻은 그대로 두고 문장 부호만 고칩니다
+   * (사용자 요청: 단어를 잇는 '·'를 쉼표로). 그 구절이 없는 제목은 그대로입니다(lib/videoFeed의 tidyTitle).
+   */
+  titleFixes: [["대본·영상·자막·음성까지", "대본, 영상, 자막, 음성까지"]],
 } as const;
 
 // YOUTUBE_API_KEY가 없거나 API 호출이 실패했을 때 쓰는 고정 목록.

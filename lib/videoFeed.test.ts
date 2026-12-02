@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FEED_VERSION, feedAgeDays, feedCaption, feedDate, madeForKidsIndex, parseFeed } from "./videoFeed.ts";
+import { FEED_VERSION, feedAgeDays, feedCaption, feedDate, madeForKidsIndex, parseFeed, tidyTitle } from "./videoFeed.ts";
 
 const feed = (overrides: Record<string, unknown> = {}) => ({
   version: FEED_VERSION,
@@ -78,4 +78,11 @@ test("짧은 이름(shortLabel)은 HUD에서만 쓰고, 계약을 읽을 때 남
   assert.equal(parsed?.shortLabel, "검색어 2개의 결과");
   const plain = parseFeed({ version: FEED_VERSION, source: "fallback", label: "x", shortLabel: "  ", fetchedAt: null, videos: [], fixed: [] }, 50);
   assert.equal(plain && "shortLabel" in plain, false);
+});
+
+test("tidyTitle: titleFixes 구절만 바꾸고(단어를 잇는 '·' → 쉼표) 다른 제목은 그대로, 빈 제목은 영상 ID", () => {
+  assert.equal(tidyTitle(" AI로 제작하기｜대본·영상·자막·음성까지 ", "abcdefghijk"), "AI로 제작하기｜대본, 영상, 자막, 음성까지");
+  assert.equal(tidyTitle("편집·자막까지", "abcdefghijk"), "편집·자막까지");
+  assert.equal(tidyTitle("  ", "abcdefghijk"), "abcdefghijk");
+  assert.equal(tidyTitle(undefined, "abcdefghijk"), "abcdefghijk");
 });

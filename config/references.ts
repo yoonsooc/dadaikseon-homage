@@ -1,4 +1,4 @@
-// "출처·레퍼런스" 판의 레퍼런스. 판은 어느 시기에서든 주소 끝 #references로 열고(새 주소 없음), 글은 app/page.tsx의
+// "출처 및 레퍼런스" 판의 레퍼런스. 판은 어느 시기에서든 주소 끝 #references로 열고(새 주소 없음), 글은 app/page.tsx의
 // 정적 HTML에 들어 있습니다. 출처·크레딧은 config/era.ts의 ERA_CREDITS를 같은 판에서 씁니다.
 //
 // 소개 글의 사실은 아래 링크에서 확인한 것과 「다다익선 오마주 시나리오」에 적힌 것만 씁니다(2026-11-28 확인).
@@ -35,7 +35,7 @@ export interface Reference {
   image?: ReferenceImage;
 }
 
-export const REFERENCES_TITLE = "출처·레퍼런스";
+export const REFERENCES_TITLE = "출처 및 레퍼런스";
 
 export const REFERENCES: readonly Reference[] = [
   {
@@ -62,7 +62,7 @@ export const REFERENCES: readonly Reference[] = [
     byline: "도에이 애니메이션 · 극장판(2001년 3월 3일 개봉)",
     intro: [
       "두 곳에서 이 작품을 참고했습니다. 스스로 복제하는 프로그램이 네트워크를 뒤덮는다는 발상은 노이즈 장면의 봇 무리에, 그리고 2026 세계의 배경에도 영감을 주었습니다.",
-      "봇의 생김새·이름·색은 이 작품과 관계없이 새로 만들었고, 이 작품의 그림은 쓰지 않았습니다.",
+      "봇의 생김새, 이름, 색은 이 작품과 관계없이 새로 만들었고, 이 작품의 그림은 쓰지 않았습니다.",
     ],
     link: { href: "https://lineup.toei-anim.co.jp/ja/movie/digimon_diavolo/", label: "도에이 애니메이션 작품 소개" },
   },

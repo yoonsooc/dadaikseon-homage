@@ -60,7 +60,7 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
   - 정적 HTML의 YouTube 그림은 `components/ui/YouTubeLegal`의 `YouTubeContent`로 감쌉니다.
   - 홍보 자료(`docs/press/`)는 이 모드로 찍습니다.
 - 페이지는 `/` 하나뿐입니다.
-  - 빌드 뒤 `out/`에는 `index.html`, `404.html`(과 Next가 만드는 `_not-found.html`, `*.txt` 페이로드), `_next/` 자산, `public/`에서 복사된 `models/`·`textures/`·`basis/`·`brand/`(YouTube 공식 로고)·`references/`(출처·레퍼런스 판의 우리 렌더 한 장)·`press/`(README가 사이트 주소로 띄우는 홍보 사진 8장, `docs/press/`의 사본. 페이지는 불러오지 않음)만 있어야 합니다.
+  - 빌드 뒤 `out/`에는 `index.html`, `404.html`(과 Next가 만드는 `_not-found.html`, `*.txt` 페이로드), `_next/` 자산, `public/`에서 복사된 `models/`·`textures/`·`basis/`·`brand/`(YouTube 공식 로고)·`references/`(출처 및 레퍼런스 판의 우리 렌더 한 장)·`press/`(README가 사이트 주소로 띄우는 홍보 사진 8장, `docs/press/`의 사본. 페이지는 불러오지 않음)만 있어야 합니다.
   - YouTube 썸네일 파일은 없어야 합니다(`i.ytimg.com`에서 바로 받음).
   - 없는 주소는 `404.html`입니다.
 - 빌드 결과는 `npm run preview`(`scripts/preview.mjs`)로 봅니다. `next start`는 이 모드에서 동작하지 않습니다.

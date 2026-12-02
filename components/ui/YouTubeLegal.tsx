@@ -21,12 +21,12 @@ import {
 
 // YouTube API 서비스 정책을 지키는 화면 요소. 사이트는 한 장짜리라 새 주소를 만들지 않고 모두 `/` 위의 판으로 둡니다.
 // - YouTubeMark: YouTube 로고(공식 "developed with YouTube", 고치지 않고 크기만 맞춤). 누르면 YouTube로 갑니다.
-// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관 · 출처·레퍼런스" 링크(데스크톱·터치 모두)
+// - LegalLinks: 늘 보이는 "개인정보처리방침 · YouTube 약관 · 출처 및 레퍼런스" 링크(데스크톱·터치 모두)
 // - FocusedYouTube: 줌인한 YouTube TV 옆(HUD 아래 띠)의 로고·제목·YouTube에서 보기
 // - YouTubeNotice: 처음 온 방문자에게 한 번 보이는 한 줄 고지(닫으면 localStorage에 기억)
 // - PrivacyPanel: 주소 끝이 #privacy이면 열리는 개인정보처리방침 판. 어디서든 <a href="#privacy">로 엽니다.
 // - YouTubeContent: 캡처 모드(`?youtube=off`)에서는 YouTube 그림·로고 대신 fallback을 그립니다(정적 HTML의 출처 판용).
-// 캡처 모드에서는 화면에 YouTube 콘텐츠가 없으므로 로고·YouTube 약관 링크·고지·줌인 띠를 그리지 않고, 개인정보처리방침과 출처·레퍼런스 링크는 남깁니다.
+// 캡처 모드에서는 화면에 YouTube 콘텐츠가 없으므로 로고·YouTube 약관 링크·고지·줌인 띠를 그리지 않고, 개인정보처리방침과 출처 및 레퍼런스 링크는 남깁니다.
 
 /** 캡처 모드가 아니면 children, 캡처 모드이면 fallback */
 export function YouTubeContent({ children, fallback = null }: { children: ReactNode; fallback?: ReactNode }) {
@@ -241,7 +241,7 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
           </li>
           {/* 아동용 여부는 계속 조회하되(정책 III.E.4.j), 아동용으로 지정된 영상도 목록에 두고 재생합니다. */}
           <li>
-            YouTube가 아동용으로 지정한 영상도 목록에 넣어 같은 방식으로 임베드해 재생합니다. 이 사이트 자체는 추적·분석·광고를 하지 않습니다.
+            YouTube가 아동용으로 지정한 영상도 목록에 넣어 같은 방식으로 임베드해 재생합니다. 이 사이트 자체는 추적, 분석, 광고를 하지 않습니다.
           </li>
           <li>화면의 썸네일 그림은 YouTube 서버(i.ytimg.com)에서 바로 받아 오므로, 그 요청도 YouTube에 전달됩니다.</li>
           <li>
@@ -254,15 +254,15 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
         </ul>
         <h3>이 사이트가 저장하는 것</h3>
         <ul>
-          <li>계정·로그인·분석 도구·광고 추적이 없고, 방문자 정보를 서버에 보내거나 모으지 않습니다.</li>
+          <li>계정, 로그인, 분석 도구, 광고 추적이 없고, 방문자 정보를 서버에 보내거나 모으지 않습니다.</li>
           <li>
-            이 브라우저의 localStorage에만 화면 설정을 남깁니다: HUD 상태 정보·키 안내 켜고 끄기, 손짓 안내를 봤는지, 이 고지를 닫았는지, 스크롤로 시기를 바꿔 봤는지(스크롤 안내). 브라우저의 사이트
+            이 브라우저의 localStorage에만 화면 설정을 남깁니다: HUD 상태 정보 및 키 안내 켜고 끄기, 손짓 안내를 봤는지, 이 고지를 닫았는지, 스크롤로 시기를 바꿔 봤는지(스크롤 안내). 브라우저의 사이트
             데이터 지우기로 언제든 지울 수 있습니다.
           </li>
           {FEATURES.pasteUrl && <li>붙여 넣은 YouTube 주소(Feed URL)는 이 페이지 안에서만 쓰고 저장하지 않습니다.</li>}
           {FEATURES.pasteUrl && (
             <li>
-              붙여 넣은 영상의 ID는 그 영상의 상태(아동용·임베드 가능 여부)를 조회하려고 이 사이트의 영상 확인 서버(Cloudflare Worker)로
+              붙여 넣은 영상의 ID는 그 영상의 상태(아동용 여부, 임베드 가능 여부)를 조회하려고 이 사이트의 영상 확인 서버(Cloudflare Worker)로
               보냅니다. 그 밖의 것은 보내지 않습니다.
             </li>
           )}
