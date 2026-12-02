@@ -164,7 +164,7 @@ docs/                 배포, 문제 해결, 작업 기록
 - **텍스처**: Poly Haven의 `concrete_floor_worn_001`, `blue_metal_plate`를 사용했습니다(CC0). 일부 표면 패턴은 코드로 생성했습니다.
 - **영상**: Blender Studio 오픈 무비 및 YouTube 검색 결과를 사용합니다. 영상과 썸네일의 저작권은 각 권리자에게 있습니다. YouTube 콘텐츠는 YouTube 임베드 방식으로 표시합니다.
 - **YouTube 로고**: 공식 브랜딩 가이드에 따라 사용한 에셋으로, 프로젝트 자체 제작물이나 프로젝트 라이선스에 포함되지 않습니다. [YouTube 브랜딩 가이드](https://developers.google.com/youtube/terms/branding-guidelines)를 따릅니다.
-- **역사적 사실 및 출처**: 성신여자대학교 논문, The Korea Times, 서울신문, 에스콰이어 코리아, 뉴시스 등의 자료를 참고했습니다. 세부 출처는 `config/era.ts`의 `ERA_CREDITS`에, 레퍼런스(「Grid System」 YouTube 영상, 백남준 〈다다익선〉, 디지몬 어드벤처 02: 디아블로몬의 역습)는 `config/references.ts`에 정리되어 있고 사이트의 출처·레퍼런스 판(`/#references`)에 보입니다. 〈다다익선〉 칸의 그림(`public/references/tower-1988.jpg`)은 이 사이트의 1988 장면을 찍은 렌더이고 원작 사진이 아닙니다.
+- **역사적 사실 및 출처**: 성신여자대학교 논문, The Korea Times, 서울신문, 에스콰이어 코리아, 뉴시스 등의 자료를 참고했습니다. 세부 출처는 `config/era.ts`의 `ERA_CREDITS`에, 레퍼런스(「Grid System」 YouTube 영상, 백남준 〈다다익선〉, 디지몬 어드벤처 02: 디아블로몬의 역습)는 `config/references.ts`에 정리되어 있고 사이트의 출처 및 레퍼런스 판(`/#references`)에 보입니다. 〈다다익선〉 칸의 그림(`public/references/tower-1988.jpg`)은 이 사이트의 1988 장면을 찍은 렌더이고 원작 사진이 아닙니다.
 - **라이브러리 및 글꼴**: three.js, React Three Fiber, drei, Rapier, Next.js, React, Zustand, GSAP, Basis Universal, meshoptimizer, Michroma, IBM Plex Mono.
 
 원작의 영상·사진·로고를 프로젝트 에셋으로 재사용하지 않았습니다. 타워와 전시 공간은 공개된 자료를 참고해 별도로 재구성했습니다. 일부 치수는 추정값입니다. 각 제3자 콘텐츠와 라이브러리는 해당 권리자 및 라이선스 조건을 따릅니다.

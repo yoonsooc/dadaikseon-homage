@@ -109,7 +109,7 @@ export function BootScreen() {
             <div className="boot-panel boot-failure hud-plate" role="alert">
               <p className="text-white">3D SCENE UNAVAILABLE</p>
               <p className="boot-note">
-                이 브라우저에서 3D 장면(WebGPU·WebGL2)을 시작하지 못했습니다. 아래로 스크롤하면 시기별 자막과 메시지 원문을
+                이 브라우저에서 3D 장면(WebGPU, WebGL2)을 시작하지 못했습니다. 아래로 스크롤하면 시기별 자막과 메시지 원문을
                 읽을 수 있습니다.
               </p>
               <p className="boot-links">

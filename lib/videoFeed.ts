@@ -2,7 +2,7 @@
 // 지금은 빌드 때 lib/trends.ts가 YouTube Data API 검색으로 받아 이 모양으로 만들고 HTML에 굽습니다. 나중에 별도 서버가
 // 실행 중에 JSON으로 내려줄 때도 같은 모양이면 되고, 그 JSON은 parseFeed로 검사한 뒤에 씁니다(계약은 docs/deploy.md의 "영상 목록의 계약").
 // node --test로 검증하므로 config/trends.ts 말고는 import하지 않습니다.
-import type { TrendVideo } from "../config/trends.ts";
+import { TRENDS, type TrendVideo } from "../config/trends.ts";
 
 /** 계약의 판 번호. 모양을 바꾸면 올립니다. */
 export const FEED_VERSION = 1;
@@ -25,10 +25,18 @@ export interface VideoFeed {
 
 const VIDEO_ID = /^[\w-]{11}$/;
 
+/** 화면에 적는 제목: 앞뒤 공백을 떼고 config/trends.ts의 titleFixes 구절을 바꿈. 빈 제목이면 영상 ID */
+export function tidyTitle(title: unknown, videoId: string, fixes: readonly (readonly [string, string])[] = TRENDS.titleFixes): string {
+  if (typeof title !== "string" || title.trim() === "") return videoId;
+  let out = title.trim();
+  for (const [from, to] of fixes) out = out.split(from).join(to);
+  return out;
+}
+
 function readVideo(value: unknown): TrendVideo | null {
   const item = value as { videoId?: unknown; title?: unknown; madeForKids?: unknown } | null;
   if (!item || typeof item.videoId !== "string" || !VIDEO_ID.test(item.videoId)) return null;
-  const title = typeof item.title === "string" && item.title.trim() !== "" ? item.title.trim() : item.videoId;
+  const title = tidyTitle(item.title, item.videoId);
   const madeForKids = typeof item.madeForKids === "boolean" ? item.madeForKids : null;
   return { videoId: item.videoId, title, madeForKids };
 }

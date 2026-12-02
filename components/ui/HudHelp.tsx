@@ -121,7 +121,7 @@ export function LockBanner({ touch }: { touch: boolean }) {
       </span>
       <span>
         <strong>봇에게 둘러싸였습니다</strong>
-        <span className="hud-lock-sub">{touch ? "위로 밀어 이전 시기로" : "휠을 올려 이전 시기로"} · 걷기·점프·깨기가 잠겼습니다</span>
+        <span className="hud-lock-sub">{touch ? "위로 밀어 이전 시기로" : "휠을 올려 이전 시기로"} · 걷기, 점프, 깨기가 잠겼습니다</span>
       </span>
     </div>
   );

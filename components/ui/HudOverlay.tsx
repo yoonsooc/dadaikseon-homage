@@ -575,7 +575,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               <span className="sr-only">Run — 달리기</span>
             </li>
             {/* 휠(과 PageUp/PageDown)은 페이지 스크롤이고, 스크롤은 시기만 바꿉니다(카메라는 움직이지 않음). */}
-            <li title="휠이나 PageUp·PageDown으로 시기를 바꿉니다">
+            <li title="휠이나 PageUp, PageDown으로 시기를 바꿉니다">
               <kbd>Wheel</kbd>
               <span>Era</span>
               <span className="sr-only"> — 스크롤하면 시기가 바뀝니다</span>
@@ -596,7 +596,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               <span>{interactHint}</span>
             </li>
             {/* 보이는 버튼이 없는 키: 상태 정보 I. TV 빠른 목록 M은 기능만 두고 키 안내에서는 뺐습니다(사용자 결정). */}
-            <li title="상태 정보 보기·숨기기">
+            <li title="상태 정보 보기 및 숨기기">
               <kbd>I</kbd>
               <span>Status</span>
             </li>

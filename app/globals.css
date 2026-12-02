@@ -1631,7 +1631,7 @@ html[data-era-caption] .era-section[data-last] .era-final .era-message {
   }
 }
 
-/* 7c 판 안의 출처·레퍼런스 링크 */
+/* 7c 판 안의 출처 및 레퍼런스 링크 */
 html[data-era-caption] .era-final .era-final-refs {
   font-size: 0.85rem;
 }
@@ -2658,7 +2658,7 @@ html[data-shift-act="open"] .shift-chip {
   color: var(--color-studio-300);
 }
 
-/* 출처·레퍼런스 판(components/ui/ReferencesPanel). 개인정보처리방침 판의 겉모양을 그대로 쓰고 폭만 조금 넓힙니다. */
+/* 출처 및 레퍼런스 판(components/ui/ReferencesPanel). 개인정보처리방침 판의 겉모양을 그대로 쓰고 폭만 조금 넓힙니다. */
 .refs-sheet {
   width: min(46rem, 100%);
 }

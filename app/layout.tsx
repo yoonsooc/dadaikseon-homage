@@ -48,7 +48,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         {/* 파싱 중에 동기로 돌아 첫 페인트 전에 끝납니다(Next 문서 「Preventing Flash」의 Themes 방식). */}
         <script dangerouslySetInnerHTML={{ __html: SKY_BOOT }} />
         {/* JS가 꺼져 있으면 불러오기 덮개를 걷을 코드가 돌지 않으므로 덮개를 숨겨, 정적 HTML의 시기 자막과 메시지 원문이 보이게 합니다.
-            출처·레퍼런스 판도 JS 없이는 열 수 없으므로 문서 끝에 그대로 펼칩니다. */}
+            출처 및 레퍼런스 판도 JS 없이는 열 수 없으므로 문서 끝에 그대로 펼칩니다. */}
         <noscript>
           <style>{".boot-screen{display:none}.refs-panel[hidden]{display:block!important;position:static!important;background:none!important}"}</style>
         </noscript>
