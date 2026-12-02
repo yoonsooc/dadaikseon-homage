@@ -40,6 +40,9 @@
   - 봇이 나오는 곳과 길
     - 하늘의 나오는 곳과 길은 봇 번호만의 함수입니다(`botSource`·`skyPath`).
     - 탑의 나오는 곳은 태어날 때 캐릭터에게 가까운 오류 화면입니다(`botSourceNear`, `errorPlan`의 `planPath`가 태어날 때마다 다시 정함). 길은 `towerPath`입니다.
+    - 탑의 길은 탑 단의 턱과 받침(`towerLedges`)에 부딪혀 튀는 포물선 조각들(`EmergePath.hops`)입니다. 태어날 때 한 번 계산하고, 자리는 조각 안의 시각만의 함수라 되감기·건너뛰기에서도 같습니다.
+    - 클립 위상도 길의 함수입니다(`EmergePose.phase`, 탑은 `path.tumble` 바퀴/s로 정수 바퀴, 하늘은 1바퀴/s). 공중제비를 느리게 돌려도 끊겨 보이지 않게 `botModel`의 Tumble을 60장 뽑습니다.
+    - 받침에 닿으면 그 높이(`floor`)에서 걷기 시작합니다. 걷는 봇은 `stepCrowd`의 `ground`(`errorPlan`의 `crowdGround`, 받침의 단 높이)를 딛습니다.
     - 기다림은 나오는 줄(`queueEmerge`, 1초에 기기별 `NOISE.emerge.rate`마리)이라 한꺼번에 태어나도 하나씩 나옵니다. 되감거나 크게 뛰면 줄을 비웁니다.
     - 봇 수는 l을 따라 한 마리씩 이어서 늘어납니다(`botCount`, 계단처럼 한 번에 두 배가 되지 않음).
     - 길 위의 자리는 나온 뒤의 시각 age만의 함수(`emergePose`)입니다.

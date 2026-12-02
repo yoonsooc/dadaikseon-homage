@@ -143,41 +143,143 @@ export interface ScreenAnchor {
   nz: number;
 }
 
-/** 봇 하나의 길. 0 ~ push: 화면 안쪽(from) → 바깥(to), push ~ push + fall: 탑이면 포물선, 하늘이면 떠 내려옴 */
+/**
+ * 봇 하나의 길. 0 ~ push: 화면 안쪽(from) → 바깥(to), push ~ push + fall: 탑이면 아래 단 턱에 부딪혀 튀며 떨어지는 포물선들(hops),
+ * 하늘이면 떠 내려옴
+ */
 export interface EmergePath {
   sky: boolean;
   /** 밀고 나오는 시작점과 끝점 */
   from: [number, number, number];
   to: [number, number, number];
   push: number;
-  /** 땅에 닿는 자리 */
+  /** 땅(받침)에 닿는 자리와 그 바닥 높이 */
   land: [number, number];
+  floor: number;
   fall: number;
-  /** 탑: 뛰어오르는 처음 빠르기(m/s) */
-  vy0: number;
+  /**
+   * 탑: 포물선 조각들. 조각마다 HOP칸 [시작 시각(push 뒤 s), x, y, z, vx, vy, vz]. 첫 조각은 to에서 뛰어내리고,
+   * 다음 조각부터는 아래 단 턱에 부딪혀 튄 뒤입니다. 하늘이면 null
+   */
+  hops: Float64Array | null;
   heading: number;
+  /** 떨어지는 동안 공중제비 빠르기(바퀴/s, 봇의 Tumble 클립 한 번이 한 바퀴)와 몸이 수평으로 도는 빠르기(rad/s) */
+  tumble: number;
+  yaw: number;
   /** 하늘: 떠 내려오며 살랑이는 위상 */
   sway: number;
 }
 
+/** 봇이 부딪히는 턱: 축에서 radius(m)까지 덮는 윗면 높이 top. floor면 받침이나 땅이라 거기서 걷기 시작합니다 */
+export interface Ledge {
+  radius: number;
+  top: number;
+  floor: boolean;
+}
+
+/** 탑 단(위 턱에 부딪혀 튐)과 받침의 단(바닥)을 높은 것부터 늘어놓음 */
+export function towerLedges(
+  tiers: readonly { outerRadius: number; yMax: number }[],
+  plinth: readonly { radius: number; yMax: number }[],
+): Ledge[] {
+  return [
+    ...tiers.map((tier) => ({ radius: tier.outerRadius, top: tier.yMax, floor: false })),
+    ...plinth.map((step) => ({ radius: step.radius, top: step.yMax, floor: true })),
+  ].sort((a, b) => b.top - a.top);
+}
+
+/** hops 한 조각의 칸 수 */
+export const HOP = 7;
+
+const fract = (v: number) => v - Math.floor(v);
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 
-/** 탑 화면에서 나와 밑단 바깥(baseRadius + land)의 땅으로 뛰어내리는 길. 봇 발은 화면 가운데에서 0.3m 아래 */
-export function towerPath(anchor: ScreenAnchor, id: number, baseRadius: number, config = NOISE.emerge): EmergePath {
+/**
+ * 탑 화면에서 나와 뛰어내려 아래 단의 턱에 부딪혀 튀며 받침까지 떨어지는 길. 봇 발은 화면 가운데에서 0.3m 아래.
+ * 바깥으로는 천천히(hop.out) 나가 바로 아래 단의 턱(폭 약 0.65m)에 먼저 떨어집니다. 턱에 닿으면 세로 빠르기의 restitution몫(최소 minUp)으로
+ * 튀고, 튀어 다시 그 턱 높이로 내려올 때 턱 끝(+edge)을 넘는 수평 빠르기를 얻어 다음 턱이나 받침으로 떨어집니다.
+ * 받침(floor)이나 땅에 닿으면 끝. 봇 번호와 화면만의 함수라 같은 봇은 늘 같은 길입니다.
+ * 몸은 부딪혀도 꺾이지 않고, 떨어지는 동안 천천히 공중제비를 돕니다(NOISE.emerge.tumble): 바퀴 수는 떨어지는 시간 × rate를 내림한
+ * 정수라 높이 떨어질수록 많이 돌고(늘 rate 이하로 천천히), 낮으면 돌지 않으며, 늘 바로 선 자세로 받침에 내려섭니다.
+ */
+export function towerPath(anchor: ScreenAnchor, id: number, ledges: readonly Ledge[], config = NOISE.emerge): EmergePath {
   const h = Math.hypot(anchor.nx, anchor.nz) || 1;
   const nx = anchor.nx / h;
   const nz = anchor.nz / h;
   const feet = anchor.y - 0.3;
   const from: [number, number, number] = [anchor.x + nx * config.push.from, feet, anchor.z + nz * config.push.from];
   const to: [number, number, number] = [anchor.x + nx * config.push.to, feet, anchor.z + nz * config.push.to];
-  const azimuth = Math.atan2(to[0], to[2]) + (hash01(id * 53 + 7) - 0.5) * 2 * config.land.turn;
-  const r = baseRadius + config.land.inner + hash01(id * 61 + 11) * config.land.spread;
-  const land: [number, number] = [Math.sin(azimuth) * r, Math.cos(azimuth) * r];
   const g = config.gravity;
-  const free = Math.sqrt((2 * Math.max(0, feet)) / g);
-  const fall = Math.min(config.drop.max, Math.max(config.drop.min, free * config.drop.stretch + config.drop.extra));
-  const vy0 = (0.5 * g * fall * fall - feet) / fall;
-  return { sky: false, from, to, push: config.push.seconds, land, fall, vy0, heading: Math.atan2(nx, nz), sway: 0 };
+  const { hop, bounce } = config;
+  const turn = (hash01(id * 53 + 7) - 0.5) * 2 * hop.turn;
+  const out = hop.out[0] + hash01(id * 61 + 11) * (hop.out[1] - hop.out[0]);
+  const heading = Math.atan2(nx, nz);
+  const yawSign = hash01(id * 67 + 5) < 0.5 ? -1 : 1;
+  const hops: number[] = [];
+  let t = 0;
+  let x = to[0];
+  let y = to[1];
+  let z = to[2];
+  let vx = Math.sin(heading + turn) * out;
+  let vz = Math.cos(heading + turn) * out;
+  let vy = hop.up[0] + hash01(id * 59 + 3) * (hop.up[1] - hop.up[0]);
+  let floor = 0;
+  for (let n = 0; ; n++) {
+    hops.push(t, x, y, z, vx, vy, vz);
+    // 이 포물선이 처음 닿는 턱: 높은 턱부터(내려오는 동안 높은 윗면을 먼저 지남), 그 높이에서 턱 위(radius + edge 안)에 있으면 닿음.
+    // 수평으로는 늘 축에서 멀어지므로(p·v > 0) 턱의 옆면에는 닿지 않습니다
+    let hit: Ledge | null = null;
+    let dt = 0;
+    for (const ledge of ledges) {
+      if (ledge.top > y + 1e-9) continue;
+      const at = (vy + Math.sqrt(vy * vy + 2 * g * (y - ledge.top))) / g;
+      if (at <= 1e-6) continue;
+      if (Math.hypot(x + vx * at, z + vz * at) <= ledge.radius + bounce.edge) {
+        hit = ledge;
+        dt = at;
+        break;
+      }
+    }
+    if (!hit) dt = (vy + Math.sqrt(vy * vy + 2 * g * Math.max(0, y))) / g;
+    const top = hit ? hit.top : 0;
+    x += vx * dt;
+    z += vz * dt;
+    t += dt;
+    y = top;
+    if (!hit || hit.floor || n >= bounce.max) {
+      floor = top;
+      break;
+    }
+    // 턱에 부딪힘: 튀어 오르고, 다시 이 높이로 내려올 때 턱 끝을 넘을 만큼 바깥으로
+    const impact = -(vy - g * dt);
+    const up = Math.max(bounce.minUp, impact * bounce.restitution);
+    const flight = (2 * up) / g;
+    const r = Math.hypot(x, z) || 1;
+    const speed = Math.hypot(vx, vz) || 1e-6;
+    const dx = vx / speed;
+    const dz = vz / speed;
+    const outward = Math.max(0.5, (dx * x + dz * z) / r);
+    const need = (hit.radius + bounce.edge + bounce.clear - r) / outward / flight;
+    const next = Math.max(speed * bounce.keep, need);
+    vx = dx * next;
+    vz = dz * next;
+    vy = up;
+  }
+  const turns = Math.floor(t * config.tumble.rate);
+  return {
+    sky: false,
+    from,
+    to,
+    push: config.push.seconds,
+    land: [x, z],
+    floor,
+    fall: t,
+    hops: Float64Array.from(hops),
+    heading,
+    tumble: t > 0 ? turns / t : 0,
+    yaw: yawSign * config.tumble.yaw,
+    sway: 0,
+  };
 }
 
 /** 하늘 화면에서 나와 걸어 다니는 영역 안(float.land)으로 떠 내려오는 길. 면 위의 흩어짐은 화면 크기(width·height)의 몫 */
@@ -205,7 +307,7 @@ export function skyPath(anchor: ScreenAnchor, width: number, height: number, id:
   const r = r0 + hash01(id * 83 + 2) * (r1 - r0);
   const land: [number, number] = [Math.sin(azimuth) * r, Math.cos(azimuth) * r];
   const fall = config.float.base + config.float.perRootMeter * Math.sqrt(Math.max(0, to[1]));
-  return { sky: true, from, to, push: push.seconds, land, fall, vy0: 0, heading: Math.atan2(nx, nz), sway: hash01(id * 89 + 4) * Math.PI * 2 };
+  return { sky: true, from, to, push: push.seconds, land, floor: 0, fall, hops: null, heading: Math.atan2(nx, nz), tumble: config.sky.tumble, yaw: config.sky.yaw, sway: hash01(id * 89 + 4) * Math.PI * 2 };
 }
 
 /** 길의 나온 뒤 시각 age(s) → 자리. done이면 땅에 닿음(vx·vz는 걸어 나가는 빠르기) */
@@ -217,6 +319,8 @@ export function emergePose(path: EmergePath, age: number, out: EmergePose, confi
     out.y = from[1] + (to[1] - from[1]) * k;
     out.z = from[2] + (to[2] - from[2]) * k;
     out.heading = path.heading;
+    // 밀고 나오는 동안은 달리기 클립의 위상
+    out.phase = fract(Math.max(0, age));
     out.vx = 0;
     out.vz = 0;
     out.done = false;
@@ -233,17 +337,32 @@ export function emergePose(path: EmergePath, age: number, out: EmergePose, confi
     out.x = to[0] + dx * k + (-dz / d) * sway;
     out.z = to[2] + dz * k + (dx / d) * sway;
     out.y = to[1] * (1 - k);
-    out.heading = path.heading + t * 1.3;
+    out.heading = path.heading + t * path.yaw;
+    out.vx = (dx / d) * config.walkOut;
+    out.vz = (dz / d) * config.walkOut;
   } else {
-    out.x = to[0] + dx * s;
-    out.z = to[2] + dz * s;
-    out.y = Math.max(0, to[1] + path.vy0 * t - 0.5 * config.gravity * t * t);
-    out.heading = path.heading;
+    // 이 시각의 포물선 조각
+    const hops = path.hops!;
+    let j = 0;
+    while (j + HOP < hops.length && hops[j + HOP] <= t) j += HOP;
+    const u = t - hops[j];
+    out.x = hops[j + 1] + hops[j + 4] * u;
+    out.y = Math.max(path.floor, hops[j + 2] + hops[j + 5] * u - 0.5 * config.gravity * u * u);
+    out.z = hops[j + 3] + hops[j + 6] * u;
+    out.heading = path.heading + t * path.yaw;
+    // 땅에 닿은 뒤 탑에서 멀어지는 쪽으로 걸어 나감
+    const r = Math.hypot(land[0], land[1]) || 1;
+    out.vx = (land[0] / r) * config.walkOut;
+    out.vz = (land[1] / r) * config.walkOut;
   }
+  // 공중제비: 하늘은 그대로 빠르게, 탑은 천천히 정수 바퀴(끝에서 바로 선 자세)
+  out.phase = fract(t * path.tumble);
   out.done = s >= 1;
-  if (out.done) out.y = 0;
-  out.vx = (dx / d) * config.walkOut;
-  out.vz = (dz / d) * config.walkOut;
+  if (out.done) {
+    out.x = land[0];
+    out.z = land[1];
+    out.y = path.floor;
+  }
   return out;
 }
 
