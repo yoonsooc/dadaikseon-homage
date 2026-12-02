@@ -3,6 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { AdditiveBlending, CanvasTexture, Color, Group, InstancedMesh, Matrix4, Quaternion, SRGBColorSpace, Vector3, type Texture } from "three";
 import { CHASSIS_SIZE, FIELD_CLUSTERS, FIELD_STAND, INITIAL_MONITORS, type MonitorConfig } from "@/config/monitors";
 import type { SkyPalette } from "@/config/sky";
+import { fieldScreensDark } from "@/lib/escape";
 import { poolPixels } from "@/lib/light";
 import { NO_RAYCAST } from "./screenLight";
 import { noiseSignals } from "./noiseSignals";
@@ -58,10 +59,10 @@ function ClusterPools({ strength }: { strength: number }) {
   useEffect(() => () => texture.dispose(), [texture]);
   const colors = useMemo(() => CLUSTER_POOLS.map((pool) => new Color(pool.color)), []);
   const opacity = POOL_FLOOR + (1 - POOL_FLOOR) * strength;
-  // 7c 질문에 모든 화면이 꺼지면(noiseSignals.state.quiet) 화면 빛인 웅덩이도 끕니다.
+  // 7c 질문·탈출 중에 필드 화면이 꺼지면(lib/escape의 fieldScreensDark) 화면 빛인 웅덩이도 끕니다. 탈출이 끝나면 다시 켬
   const group = useRef<Group>(null);
   useFrame(() => {
-    if (group.current) group.current.visible = !noiseSignals.state.quiet;
+    if (group.current) group.current.visible = !fieldScreensDark(noiseSignals.state.quiet, useGridStore.getState().escape);
   });
   return (
     <group ref={group}>

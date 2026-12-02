@@ -20,10 +20,11 @@ node assets-src/build-web.mjs --webp   # 비교용: KTX2 대신 WebP 텍스처(M
 | `crt_family.py` | CRT 다섯 크기(`--sizes`, `--stage geo`로 형상만 빠르게) |
 | `bot_human.py` | 노이즈 장면의 봇 「방울」(에셋 작업에서 사용자가 고른 사람형, 골반 고친 판 2). 단단한 노드 열 개(스키닝 없음), 키 0.62m, 밝은 색·검은 색 × LOD0·LOD1, 클립 `Run`(0.6초)·`Tumble`(1.0초). 출력과 함께 `bot_human.json`(관절·클립·삼각형)을 씀 |
 | `lcd.py` | LCD 모듈 두 가지(10·6인치 자리). 아직 장면에 쓰지 않음(복원의 LCD 교체용) |
-| `screen2026.py` | 미래 탑의 2026 화면(Fable): 5mm 베젤 평면 네 가지·1800R 곡면 두 가지 × 흑연·은색 × LOD 둘, 사양 `screen2026.json`. 앱은 은색 `flat32`·`curved34`의 Body만 씀 |
-| `antenna2026.py` | 미래 탑 꼭대기의 안테나(Fable): 10m, 4,292 삼각형, 차단기(CutBox·Lever·Signal)·CutPoint·Beacon, 사양 `antenna2026.json`. 앱은 0.8배(8m)로 세움 |
+| `screen2026.py` | 2026 탑의 화면(Fable): 5mm 베젤 평면 네 가지·1800R 곡면 두 가지 × 흑연·은색 × LOD 둘, 사양 `screen2026.json`. 앱은 은색 `flat32`·`curved34`의 Body만 씀 |
+| `antenna2026.py` | 2026 탑 꼭대기의 안테나(Fable): 10m, 4,292 삼각형, 차단기(CutBox·Lever·Signal)·CutPoint·Beacon, 사양 `antenna2026.json`. 앱은 0.8배(8m)로 세움 |
 | `manifest.py` | 원본을 다시 읽어 치수·화면 사각형·삼각형·텍스처를 `build/manifest.json`에 적음 |
-| `build-web.mjs` | 앱용 모델: 크기마다 GLB 하나, KTX2 텍스처 + meshopt 지오메트리. `model-specs.json`도 씀 |
+| `build-web.mjs` | 앱용 모델: 크기마다 GLB 하나, KTX2 텍스처 + meshopt 지오메트리. `model-specs.json`도 씀 군중(`human_crowd`)은 텍스처에 그려진 점 눈을 지우고 만듭니다(`eraseCrowdEyes`, 눈·입은 앱이 그림). |
+| `face-measure.mjs` | 사람 모형 세 가지(군중·캐릭터·GUIDE)의 머리 앞면과 머리 뼈 가중치를 머리 기준 좌표로 잽니다. 결과로 `config/face.ts`의 눈·입 자리를 맞춥니다. 얼굴 높이에 섞인 가중치가 있으면 붙인 얼굴이 움직일 때 어긋날 수 있습니다 |
 | `model-specs.json` | 앱이 쓰는 치수·화면 자리. `config/originalTower.ts`의 값과 같은지 `lib/originalTower.test.ts`가 확인 |
 
 ## 모델 규약(앱이 기대하는 것)

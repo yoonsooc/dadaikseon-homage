@@ -1,12 +1,13 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useGridStore, type GridState } from "@/lib/store";
 import { feedAgeDays, madeForKidsIndex, type VideoFeed } from "@/lib/videoFeed";
-import { checkedMadeForKids, youtubeCaptureOff, youtubeVisible, type VideoStatus } from "@/lib/youtubePolicy";
+import { checkedMadeForKids, pasteBlock, youtubeCaptureOff, youtubeVisible, type PasteBlock, type VideoStatus } from "@/lib/youtubePolicy";
 
 // 장면이 YouTube 정책 판정(lib/youtubePolicy)을 읽는 자리.
 // - 영상 목록(VideoFeed)의 아동용 여부는 페이지마다 고정이라 모듈 값으로 둡니다. drei <Html>의 화면 DOM은 따로 된 React 루트라
 //   컨텍스트가 닿지 않기 때문입니다. SceneLoader가 처음 그릴 때 한 번 넣습니다.
 // - 썸네일을 그대로 보여도 되는지는 스토어의 시기·미래 장면·탈출 단계만의 함수라, 값이 바뀔 때만 다시 그립니다.
+//   필드 TV는 탈출 결말이 끝난 뒤에도 보여 주므로 판정을 따로 둡니다(selectFieldThumbnailsShown).
 
 let kids = new Map<string, boolean | null>();
 /** 목록이 30일 안에 받은 것인지(정책 III.E.4). 예약 재빌드가 멈춰 오래된 목록이면 썸네일·플레이어를 띄우지 않습니다. */
@@ -63,8 +64,26 @@ export function useYouTubeOff(): boolean {
   return useSyncExternalStore(noSubscribe, youtubeOff, () => false);
 }
 
-export const selectThumbnailsShown = (state: Pick<GridState, "era" | "shift" | "escape">) =>
-  youtubeVisible({ captureOff: youtubeOff(), fresh, effects: { progress: state.era.progress, shift: state.shift, escape: state.escape } });
+type GateState = Pick<GridState, "era" | "shift" | "escape">;
+
+const visible = (state: GateState, field: boolean) =>
+  youtubeVisible({ captureOff: youtubeOff(), fresh, field, effects: { progress: state.era.progress, shift: state.shift, escape: state.escape } });
+
+/** 탑·하늘 화면의 YouTube를 그대로 보여도 되는지 */
+export const selectThumbnailsShown = (state: GateState) => visible(state, false);
+
+/** 필드 TV 화면의 YouTube를 그대로 보여도 되는지(탈출 결말이 끝난 뒤에도 보여 줌, lib/youtubePolicy의 fieldMayShowThumbnail) */
+export const selectFieldThumbnailsShown = (state: GateState) => visible(state, true);
+
+/** TV 종류에 맞는 판정 */
+export const selectTvThumbnailsShown = (state: GateState, kind: "field" | "tower") => visible(state, kind === "field");
+
+/** 줌인한 TV에서 영상 주소로 바꾸기를 막는 까닭(lib/youtubePolicy의 pasteBlock) */
+export const selectPasteBlock = (state: GateState, kind: "field" | "tower"): PasteBlock =>
+  pasteBlock({ captureOff: youtubeOff(), fresh, field: kind === "field", effects: { progress: state.era.progress, shift: state.shift, escape: state.escape } });
+
+/** 어느 YouTube 화면이든 그대로 보일 수 있는지(HUD의 YouTube 로고) */
+export const selectAnyThumbnailsShown = (state: GateState) => visible(state, false) || visible(state, true);
 
 // 플레이어 앞을 덮는 판(개인정보처리방침, Feed URL 대화상자, 빠른 메뉴)이 열려 있는 수. 열려 있는 동안은 플레이어를 내리고 썸네일만 둡니다(RMF).
 let covers = 0;
@@ -98,4 +117,9 @@ export function usePlayerCovered(): boolean {
 /** 지금 YouTube 썸네일·플레이어를 그대로 보여도 되는지(효과가 걸리는 동안은 false) */
 export function useThumbnailsShown(): boolean {
   return useGridStore(selectThumbnailsShown);
+}
+
+/** 필드 TV의 YouTube 썸네일·플레이어를 그대로 보여도 되는지 */
+export function useFieldThumbnailsShown(): boolean {
+  return useGridStore(selectFieldThumbnailsShown);
 }

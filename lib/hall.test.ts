@@ -30,14 +30,14 @@ const onRamp = (sweep: number, r = MID) => {
 const HALL_AREA = hallWalkArea(CHARACTER, true, WORLD.radius);
 const COLLIDERS = originalTowerColliders(buildOriginalTower());
 
-test("경사로: 2.5바퀴에 15m, 기울기 약 7%, 바닥(0m)에서 시작", () => {
+test("경사로: 2.5바퀴에 15m, 기울기 약 6%, 바닥(0m)에서 시작", () => {
   assert.equal(rampHeightAt(0), 0);
   assert.ok(Math.abs(rampHeightAt(RAMP_SWEEP) - 15) < 1e-9);
   const slope = RAMP.rise / (RAMP_SWEEP * MID);
-  assert.ok(slope > 0.065 && slope < 0.075, `기울기 ${slope}`);
-  // 폭 4.5m라 바깥 끝이 홀 벽(16m)에 붙음(사용자 결정). 안쪽 끝은 11.5m 그대로
+  assert.ok(slope > 0.055 && slope < 0.065, `기울기 ${slope}`);
+  // 폭 4.5m라 바깥 끝이 홀 벽(18m)에 붙음(사용자 결정). 홀을 16m에서 18m로 키우며 안쪽 끝도 11.5m에서 13.5m로 옮김
   assert.equal(RAMP_OUTER, HALL.wallRadius);
-  assert.equal(RAMP.innerRadius, 11.5);
+  assert.equal(RAMP.innerRadius, 13.5);
   // 시작 방위의 sweep은 0, 한 바퀴 돌면 6m 위에 다음 바퀴
   const start = onRamp(0.001);
   assert.ok(baseSweep(start.x, start.z) < 0.01);
@@ -102,7 +102,7 @@ test("경사로를 끝까지 걸어 올라 15m에 닿고, 끝의 막이 벽에 �
   assert.ok(peak < 15.2);
   // 달려 내려가는 동안처럼 오르는 동안에도 땅에서 떨어지지 않음(공중 점프로 세지 않음)
   assert.ok(airborne < 5, `공중 스텝 ${airborne}`);
-  for (let i = 0; i < 60 * 40; i++) {
+  for (let i = 0; i < 60 * 50; i++) {
     state = advanceCharacter(state, along(state, -1), () => false, [...COLLIDERS, endWall], CHARACTER, HALL_AREA, 1 / 60);
     if (!state.grounded) airborne++;
   }

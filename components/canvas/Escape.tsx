@@ -28,6 +28,8 @@ import { TOWER } from "@/config/tower";
 import { FOLLOW_CAMERA } from "@/config/world";
 import { BOT, liveIds, removeBot, restoreBots } from "@/lib/crowd";
 import {
+  antennaFall,
+  antennaPoseAt,
   botVanishAt,
   escapeCutAt,
   escapeDawn,
@@ -209,8 +211,10 @@ function useEscapeDirector() {
 
 const UNIT_CYLINDER = new CylinderGeometry(1, 1, 1, 48, 1, true);
 const UNIT_PLATE = new CylinderGeometry(1, 1, 1, 64);
-/** 쓰러지는 안테나의 비컨 가운데(밑판에서) */
+/** 쓰러지는 안테나의 비컨 가운데(밑판에서). 쓰러지는 막대의 길이로도 씀 */
 const BEACON_TIP = TOWER.antenna.beaconY * TOWER.antenna.scale;
+/** 안테나가 쓰러지는 자세 표(lib/escape의 antennaFall, 처음 한 번). 장면 시각 E만의 함수라 되감기·건너뛰기에도 같음 */
+const ANTENNA_FALL = antennaFall(TOWER_TIERS, BEACON_TIP);
 const PLANE = new PlaneGeometry(1, 1);
 /** 깨진 유리의 색조(하늘을 비춤)와 남은 빛의 색 둘(청록·따뜻한 흰색). 밝기 배율은 새벽을 따라 ESCAPE.dawn.glass의 dark → base */
 const GLASS_TINT = new Color(0.9, 0.94, 1);
@@ -377,7 +381,6 @@ function Rubble() {
     // 단의 속 기둥과 턱 판: 위의 단부터 주저앉아 판 두께만큼 겹쳐 쌓임
     const c = cores.current;
     const p = plates.current;
-    let topY = 0;
     if (c && p) {
       const m = new Matrix4();
       const q = new Quaternion();
@@ -390,7 +393,6 @@ function Rubble() {
         c.setMatrixAt(i, m.compose(new Vector3(0, yMin + height / 2, 0), q, new Vector3(core, height, core)));
         const r = tier.outerRadius + 0.03;
         p.setMatrixAt(i, m.compose(new Vector3(0, yMax - PLATE / 2, 0), q, new Vector3(r, PLATE, r)));
-        topY = yMax;
       });
       setInstances(c, TOWER_TIERS.length);
       setInstances(p, TOWER_TIERS.length);
@@ -402,17 +404,18 @@ function Rubble() {
         own.settled = false;
       }
     }
-    // 안테나(옛 첨탑): 맨 위 단이 주저앉으며 옆으로 쓰러짐. 비컨 자리의 빨간 전구는 정적(quiet)에 켜짐
-    const tilt = (Math.PI / 2 - 0.12) * tierSink(TOWER_TIERS.length - 1, TOWER_TIERS.length, e);
+    // 안테나(옛 첨탑): 무너짐과 함께 천천히 기울기 시작해, 맨 위 단이 빠지면 중력으로 떨어지고 판 더미에 닿아 넘어져 눕습니다
+    // (lib/escape의 antennaFall). 비컨 자리의 빨간 전구는 정적(quiet)에 켜짐
+    const { base: antennaBase, tilt } = antennaPoseAt(ANTENNA_FALL, e);
     const fallAzimuth = escapeSignals.azimuth + 0.9;
     const axis = new Vector3(Math.cos(fallAzimuth), 0, -Math.sin(fallAzimuth));
     if (spire.current) {
-      spire.current.position.set(0, topY, 0);
+      spire.current.position.set(0, antennaBase, 0);
       spire.current.quaternion.setFromAxisAngle(axis, tilt);
     }
     if (bulb.current) {
       const tip = new Vector3(0, BEACON_TIP, 0).applyAxisAngle(axis, tilt);
-      bulb.current.position.set(tip.x, topY + tip.y, tip.z);
+      bulb.current.position.set(tip.x, antennaBase + tip.y, tip.z);
       bulb.current.visible = noiseSignals.state.quiet;
       halo.current?.quaternion.copy(camera.quaternion);
     }

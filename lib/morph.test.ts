@@ -89,7 +89,7 @@ test("A 0은 원작 자리, A 1은 미래 칸 자리(본체 가운데·회전·�
   assert.ok(Math.max(...PLAN.units.map((u) => u.end)) < 0.86);
 });
 
-test("자라는 탑: 꼭대기가 천장(22m)을 뚫고, 끝에는 미래 탑의 높이. 밑동은 미래 탑의 디딤돌까지 나오지만 경사로 안쪽(11.5m)에 닿지 않음", () => {
+test("자라는 탑: 꼭대기가 천장(22m)을 뚫고, 끝에는 미래 탑의 높이. 밑동은 미래 탑의 디딤돌까지 나오지만 경사로 안쪽(13.5m)에 닿지 않음", () => {
   assert.ok(towerTopAt(PLAN, 0) < 17, `처음 꼭대기 ${towerTopAt(PLAN, 0)}`);
   const top = FUTURE.tiers.at(-1)!.yMax;
   assert.ok(Math.abs(towerTopAt(PLAN, 1) - top) < 0.2, `끝 꼭대기 ${towerTopAt(PLAN, 1)} / ${top}`);

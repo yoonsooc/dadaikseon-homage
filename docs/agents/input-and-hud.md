@@ -21,7 +21,7 @@
     - 그래서 세로 밀기는 브라우저의 페이지 스크롤이고 가로 밀기는 시점 좌우(`CameraRig`가 터치의 세로 이동을 버림)이며 위아래 시점은 `TouchControls`의 버튼이 맡습니다.
     - 조이스틱과 버튼은 `touch-action: none`입니다.
   - 스크롤 잠금
-    - 불러오는 동안과 인트로 중, 줌인·Full인 동안, 미래 장면 중(스토어 `shift`)에는 `<html data-scroll="locked">`로 스크롤을 잠급니다.
+    - 불러오는 동안과 인트로 중, 줌인·Full인 동안, 2026 전환 장면 중(스토어 `shift`)에는 `<html data-scroll="locked">`로 스크롤을 잠급니다.
   - 시기 값
     - 장면 쪽에서 시기를 쓸 때는 `useFrame` 안에서 `useGridStore.getState().era`를 읽어 React를 다시 그리지 않게 합니다.
     - 휠은 가로채지 않습니다.
@@ -30,7 +30,7 @@
     - 사건(물리 등)은 이전 값과 지금 값 사이의 `eraCrossings`로 경계를 차례로 받아 겁니다.
 - 동작 줄이기(`prefers-reduced-motion`)를 지킵니다. 움직이는 것을 더하면 그 설정에서 멈추거나 즉시 전환되게 합니다.
 - **조작 단계**: 스토어의 `stage`가 `boot`(불러오는 중) → `intro`(시작 연출) → `ready`로 갑니다.
-  - 새 조작(키·클릭·터치·메뉴)을 더하면 `ready`가 아닐 때와 미래 장면 중(`shift`가 `idle`이 아님), 탈출 결말 중(`escape`가 `running`)에는 받지 않게 합니다(`lib/store`의 `canControl`).
+  - 새 조작(키·클릭·터치·메뉴)을 더하면 `ready`가 아닐 때와 2026 전환 장면 중(`shift`가 `idle`이 아님), 탈출 결말 중(`escape`가 `running`)에는 받지 않게 합니다(`lib/store`의 `canControl`).
   - 인트로 중 입력은 `components/ui/BootScreen`의 캡처 단계 문지기(`lib/intro`의 `IntroInputGate`)가 먼저 받는다는 점도 지킵니다.
 
 ## 불러오기
@@ -42,14 +42,24 @@
 
 - **시기 진행 표시·스크롤 안내·출처 판**:
   - 진행 표시와 스크롤 안내
-    - 진행 표시의 지금 자리 표식과 지나온 눈금은 `lib/eraRail`의 `railState`가 정합니다.
+    - 진행 표시의 지금 자리(빨간 재생선)와 지나온 눈금은 `lib/eraRail`의 `railState`가 정합니다.
+    - 색은 HUD와 같은 회색조와 신호 빨강(`--color-signal`)만 씁니다. 새 강조색을 더하지 않습니다.
+  - 자막과 끌기
+    - 화면에 고정된 자막(마지막 구간 밖)은 포인터를 통과시키고 고를 수 없습니다(`globals.css`). 자막 위에서 끌어도 시점이 돌고 글자가 하이라이트되지 않습니다.
+    - 장면에서 시작한 마우스 끌기 동안은 `CameraRig`가 `<html data-look-drag>`로 모든 글자 선택을 막습니다.
+    - 자막에 링크나 단추를 넣으려면 그 요소만 `pointer-events: auto`로 켭니다.
     - 스크롤 안내를 띄울지는 `stepScrollHint`가 정합니다(값 `SCROLL_HINT`, 기억은 `readScrollLearned`·`writeScrollLearned`).
     - 안내는 `.era-progress` 안에 있어서 `PLAYER_GUARD`가 함께 숨깁니다.
     - 다만 보일 때는 `visibility: visible`이라 부모 숨김을 물려받지 않으므로 `globals.css`가 `.era-hint`를 따로 숨깁니다.
     - 진행 표시 둘레에 새 요소를 넣을 때도 같습니다.
+    - 터치 기기의 ▲▼ 단추(`.era-step`)는 진행 표시(`nav`) 안, 레일 바로 위입니다. 그래서 진행 표시와 함께 숨고(`PLAYER_GUARD`·연출 중) 잠깁니다(`inert`).
+      - 포인터는 누르고 있는 동안에만 `requestAnimationFrame`으로 스크롤합니다(`startHold`, 빠르기 `lib/eraRail`의 `holdScrollSpeed`·값 `config/era`의 `ERA_HOLD`). 떼기·취소·포인터 놓침·잠금(`locked`)에서 멈춥니다. 한 번에 구간을 건너뛰지 않습니다.
+      - 길게 눌러도 페이지가 밀리거나 문맥 메뉴가 뜨지 않게 단추는 `touch-action: none`이고 `contextmenu`를 막습니다.
+      - 키보드로 누를 때(`click`의 `detail` 0)만 `lib/era`의 `stepSegment`(이웃 구간의 시작)로 한 칸 옮기고, 그 길은 눈금 누르기와 같은 `jump`입니다.
+      - 터치의 스크롤 안내(`.era-hint`)는 그 단추 위(`--era-step-h`)에 섭니다. 단추 높이를 바꾸면 이 값도 고칩니다.
   - 출처 판
     - 출처·크레딧·레퍼런스는 질문 장면의 판이 아니라 `#references` 판(`components/ui/ReferencesPanel`, 글은 `app/page.tsx`의 정적 HTML, 레퍼런스 값은 `config/references.ts`)입니다.
-    - 판의 글은 방문자용이라 내부 이름(구간 번호·개발 단계 표기)을 쓰지 않고 "노이즈 장면", "미래(2026) 세계"처럼 적습니다.
+    - 판의 글은 방문자용이라 내부 이름(구간 번호·개발 단계 표기)을 쓰지 않고 "노이즈 장면", "2026 세계"처럼 적습니다.
     - 판 맨 아래의 "AI 모델 사용"은 `config/references.ts`의 `AI_MODELS`(`docs/model-use-cases.md`를 한 줄씩, 사용량 숫자 없음)입니다.
     - 이 해시와 같은 id의 요소를 두지 않습니다(브라우저가 그 자리로 스크롤하면 시기가 바뀜).
     - 레퍼런스의 YouTube 썸네일은 고치지 않고 i.ytimg.com에서 받아 영상 링크로만 쓰고, MMCA의 그림·로고, 원작 사진, 백남준의 영상, 디지몬의 공식 그림은 쓰지 않습니다.
@@ -82,6 +92,11 @@
     - 그래서 HUD나 터치 버튼 크기를 바꾸면 판과의 겹침을 다시 잽니다.
   - 조작 버튼과 장면 탭
     - 조작 버튼의 흐려짐·안내 숨김·세로 시야각 값은 `config/world.ts`의 `TOUCH_HUD`입니다.
+    - 터치의 한 줄 안내(`.hud-hint`)는 화면 아래 `--touch-bottom` 띠(조이스틱·버튼 줄 아래), 한 줄로 줄인 이름표(`.hud-target`) 바로 위입니다. 화면 가운데 높이에 두지 않습니다(탑·캐릭터를 가림).
+    - `--touch-bottom`은 두 값입니다. 처음 방문 고지(`YouTubeNotice`)가 보이는 동안 `html[data-yt-notice]`가 붙어 고지 위(7.25rem)로 올리고 한 줄 안내를 숨깁니다(겹침). 고지가 없으면 한 줄 안내 바로 위(4.6rem)입니다.
+      - 아래 띠에 새 요소를 넣거나 이름표·안내·고지 높이를 바꾸면 두 값을 다시 잽니다.
+      - 한 줄 안내는 `left: 50%`라 `width: max-content`를 두어야 한 줄로 섭니다(없으면 화면 폭의 반에서 접힘).
+    - 페이지 스크롤이 시기 조작이라 `html`·`body`는 `overscroll-behavior-y: none`입니다(맨 위에서 당겨서 새로고침 방지). 풀지 않습니다.
     - 터치의 장면 탭도 마우스와 같이 각 TV의 R3F `onClick`이 받습니다(따로 광선을 쏘는 길을 두지 않음).
     - 이 머신의 ego-browser 프로필은 휴대폰 흉내에서 CDP 입력 좌표(터치·마우스 모두)를 0.8배로 넣습니다.
     - 그래서 검증 스크립트는 보낸 좌표와 페이지가 받은 `clientX`를 먼저 맞춰 봅니다(이 차이 때문에 탭·클릭 판정을 고친 적이 있음).
@@ -89,3 +104,4 @@
     - 켜고 끄는 기능은 `config/features.ts`(`FEATURES.pasteUrl`: Feed URL)입니다.
     - `pasteUrl`은 값이 아니라 빌드 설정 `NEXT_PUBLIC_VIDEO_CHECK_URL`(영상 확인 Worker 주소, `lib/videoCheck`의 `normalizeCheckUrl`)이 있는지로 정해집니다.
     - 버튼(`▶ 영상 주소로 화면 바꾸기`)은 줌인한 TV의 조작 띠에만 있습니다.
+    - 그 TV에 지금 YouTube를 띄울 수 없으면(`youtubeGate`의 `selectPasteBlock`) 버튼을 끄고 옆에 까닭(`.hud-paste-note`)을 적습니다. YouTube 판정을 바꾸면 이 안내도 같은 판정을 따르는지 봅니다.

@@ -27,8 +27,8 @@ import { CHASSIS_SIZE } from "@/config/monitors";
 import { NOISE } from "@/config/noise";
 import { TOWER } from "@/config/tower";
 import { BOT, createCrowd, occupancy, prewarmSpot, setCrowdSize, stepCrowd, stepEmerging, waiting, type EmergeFn, type Spawn } from "@/lib/crowd";
-import { emergeDelay, emergePose, emergeScale } from "@/lib/screenBots";
-import { pathOf } from "./errorPlan";
+import { emergePose, emergeScale, queueEmerge } from "@/lib/screenBots";
+import { pathOf, planPath } from "./errorPlan";
 import { botVanishAt, escapeDawn, perchDrops, perchFall, perchStart, restingBox, shatterAt, stepOccupation, vanishScale, verticalHalf, type PerchItem } from "@/lib/escape";
 import { smooth, type Quat, type Vec3 } from "@/lib/quat";
 import { STATIC_TILE } from "@/lib/look";
@@ -152,17 +152,26 @@ function useNoiseDirector() {
 
 /**
  * 봇 id가 나오는 곳: 다섯째마다 하늘의 오류 화면, 나머지는 탑의 낮은 단 오류 화면(errorPlan의 pathOf, lib/screenBots).
- * 화면 면 안쪽에서 기다렸다가(emergeDelay) 밀고 나와 땅으로 내려옵니다. 큰 점프·?era=·동작 줄이기에서는 캐릭터 둘레에 바로 섭니다.
+ * 화면 면 안쪽에서 줄을 서 기다렸다가(queueEmerge, 1초에 기기별 rate마리) 밀고 나와 땅으로 내려옵니다. 탑 화면은 태어날 때
+ * 캐릭터에게 가까운 오류 화면이라, 탑 위에 있어도 곁에서 나와 뛰어내립니다. 큰 점프·?era=·동작 줄이기에서는 캐릭터 둘레에 바로 섭니다.
  */
 function spawnBot(id: number, burst: boolean, crowdSize: number): Spawn {
-  const path = burst || noiseSignals.reduced ? null : pathOf(id);
+  const path = burst || noiseSignals.reduced ? null : planPath(id, { x: playerBody.x, y: playerBody.y + EMERGE_EYE, z: playerBody.z });
   if (!path) {
     const spot = prewarmSpot(id, crowdSize, playerBody.x, playerBody.z);
     return { ...spot, y: 0, vx: 0, vy: 0, vz: 0, state: BOT.walking };
   }
   const [x, y, z] = path.from;
-  return { x, y, z, vx: 0, vy: 0, vz: 0, heading: path.heading, state: BOT.falling, age: -emergeDelay(id) };
+  const next = queueEmerge(emergeQueue.until, emergeQueue.clock, id, EMERGE_RATE);
+  emergeQueue.until = next.queue;
+  return { x, y, z, vx: 0, vy: 0, vz: 0, heading: path.heading, state: BOT.falling, age: -next.delay };
 }
+
+/** 나오는 줄: clock은 봇이 걷는 시간(stepCrowd·stepEmerging에 준 delta의 합), until은 다음 봇이 나올 수 있는 가장 이른 clock */
+const emergeQueue = { clock: 0, until: 0 };
+const EMERGE_RATE = NOISE.emerge.rate[NOISE_LEVEL];
+/** 가까운 화면을 잴 때 캐릭터 발에서 올린 높이(m, 눈높이쯤) */
+const EMERGE_EYE = 1.2;
 
 /** 봇 id의 나온 뒤 시각 → 자리(lib/screenBots의 emergePose) */
 const emerge: EmergeFn = (id, age, out) => {
@@ -275,6 +284,8 @@ function Bots() {
     const before = memo.current.progress;
     memo.current.progress = progress;
     const jump = before < 0 || progress < before || progress - before > NOISE.bots.jump;
+    // 되감거나 크게 뛰면 줄을 비움(다시 태어나는 봇이 지난 줄 뒤에서 기다리지 않게)
+    if (jump) emergeQueue.until = emergeQueue.clock;
     setCrowdSize(crowd, state.bots, (id, burst) => spawnBot(id, burst, state.bots), jump ? 0 : Number.POSITIVE_INFINITY);
     const escaping = useGridStore.getState().escape !== "idle";
     if (!state.quiet && !noiseSignals.reduced && !escaping) {
@@ -282,9 +293,11 @@ function Bots() {
       const vx = -Math.sin(followView.yaw);
       const vz = -Math.cos(followView.yaw);
       stepCrowd(crowd, { x: playerBody.x, z: playerBody.z, grounded: playerBody.y < 0.3, view: { x: vx, z: vz }, emerge }, delta);
+      emergeQueue.clock += Math.min(delta, 0.05);
     } else if (escaping && !noiseSignals.reduced) {
       // 탈출 중에도 화면에서 나오던 봇은 땅까지 내려옴(공중에 멈춰 있지 않게)
       stepEmerging(crowd, delta, emerge);
+      emergeQueue.clock += Math.min(delta, 0.05);
     }
     model.glow.emissiveIntensity = state.quiet ? 0.04 : 1.6;
     model.body.color.setScalar(state.quiet ? 0.45 : 1);

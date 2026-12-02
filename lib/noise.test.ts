@@ -43,7 +43,12 @@ test("봇 수는 일정 간격마다 두 배이고 기기 상한을 넘지 않�
   assert.equal(botCount(firstAt - 0.001, 640), 0);
   assert.equal(botCount(firstAt, 640), initial);
   assert.equal(botCount(firstAt + doubleEvery, 640), initial * 2);
-  assert.equal(botCount(firstAt + doubleEvery * 3 + 0.01, 640), initial * 8);
+  assert.equal(botCount(firstAt + doubleEvery * 3, 640), initial * 8);
+  // 계단이 아니라 연속으로 늘어남: 한 l 칸(0.002)에 늘어나는 수가 그때 수의 3% 남짓을 넘지 않음(한꺼번에 수백 마리가 태어나지 않음)
+  for (let l = firstAt; l < 1; l += 0.002) {
+    const now = botCount(l, 640);
+    assert.ok(botCount(l + 0.002, 640) - now <= Math.max(1, Math.ceil(now * 0.03)), `l ${l.toFixed(3)}`);
+  }
   assert.equal(botCount(1, 640), 640);
   assert.equal(botCount(1, 160), 160);
   for (let l = 0; l < 1; l += 0.01) assert.ok(botCount(l + 0.01, 640) >= botCount(l, 640), "앞으로 가면 줄지 않음");

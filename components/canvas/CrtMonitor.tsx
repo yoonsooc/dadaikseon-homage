@@ -4,6 +4,7 @@ import { RoundedBox } from "@react-three/drei";
 import { MathUtils, Vector3, type Fog, type Group, type Mesh, type MeshBasicMaterial, type Texture } from "three";
 import { CRT_DIMENSIONS as CRT, type MonitorConfig } from "@/config/monitors";
 import { TOWER } from "@/config/tower";
+import { fieldScreensDark } from "@/lib/escape";
 import { fogFade, glassStrength } from "@/lib/light";
 import { useGridStore } from "@/lib/store";
 import type { TvUnit } from "@/lib/tvs";
@@ -25,7 +26,7 @@ import { noiseSignals } from "./noiseSignals";
 import { TvScreen, type ScreenLook, type ScreenOsd } from "./TvScreen";
 import { STATIC_TILE } from "@/lib/look";
 import { substituteTile } from "@/lib/youtubePolicy";
-import { madeForKidsOf, useThumbnailsShown } from "./youtubeGate";
+import { madeForKidsOf, useFieldThumbnailsShown } from "./youtubeGate";
 
 const CHIN_Y = -OUTER_HEIGHT / 2 + CRT.bezelChin / 2;
 const SCREEN_GEOMETRY = createScreenGeometry();
@@ -53,7 +54,7 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
   const trim = useRef<Mesh>(null);
   const trimMaterial = useRef<MeshBasicMaterial>(null);
   const cover = useRef<Mesh>(null);
-  /** 7c 질문에 화면을 끄는 어두운 유리(DOM 화면 앞에도 놓여 썸네일을 가림) */
+  /** 7c 질문·탈출 중에 화면을 끄는 어두운 유리(DOM 화면 앞에도 놓여 썸네일을 가림). 탈출이 끝나면 걷힘 */
   const off = useRef<Mesh>(null);
 
   const focused = useGridStore((state) => state.focusedId === tv.id);
@@ -69,14 +70,15 @@ export function CrtMonitor({ tv, ducked, atlas, overlay, glass, onActivate }: Cr
   const dom = screen !== undefined && (focused || screen.kind === "youtube");
   const osd = useMemo<ScreenOsd>(() => ({ codeName: config.codeName, label: config.label }), [config]);
   // 효과가 걸리는 동안(7c 꺼짐 등) YouTube 화면 대신 보여 줄 우리 gradient 판
-  const thumbnails = useThumbnailsShown();
+  // 필드 TV는 탈출 결말이 끝난 뒤 다시 YouTube를 보여 줍니다(lib/youtubePolicy의 fieldMayShowThumbnail).
+  const thumbnails = useFieldThumbnailsShown();
   const substitute = useMemo<ScreenLook | undefined>(() => {
     const tile = substituteTile(tv.id, atlas.tileIds.filter((id) => id !== STATIC_TILE));
     return tile ? { tile, flipX: false, flipY: false, tint: null } : undefined;
   }, [tv.id, atlas]);
 
   useFrame(({ camera, scene }, delta) => {
-    if (off.current) off.current.visible = noiseSignals.state.quiet;
+    if (off.current) off.current.visible = fieldScreensDark(noiseSignals.state.quiet, useGridStore.getState().escape);
     // 시야를 막는 TV는 제자리에서 줄어들어 사라졌다가, 초점이 풀리면 돌아옵니다.
     // 화면 DOM도 같은 행렬을 따르므로 함께 줄어듭니다.
     const body = presence.current;

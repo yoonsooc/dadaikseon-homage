@@ -6,7 +6,7 @@
 
 - **봇 점령 잠금**(스토어 `occupied`)은 연출 잠금(`canControl`)과 따로입니다.
   - 이동·점프·깨기를 막는 쪽은 `canWalk`(둘 다)를 보고, 시점·C·스크롤은 막지 않습니다.
-  - 잠금은 노이즈 장면 앞(< 0.70)으로 되감거나 미래 전환·탈출이 시작될 때만 풀립니다(`lib/escape`의 `stepOccupation`).
+  - 잠금은 노이즈 장면 앞(< 0.70)으로 되감거나 2026 전환·탈출이 시작될 때만 풀립니다(`lib/escape`의 `stepOccupation`).
 
 ## 노이즈 장면과 질문 장면
 
@@ -38,7 +38,10 @@
     - 오류 그림은 노이즈 장면(≥ 0.70, `mayShowThumbnail`이 false)에만 나오므로 YouTube 그림 위에 얹히지 않습니다.
     - 오류 그림에 YouTube의 표지(빨간 둥근 네모의 재생 단추·로고·글꼴·배치·그쪽 오류 문구)를 쓰지 않습니다.
   - 봇이 나오는 곳과 길
-    - 봇이 나오는 곳과 길, 기다림은 봇 번호만의 함수입니다(`botSource`·`towerPath`·`skyPath`·`emergeDelay`).
+    - 하늘의 나오는 곳과 길은 봇 번호만의 함수입니다(`botSource`·`skyPath`).
+    - 탑의 나오는 곳은 태어날 때 캐릭터에게 가까운 오류 화면입니다(`botSourceNear`, `errorPlan`의 `planPath`가 태어날 때마다 다시 정함). 길은 `towerPath`입니다.
+    - 기다림은 나오는 줄(`queueEmerge`, 1초에 기기별 `NOISE.emerge.rate`마리)이라 한꺼번에 태어나도 하나씩 나옵니다. 되감거나 크게 뛰면 줄을 비웁니다.
+    - 봇 수는 l을 따라 한 마리씩 이어서 늘어납니다(`botCount`, 계단처럼 한 번에 두 배가 되지 않음).
     - 길 위의 자리는 나온 뒤의 시각 age만의 함수(`emergePose`)입니다.
     - 그래서 무리는 `BOT.falling` + `crowd.age`로 길을 따르다 땅에서 `walking`이 됩니다(`stepCrowd`의 `emerge`, 탈출 중에는 `stepEmerging`).
     - age < 0(기다림)인 봇은 그리지 않습니다.
@@ -52,7 +55,7 @@
     - 금이 번진 화면은 `TowerNoise`가 0.1초마다 다시 구하고 스토어의 화면 상태는 건드리지 않습니다.
   - 탈출 연출
     - 탈출은 연출 시작부터의 시각 E만의 함수(`lib/escape`)입니다.
-    - 미래 전환처럼 스토어 `escape`(`idle` → `running` → `done`)로 스크롤과 조작을 잠그고 `EraScroll`·`ShiftSkip`이 같은 레터박스·건너뛰기를 씁니다.
+    - 2026 전환처럼 스토어 `escape`(`idle` → `running` → `done`)로 스크롤과 조작을 잠그고 `EraScroll`·`ShiftSkip`이 같은 레터박스·건너뛰기를 씁니다.
     - 끝나면 스크롤을 질문 장면(`ESCAPE.settle`)으로 옮깁니다.
     - 노이즈 장면 앞(< 0.70)으로 되감으면 `Escape`가 깬 화면과 무너진 더미, 사라진 봇(`restoreBots`), Rapier 몸을 모두 지웁니다.
     - 캐릭터는 암전 한가운데(`escapeCutAt`)에서만 옮깁니다.
@@ -66,7 +69,7 @@
     - 더미의 몸·화면을 바꾸면 바뀌는 순간(`towerDownAt`)의 모습이 탑과 같은지 `lib/escape.test.ts`가 먼저 확인합니다.
   - 쓰러진 것의 충돌체
     - 쓰러진 것(넘친 TV, 무너진 TV·판)은 `fallenColliders`에 쌓습니다.
-    - 그중 캐릭터 둘레 10m 안의 것만 `activeWorld`의 `refreshFallen`이 미래 세계의 충돌체에 붙입니다(Player가 매 프레임 부름).
+    - 그중 캐릭터 둘레 10m 안의 것만 `activeWorld`의 `refreshFallen`이 2026 세계의 충돌체에 붙입니다(Player가 매 프레임 부름).
     - 탑이 무너지면(`towerDown`) 탑의 원기둥·디딤돌 충돌체와 탑 TV의 C 대상을 빼고 받침의 단(디딤 턱)은 남깁니다(`collapsedColliders`).
   - 얹혀 쉬던 것
     - 노이즈 장면의 블록과 넘친 TV 가운데 탑의 단·턱에 얹혀 쉬던 것은 내려앉을 높이를 `lib/escape`의 `perchDrops`로 한 번 구합니다.
@@ -80,7 +83,7 @@
     - `SceneRoot`가 조명과 환경맵 세기, 안개를 그 시각의 값에서 `ESCAPE.dawn`(절대값)으로 섞고 배경은 `SceneLoader`의 `.escape-dawn` 층입니다.
     - 그래서 끊은 뒤의 정적에는 질문 장면의 어두움(`NOISE.quiet.light`)을 곱하지 않습니다.
     - 조명을 바꾸는 새 연출도 물체마다 빛을 더하지 말고 이 길(`eraLight`)로 겁니다.
-    - 질문 장면에서 꺼진 미래 하늘 스크린은 새벽이 `ESCAPE.dawn.skyHide`만큼 밝아지면 숨습니다(`skyScreensShown`).
+    - 질문 장면에서 꺼진 2026 하늘 스크린은 새벽이 `ESCAPE.dawn.skyHide`만큼 밝아지면 숨습니다(`skyScreensShown`).
   - 탈출 시간표
     - 탈출 시간표는 물러나는 카메라를 위해 15.5초로 늘었습니다.
     - 카메라는 가장 빠를 때도 초속 12m 아래이고 테스트가 이를 지킵니다.

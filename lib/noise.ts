@@ -49,8 +49,9 @@ const ramp = (l: number, start: number, length: number) => smooth((l - start) / 
 /** ① 봇 수: firstAt에 initial, doubleEvery마다 두 배, 상한 cap */
 export function botCount(l: number, cap: number, config = NOISE.bots): number {
   if (l < config.firstAt) return 0;
-  const doublings = Math.floor((l - config.firstAt) / config.doubleEvery + 1e-9);
-  return Math.min(cap, config.initial * 2 ** Math.min(doublings, 30));
+  // 연속으로 늘어남(계단처럼 한 번에 두 배가 되면 수백 마리가 한꺼번에 태어남)
+  const doublings = Math.min((l - config.firstAt) / config.doubleEvery, 30);
+  return Math.min(cap, Math.floor(config.initial * 2 ** doublings + 1e-9));
 }
 
 /** ① 스팸 블록 i(0부터)가 태어나는 l */

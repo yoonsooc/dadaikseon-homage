@@ -131,6 +131,14 @@ export function skyScreensShown(dawn: number, config = ESCAPE): boolean {
 }
 
 /**
+ * 필드 TV 앞에 어두운 유리(꺼진 화면)를 놓을지. 7c 질문과 탈출 중에는 꺼지고(quiet), 탈출 결말이 끝나면(escape "done")
+ * 다시 켜집니다. 그때부터 필드 TV는 YouTube를 다시 보여 주므로(lib/youtubePolicy의 fieldMayShowThumbnail) 그 앞에 아무것도 두지 않습니다.
+ */
+export function fieldScreensDark(quiet: boolean, escape: string): boolean {
+  return quiet && escape !== "done";
+}
+
+/**
  * 무너진 더미의 화면이 탑의 금 간 화면(바뀌는 순간과 같은 그림·색)에서 깨진 유리의 색과 남은 빛으로 섞이는 몫(0~1).
  * 무너지기 시작(collapse[0])부터 dawn.glass.fadeIn초에 걸쳐 단조롭게 오르므로 깜빡이지 않습니다
  */
@@ -477,6 +485,115 @@ export function tierSink(i: number, count: number, e: number, config = ESCAPE): 
   const span = b - a;
   const start = a + span * 0.6 * (1 - i / Math.max(1, count - 1));
   return smooth((e - start) / (span * 0.4));
+}
+
+// ---------- 안테나가 쓰러지는 모습 ----------
+
+/** 안테나의 자세: 밑동의 높이(축 위)와 쓰러진 방향으로 기운 각(rad, 0 = 똑바로) */
+export interface AntennaPose {
+  base: number;
+  tilt: number;
+}
+
+/** 미리 계산한 안테나의 자세 표(antennaFall): start부터 step 간격 */
+export interface AntennaFall {
+  start: number;
+  step: number;
+  base: Float64Array;
+  tilt: Float64Array;
+}
+
+/** 축 위 밑동 높이 base, 기운 각 tilt인 길이 length 막대가 판 더미(ground)를 뚫지 않는지(막대 위 여러 점을 봄) */
+export function antennaClear(base: number, tilt: number, length: number, ground: (r: number) => number): boolean {
+  for (let k = 0.1; k <= 1.0001; k += 0.05) {
+    const r = Math.abs(Math.sin(tilt)) * length * k;
+    if (base + Math.cos(tilt) * length * k < ground(r)) return false;
+  }
+  return true;
+}
+
+/** 안테나가 눕는 판 더미의 높이: 주저앉은 판 높이, 맨 위 판 밖은 무너진 TV 더미만큼(pile) 더 높음 */
+export function antennaGround(tiers: readonly TierLike[], config = ESCAPE): (r: number) => number {
+  const topRadius = tiers[tiers.length - 1]?.outerRadius ?? 0;
+  return (r) => plateHeightAt(r, tiers, config) + (r > topRadius ? config.antennaFall.pile : 0);
+}
+
+/**
+ * 무너질 때 안테나가 쓰러지는 자세를 처음 한 번 계산합니다(물리 엔진 없이, 결정적이라 되감기·건너뛰기·동작 줄이기에서 같은 자세).
+ * - 받쳐 있는 동안(지금 가장 높은 단의 윗면 위, 또는 판 위에 내려앉은 뒤): 밑동을 축으로 넘어지는 막대 θ'' = (3g/2L)·sin θ. g는 받침이 내려가는 가속만큼 줄어듭니다.
+ * - 받침이 중력보다 빨리 빠지면 밑동이 떨어져 자유 낙하하고, 그동안 기우는 빠르기는 그대로입니다(받침이 없으면 돌림힘도 없음).
+ * - 판 더미(antennaGround)에 닿으면 bounce 몫으로 한 번 튕기고, 느려지면 닿은 각에 멈춥니다.
+ */
+export function antennaFall(tiers: readonly TierLike[], length: number, config = ESCAPE): AntennaFall {
+  const g = 9.81;
+  const { lean, spin, bounce, step } = config.antennaFall;
+  const last = tiers.length - 1;
+  const top = tiers[last].yMax;
+  const rest = plateTop(last, tiers, config);
+  // 받침: 지금 가장 높은 단의 윗면(단은 위에서부터 주저앉으므로, 떨어지던 안테나는 아직 서 있는 아래 단에 얹혀 함께 내려옴)
+  const support = (e: number) =>
+    tiers.reduce((high, tier, i) => Math.max(high, tier.yMax + (plateTop(i, tiers, config) - tier.yMax) * tierSink(i, tiers.length, e, config)), rest);
+  const ground = antennaGround(tiers, config);
+  const start = config.collapse[0];
+  const n = Math.ceil((config.seconds - start) / step) + 1;
+  const base = new Float64Array(n);
+  const tilt = new Float64Array(n);
+  let y = top;
+  let vy = 0;
+  let th: number = lean;
+  let w: number = spin;
+  let still = false;
+  for (let i = 0; i < n; i++) {
+    base[i] = y;
+    tilt[i] = th;
+    const e = start + i * step;
+    // 밑동: 받침을 따라가되 받침이 자유 낙하보다 빨리 빠지면 떨어짐. 판(rest) 아래로는 가지 않음
+    const free = y + vy * step - 0.5 * g * step * step;
+    const s = support(e + step);
+    const riding = s >= free;
+    let next = riding ? Math.min(y, s) : free;
+    let nextVy = riding ? (next - y) / step : vy - g * step;
+    if (next <= rest) {
+      next = rest;
+      nextVy = 0;
+    }
+    const supported = riding || next <= rest;
+    const accel = (nextVy - vy) / step;
+    y = next;
+    vy = nextVy;
+    if (still) continue;
+    // 밑동이 내려가며 기운 막대 끝이 더미에 닿으면 끝이 더미에 얹혀 덜 기울어짐(뚫지 않게)
+    if (!antennaClear(y, th, length, ground)) {
+      while (th > 0 && !antennaClear(y, th, length, ground)) th = Math.max(0, th - 0.002);
+      w = Math.min(0, w);
+    }
+    // 기울기: 받쳐 있으면 넘어지는 막대(받침이 내려가는 가속만큼 g가 줄고, 내려앉는 충격만큼 늘어남), 떠 있으면 그대로
+    if (supported) {
+      const gEff = Math.min(3 * g, Math.max(0, g + accel));
+      w += ((3 * gEff) / (2 * length)) * Math.sin(th) * step;
+    }
+    const nextTh = th + w * step;
+    if (antennaClear(y, nextTh, length, ground)) {
+      th = nextTh;
+    } else if (Math.abs(w) * bounce > 0.25) {
+      w = -w * bounce;
+    } else {
+      w = 0;
+      still = y <= rest;
+    }
+  }
+  return { start, step, base, tilt };
+}
+
+/** 시각 e의 안테나 자세(표 사이는 선형 보간). 무너지기 전은 똑바로 선 맨 위, 표 끝 뒤는 마지막 자세 */
+export function antennaPoseAt(fall: AntennaFall, e: number): AntennaPose {
+  const n = fall.base.length;
+  const x = (e - fall.start) / fall.step;
+  if (!(x > 0)) return { base: fall.base[0], tilt: 0 };
+  if (x >= n - 1) return { base: fall.base[n - 1], tilt: fall.tilt[n - 1] };
+  const i = Math.floor(x);
+  const k = x - i;
+  return { base: fall.base[i] + (fall.base[i + 1] - fall.base[i]) * k, tilt: fall.tilt[i] + (fall.tilt[i + 1] - fall.tilt[i]) * k };
 }
 
 /** 주저앉은 단의 걷기 충돌체: 판 두께만큼 겹친 원기둥 */
@@ -899,6 +1016,31 @@ export function guideSpot(player: { x: number; y: number; z: number }, entrance:
   const uz = dz / d;
   // 길에서 옆으로 비켜 서(side) 추적 카메라에서 캐릭터에 가리지 않게
   return { x: player.x + ux * config.distance - uz * config.side, z: player.z + uz * config.distance + ux * config.side, yaw: Math.atan2(ux, uz) };
+}
+
+/**
+ * 2026(7a, 노이즈 전)에 GUIDE가 서는 자리: 캐릭터에서 탑 축 쪽으로 ahead, 탑을 볼 때 왼쪽으로 side. 캐릭터를 마주 봅니다.
+ * 시점이 아니라 캐릭터와 축으로만 정해 시점을 돌려도 GUIDE가 캐릭터 둘레를 돌지 않습니다. 탑 안이면 outsideTower로 밀어 냅니다.
+ */
+export function greetSpot(player: { x: number; z: number }, config: { ahead: number; side: number } = GUIDE.greet): { x: number; z: number; yaw: number } {
+  const r = Math.hypot(player.x, player.z);
+  // 축 쪽(앞)과 그 왼쪽. 축 위에 서 있으면 −z를 앞으로 봅니다.
+  const fx = r > 1e-6 ? -player.x / r : 0;
+  const fz = r > 1e-6 ? -player.z / r : -1;
+  const x = player.x + fx * config.ahead + fz * config.side;
+  const z = player.z + fz * config.ahead - fx * config.side;
+  return { x, z, yaw: Math.atan2(player.x - x, player.z - z) };
+}
+
+/**
+ * 자리가 탑(축에서 clear m) 안이면 같은 방위로 clear까지 밀어 냅니다. 바라보는 방향(yaw)은 그대로입니다.
+ * GUIDE가 탑 밑동 바로 앞에 선 캐릭터 곁으로 올 때 탑 속에 묻히지 않게 합니다(clear는 lib/morph의 pushFromTower와 같은 거리).
+ */
+export function outsideTower<T extends { x: number; z: number }>(spot: T, clear: number): T {
+  const r = Math.hypot(spot.x, spot.z);
+  if (r >= clear) return spot;
+  const angle = r > 1e-6 ? Math.atan2(spot.x, spot.z) : 0;
+  return { ...spot, x: Math.sin(angle) * clear, z: Math.cos(angle) * clear };
 }
 
 /** NPC에게 말을 걸었을 때의 한 줄 */

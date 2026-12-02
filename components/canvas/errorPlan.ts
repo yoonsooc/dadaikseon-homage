@@ -1,7 +1,7 @@
 import { NOISE } from "@/config/noise";
 import { SKY } from "@/config/sky";
 import { skyScreenLayout } from "@/lib/sky";
-import { botSource, errorSchedule, errorVariant, fromSky, skyPath, towerPath, type EmergePath, type ErrorSchedule, type ScreenAnchor } from "@/lib/screenBots";
+import { botSource, botSourceNear, errorSchedule, errorVariant, fromSky, skyPath, towerPath, type EmergePath, type ErrorSchedule, type ScreenAnchor } from "@/lib/screenBots";
 import { TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
 import { SCREEN_POINTS } from "./towerParts";
 
@@ -10,10 +10,10 @@ import { SCREEN_POINTS } from "./towerParts";
 
 const SALT = { tower: 101, sky: 202, towerVariant: 11, skyVariant: 23 };
 
-/** 봇이 나올 수 있는 탑 화면: 낮은 단의 보통 TV(계단으로 밀려 나오지 않은 것) */
+/** 봇이 나올 수 있는 탑 화면: 모든 단의 보통 TV(계단으로 밀려 나오지 않은 것, 큰 TV가 아닌 것) */
 const TOWER_SPAWN = TOWER_TVS.map((tv) => {
   const unit = tv.tower;
-  return !!unit && unit.tier <= NOISE.emerge.towerTiers && unit.pushed === 0 && unit.size === 1;
+  return !!unit && unit.pushed === 0 && unit.size === 1;
 });
 export const TOWER_ERRORS: ErrorSchedule = errorSchedule(TOWER_SPAWN, NOISE.errors.tower, SALT.tower);
 export const TOWER_VARIANT = TOWER_TVS.map((_, i) => errorVariant(i, SALT.towerVariant));
@@ -43,10 +43,11 @@ const BASE_RADIUS = TOWER_TIERS[0].outerRadius;
 
 const PATHS: Array<EmergePath | null | undefined> = [];
 
-/** 봇 id의 길(고정, 처음 부를 때 한 번 구함). 나올 화면이 없으면 null */
-export function pathOf(id: number): EmergePath | null {
-  const known = PATHS[id];
-  if (known !== undefined) return known;
+/**
+ * 봇 id가 태어날 때 길을 정합니다. 탑 화면은 그때 캐릭터(at, 눈높이쯤)에게 가까운 오류 화면이라 태어날 때마다 다시 구합니다.
+ * 나올 화면이 없으면 null
+ */
+export function planPath(id: number, at: { x: number; y: number; z: number }): EmergePath | null {
   let path: EmergePath | null = null;
   if (fromSky(id)) {
     const s = botSource(id, SKY_ERRORS);
@@ -57,9 +58,15 @@ export function pathOf(id: number): EmergePath | null {
       path = skyPath({ x: x + nx * 0.1, y: y + ny * 0.1, z: z + nz * 0.1, nx, ny, nz }, screen.width, screen.height, id);
     }
   } else {
-    const t = botSource(id, TOWER_ERRORS);
+    const t = botSourceNear(id, TOWER_ERRORS, TOWER_ANCHORS, at);
     if (t >= 0) path = towerPath(TOWER_ANCHORS[t], id, BASE_RADIUS);
   }
   PATHS[id] = path;
   return path;
+}
+
+/** 봇 id의 길(planPath가 정한 것). 아직 정하지 않았으면 탑 밑동 쪽에서 정합니다 */
+export function pathOf(id: number): EmergePath | null {
+  const known = PATHS[id];
+  return known !== undefined ? known : planPath(id, { x: 0, y: 0, z: BASE_RADIUS });
 }

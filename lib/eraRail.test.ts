@@ -1,8 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { eraMarkers } from "./era.ts";
+import { ERA_HOLD, ERA_SCROLL_SCREENS } from "../config/era.ts";
+import { eraMarkers, eraSpans } from "./era.ts";
 import {
   SCROLL_HINT,
+  holdScrollSpeed,
   SCROLL_HINT_STORAGE_KEY,
   initialScrollHint,
   railState,
@@ -120,4 +122,28 @@ test("스크롤 안내의 기억: localStorage를 try/catch로 감싸 막혀 있
     }),
     false,
   );
+});
+
+test("▲▼ 누르고 있기: 천천히 시작해 고르게 빨라지고 상한에 머묾. 처음 1초는 한 구간보다 덜 움직이고, 끝까지는 15초 안", () => {
+  assert.equal(holdScrollSpeed(0, ERA_HOLD), ERA_HOLD.startSpeed);
+  assert.equal(holdScrollSpeed(-1, ERA_HOLD), ERA_HOLD.startSpeed);
+  assert.equal(holdScrollSpeed(Number.NaN, ERA_HOLD), ERA_HOLD.startSpeed);
+  assert.equal(holdScrollSpeed(ERA_HOLD.rampSeconds * 3, ERA_HOLD), ERA_HOLD.maxSpeed);
+  let last = 0;
+  for (let t = 0; t <= 5; t += 0.05) {
+    const speed = holdScrollSpeed(t, ERA_HOLD);
+    assert.ok(speed >= last - 1e-12);
+    last = speed;
+  }
+  // 누른 시간에 따라 움직인 거리(화면 높이)
+  const travel = (seconds: number) => {
+    let screens = 0;
+    for (let t = 0; t < seconds; t += 0.001) screens += holdScrollSpeed(t, ERA_HOLD) * 0.001;
+    return screens;
+  };
+  const average = ERA_SCROLL_SCREENS / eraSpans().length;
+  assert.ok(travel(1) < average, `처음 1초 ${travel(1).toFixed(2)}화면, 평균 구간 ${average.toFixed(2)}화면`);
+  let seconds = 0;
+  while (travel(seconds) < ERA_SCROLL_SCREENS) seconds += 0.25;
+  assert.ok(seconds <= 15, `끝까지 ${seconds}초`);
 });

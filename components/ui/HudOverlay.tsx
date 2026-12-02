@@ -21,8 +21,9 @@ import { ContextHint, LockBanner, Onboarding, useGuideWords, useTouch } from "./
 import { TouchControls } from "./TouchControls";
 import { GuideArrow } from "./GuideArrow";
 import { FocusedYouTube, LegalLinks, YouTubeNotice } from "./YouTubeLegal";
-import { selectThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
+import { selectPasteBlock, selectThumbnailsShown, selectTvThumbnailsShown, usePlayerCover } from "@/components/canvas/youtubeGate";
 import { UrlInputModal } from "./UrlInputModal";
+import { JumpIcon, LookIcon, RunIcon, TurnIcon } from "./KeyIcons";
 import { FEATURES } from "@/config/features";
 import { hudPlacement, type HudPlacement, type HudSlot } from "@/lib/touchHud";
 
@@ -184,16 +185,28 @@ export function HudOverlay({ trends }: HudOverlayProps) {
     : locked
       ? "Locked — TV 조작 잠금"
       : nearby
-        ? `Zoom in — ${nearby.kind === "tower" ? nearby.codeName : nearby.label}`
+        ? `Zoom In — ${nearby.kind === "tower" ? nearby.codeName : nearby.label}`
         : blocked
           ? "Broken — 고장 난 화면"
-          : "Zoom in at a screen";
+          : "Zoom In at a Screen";
   const targetScreen = useGridStore((state) => (target ? state.screens[target.id] : undefined));
   // YouTube 썸네일이 실제로 보이는 때만 이름표에 영상 제목을 적음(캡처 모드·홀 시기·효과 구간에는 우리 그림이 보임)
-  const youtubeShown = useGridStore((state) => state.era.progress >= FUTURE_START && selectThumbnailsShown(state));
+  const youtubeShown = useGridStore((state) => state.era.progress >= FUTURE_START && target !== undefined && selectTvThumbnailsShown(state, target.kind));
   const focusedOff = useGridStore((state) => (focusedId ? state.screens[focusedId]?.kind === "off" : false));
   // Feed URL의 대상: 버튼이 줌인한 TV의 조작 띠에만 있어 늘 그 TV입니다(nearby·고르기는 대화상자가 따로 열릴 때를 위해 남김).
   const feedTarget = focused ?? nearby ?? null;
+  // 줌인한 TV에 지금 YouTube를 띄울 수 없으면(노이즈 장면부터, 필드 TV는 탈출이 끝나기 전까지) 영상 주소 버튼을 끄고 까닭을 적음
+  const pasteBlocked = useGridStore((state) => (focused ? selectPasteBlock(state, focused.kind) : null));
+  const pasteNote =
+    pasteBlocked === "capture"
+      ? "캡처 모드에서는 YouTube 영상을 띄우지 않습니다"
+      : pasteBlocked === "stale"
+        ? "영상 목록이 오래되어 지금은 YouTube 영상을 띄우지 않습니다"
+        : pasteBlocked === "effects"
+          ? focused?.kind === "field"
+            ? "노이즈 구간부터는 YouTube 영상을 띄우지 않습니다 · 이전 시기로 올라가거나 안테나의 신호를 끊으면 바꿀 수 있습니다"
+            : "노이즈 구간부터는 YouTube 영상을 띄우지 않습니다 · 이전 시기로 올라가면 바꿀 수 있습니다"
+          : null;
 
   useEffect(() => {
     const saved = readHudPrefs(localStore);
@@ -445,7 +458,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
         >
           <section>
             <h2>Monitors</h2>
-            {!future && <p className="hud-menu-note">미래 시기(스크롤 끝)에서 열립니다</p>}
+            {!future && <p className="hud-menu-note">2026 시기(스크롤 끝)에서 열립니다</p>}
             <ul>
               {FIELD_TVS.map((tv) => (
                 <li key={tv.id}>
@@ -533,22 +546,33 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               <kbd>A</kbd>
               <kbd>S</kbd>
               <kbd>D</kbd>
+              {/* 방향키도 같은 이동(lib/input). 키캡 넷을 따로 그리면 띠가 약 6rem 길어져 한 키캡에 모읍니다. */}
+              <span className="hud-keys-or" aria-hidden="true">
+                /
+              </span>
+              <kbd className="hud-keys-arrows" title="방향키" aria-label="방향키">
+                ←↑↓→
+              </kbd>
               <span>Move</span>
             </li>
             {/* 시점: Q/E는 좌우, R/F는 위아래. A/D는 시점을 돌리지 않습니다. */}
-            <li>
+            {/* 동작은 그림(components/ui/KeyIcons)으로. 낭독용 글자와 툴팁을 함께 둡니다. */}
+            <li title="좌우로 돌기">
               <kbd>Q</kbd>
               <kbd>E</kbd>
-              <span>Turn</span>
+              <TurnIcon />
+              <span className="sr-only">Turn — 좌우로 돌기</span>
             </li>
-            <li>
+            <li title="위아래로 보기">
               <kbd>R</kbd>
               <kbd>F</kbd>
-              <span>Look</span>
+              <LookIcon />
+              <span className="sr-only">Look — 위아래로 보기</span>
             </li>
-            <li>
+            <li title="달리기">
               <kbd>Shift</kbd>
-              <span>Run</span>
+              <RunIcon />
+              <span className="sr-only">Run — 달리기</span>
             </li>
             {/* 휠(과 PageUp/PageDown)은 페이지 스크롤이고, 스크롤은 시기만 바꿉니다(카메라는 움직이지 않음). */}
             <li title="휠이나 PageUp·PageDown으로 시기를 바꿉니다">
@@ -559,8 +583,9 @@ export function HudOverlay({ trends }: HudOverlayProps) {
             {/* 타워는 밀려 나온 TV(디딤돌)를 더블점프로 밟고 오릅니다. 띠를 늘리지 않게 설명은 툴팁과 낭독용 글자로만 둡니다. */}
             <li title="더블점프. 타워에서 밀려 나온 TV를 밟고 오릅니다">
               <kbd>Space</kbd>
-              <span>Jump ×2</span>
-              <span className="sr-only"> — 타워에서 밀려 나온 TV를 밟고 오릅니다</span>
+              <JumpIcon />
+              <span className="hud-key-count" aria-hidden="true">×2</span>
+              <span className="sr-only">Jump ×2 — 더블점프, 타워에서 밀려 나온 TV를 밟고 오릅니다</span>
             </li>
             {/* NPC 앞에서는 말 걸기, TV 앞에서는 줌인. 잠긴 동안에는 TV 앞에서도 켜지지 않습니다. */}
             <li
@@ -570,20 +595,17 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               <kbd>C</kbd>
               <span>{interactHint}</span>
             </li>
-            {/* 보이는 버튼이 없는 키: TV 빠른 목록 M, 상태 정보 I. 키 안내가 그 도움말을 겸합니다. */}
-            <li title="TV 빠른 목록 열기·닫기 (3D 조작 없이 TV로)">
-              <kbd>M</kbd>
-              <span>TV list</span>
-            </li>
+            {/* 보이는 버튼이 없는 키: 상태 정보 I. TV 빠른 목록 M은 기능만 두고 키 안내에서는 뺐습니다(사용자 결정). */}
             <li title="상태 정보 보기·숨기기">
               <kbd>I</kbd>
               <span>Status</span>
             </li>
             {/* 깨기: 7b·7c에서 탑 화면 앞이나 안테나에서 X를 길게(깨기 0.9초, 끊기 1.5초: lib/escape의 holdSecondsFor). 대상이 없으면 흐리게 */}
-            {future && (
-              <li data-active={breakable && !occupied ? "true" : undefined} title="길게 눌러 깨기. 안테나에서는 신호 끊기">
+            {/* 대상(탑 화면·안테나 차단기)이 있을 때만 보입니다. 늘 띄우면 눌러도 아무 일이 없는 키처럼 보였습니다. */}
+            {future && breakable && (
+              <li data-active={!occupied ? "true" : undefined} title="길게 눌러 깨기. 안테나에서는 신호 끊기">
                 <kbd>X</kbd>
-                <span>{breakable === "antenna" ? "Hold — 신호 끊기" : breakable ? "Hold — 깨기" : "Hold — Break"}</span>
+                <span>{breakable === "antenna" ? "Hold — 신호 끊기" : "Hold — 깨기"}</span>
               </li>
             )}
           </ul>
@@ -611,11 +633,18 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               type="button"
               className={`hud-plate hud-button px-3 py-2 ${FEED_BAR}`}
               aria-haspopup="dialog"
-              disabled={locked}
+              aria-describedby={pasteNote ? "hud-paste-note" : undefined}
+              disabled={locked || pasteBlocked !== null}
               onClick={() => setUrlModalOpen(true)}
             >
               ▶ 영상 주소로 화면 바꾸기
             </button>
+          )}
+          {/* 버튼이 꺼진 까닭. 지금은 바꿔도 우리 그림만 보여 버그처럼 보이므로 글자로 알립니다(플레이어가 없는 동안이라 가리지 않음). */}
+          {focused && FEED_BAR !== null && pasteNote && (
+            <p id="hud-paste-note" className="hud-plate hud-paste-note px-3 py-2" role="status">
+              {pasteNote}
+            </p>
           )}
           {/* 키 안내 켜고 끄기(K). 걷는 동안 데스크톱에서만 보입니다(터치 기기에는 키 안내가 없음). */}
           {!focusedId && (

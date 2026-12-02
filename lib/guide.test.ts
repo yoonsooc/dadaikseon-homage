@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GUIDE_LINES, GUIDE_MARK } from "../config/guide.ts";
-import { advanceTalk, beamLevel, edgeArrow, guideTopic, markerShown, pointsAtCut, speechMs, type GuideContext, type MarkerContext } from "./guide.ts";
+import { advanceTalk, beamLevel, edgeArrow, freshTalk, guideTopic, markerShown, moreLines, pointsAtCut, speechMs, type GuideContext, type MarkerContext } from "./guide.ts";
 
 const BASE: GuideContext = { future: true, noise: false, quiet: false, escape: "idle", sentinel: false, occupied: false, broke: false, atAntenna: false };
 
@@ -119,4 +119,28 @@ test("말풍선은 긴 줄일수록 오래(최소 floor) 떠 있다", () => {
   assert.equal(speechMs("네", 2600), 2600);
   const long = GUIDE_LINES.first[1].text;
   assert.ok(speechMs(long, 2600) > 2600 && speechMs(long, 2600) < 8000);
+});
+
+test("계속 표시: 그 묶음에 다음 줄이 남았을 때만, 마지막 줄(되풀이)에서는 사라짐", () => {
+  let progress = {};
+  const shown: boolean[] = [];
+  for (let k = 0; k < GUIDE_LINES.first.length + 1; k++) {
+    const step = advanceTalk(progress, "first");
+    progress = step.progress;
+    shown.push(moreLines(step.topic, step.index));
+  }
+  assert.deepEqual(shown, [...GUIDE_LINES.first.map((_, i) => i < GUIDE_LINES.first.length - 1), false]);
+  // 한 줄짜리 묶음은 처음부터 표시 없음
+  assert.equal(moreLines("sentinel", 0), GUIDE_LINES.sentinel.length > 1);
+  assert.equal(moreLines(null, 0), false);
+  assert.equal(moreLines("first", -1), false);
+});
+
+test("머리 위 C 표시: 지금 묶음을 아직 한 줄도 듣지 않았을 때만", () => {
+  assert.equal(freshTalk({}, "first"), true);
+  const step = advanceTalk({}, "first");
+  assert.equal(freshTalk(step.progress, "first"), false, "한 줄 들으면 사라짐");
+  // 시기가 바뀌어 묶음이 바뀌면 다시 뜸
+  assert.equal(freshTalk(step.progress, "beforeBreak"), true);
+  assert.equal(freshTalk(step.progress, null), false, "홀 시기(할 말 없음)");
 });

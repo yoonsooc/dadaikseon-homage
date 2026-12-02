@@ -22,8 +22,8 @@ import { towerTiers } from "./tower.ts";
 const DEGREES = Math.PI / 180;
 /** 캐릭터 모형의 머리 끝(1.025m)에 걸을 때의 출렁임을 더한 높이 */
 const HEAD_TOP = 1.05;
-/** 넓은 화면과, 추적 카메라가 가장 멀리 물러나는 세로 화면(components/canvas/focus.ts의 FOLLOW_MAX_PULLBACK) */
-const PULLBACKS = [1, 1.5];
+/** 넓은 화면과, 추적 카메라가 가장 멀리 물러나는 세로 화면(FOLLOW_CAMERA.maxPullback) */
+const PULLBACKS = [1, FOLLOW_CAMERA.maxPullback];
 
 // 필드 TV 묶음의 가운데 TV와, 받침 둘레의 걷는 길에서 그 묶음을 바라보는 자리. 전에는 미래 세계의 시작 지점(WORLD.spawn) 정면에
 // 한 대(FLD_01)가 서 있었지만 TV를 묶음으로 다시 세우며 그 자리가 없어져, 같은 구도 검사를 "묶음을 바라보는 자리에 선 캐릭터"로 옮겼습니다.
@@ -212,7 +212,7 @@ test("드래그는 끄는 쪽을 보고, 같은 한계에서 멈춘다", () => {
   assert.equal(dragView(start, 0, 5000).pitch, FOLLOW_CAMERA.maxPitch);
 });
 
-/** 가장 좁은 세로 화면(390×844)의 시야각. 그 화면에서 추적 카메라는 가장 멀리(PULLBACKS의 1.5배) 물러납니다. */
+/** 가장 좁은 세로 화면(390×844)의 시야각. 그 화면에서 추적 카메라는 가장 멀리(FOLLOW_CAMERA.maxPullback배) 물러납니다. */
 const PHONE_FOV = followFov(390 / 844, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
 
 test("세로 화면만 시야각을 조금 넓히고, 가로 화면은 그대로다", () => {
@@ -221,8 +221,8 @@ test("세로 화면만 시야각을 조금 넓히고, 가로 화면은 그대로
   const mid = followFov(0.75, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
   assert.ok(mid > FOLLOW_CAMERA.fov && mid < TOUCH_HUD.fov.max);
   assert.equal(PHONE_FOV, TOUCH_HUD.fov.max);
-  // 조금만: 10° 넘게 넓히지 않고, 화면 비가 좁아질수록 줄지 않는다
-  assert.ok(TOUCH_HUD.fov.max - FOLLOW_CAMERA.fov > 0 && TOUCH_HUD.fov.max - FOLLOW_CAMERA.fov <= 10);
+  // 조금만: 13° 넘게 넓히지 않고(홀을 키우며 휴대폰 카메라를 당긴 만큼 넓힘, 사용자 결정), 화면 비가 좁아질수록 줄지 않는다
+  assert.ok(TOUCH_HUD.fov.max - FOLLOW_CAMERA.fov > 0 && TOUCH_HUD.fov.max - FOLLOW_CAMERA.fov <= 13);
   let last = 0;
   for (let aspect = 1.2; aspect >= 0.3; aspect -= 0.05) {
     const fov = followFov(aspect, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
@@ -371,4 +371,15 @@ test("드래그 중·직후, 옆걸음·뒷걸음, 느린 걸음과 순간 이�
   assert.equal(followTravelYaw(0, -vx, -vz, FORWARD, 10, FRAME, TRAVEL), 0, "뒤로 밀림");
   assert.equal(followTravelYaw(0, vx * 0.1, vz * 0.1, FORWARD, 10, FRAME, TRAVEL), 0, "거의 멈춤");
   assert.equal(followTravelYaw(0, vx * 10, vz * 10, FORWARD, 10, FRAME, TRAVEL), 0, "순간 이동");
+});
+
+test("홀 시작 자리에서 추적 카메라가 넓은 화면·세로 휴대폰 모두 벽 안에 선다(시기마다 거리가 바뀌지 않음)", () => {
+  // 시작 자리는 탑을 바라보므로 카메라는 축에서 바깥(+z) 쪽으로 물러납니다. 벽 안쪽 면에서 inset만큼 안에 들어와야
+  // 비껴 서거나 당기지 않아, 벽이 없는 미래 세계와 같은 거리로 보입니다.
+  const limit = HALL.wallRadius - FOLLOW_SMOOTH.wall.inset;
+  for (const pullback of PULLBACKS) {
+    const { back } = followOffset(FOLLOW_CAMERA.pitch, FOLLOW_CAMERA.distance * pullback, FOLLOW_CAMERA.lookHeight);
+    const r = Math.hypot(HALL.spawn.x, HALL.spawn.z) + back;
+    assert.ok(r < limit, `배율 ${pullback}: 카메라 ${r.toFixed(2)}m, 한도 ${limit}m`);
+  }
 });

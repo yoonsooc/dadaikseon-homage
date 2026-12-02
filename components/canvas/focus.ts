@@ -20,17 +20,12 @@ function monitorQuaternion(monitor: TvPlacement): Quaternion {
   return new Quaternion().setFromEuler(new Euler(...monitor.rotation));
 }
 
-/** 추적 카메라 거리가 전제하는 가로세로비. 이보다 넓은 화면에서는 설정 거리 그대로 씁니다. */
-const FOLLOW_REFERENCE_ASPECT = 1.2;
-/** 세로 화면에서 물러나는 한도. 더 물러나면 캐릭터가 너무 작아집니다. */
-const FOLLOW_MAX_PULLBACK = 1.5;
-
 /**
  * 좁은 화면에서 추적 카메라가 설정 거리보다 몇 배 물러나야 하는지.
  * 세로 시야각은 고정이라 화면이 좁아지면 가로로 보이는 범위가 줄어듭니다. 그만큼 거리를 늘려 보정합니다.
  */
 export function followPullback(size: { width: number; height: number }): number {
-  return MathUtils.clamp(FOLLOW_REFERENCE_ASPECT / (size.width / size.height), 1, FOLLOW_MAX_PULLBACK);
+  return MathUtils.clamp(FOLLOW_CAMERA.referenceAspect / (size.width / size.height), 1, FOLLOW_CAMERA.maxPullback);
 }
 
 /** 초점 자세를 정할 때 필요한 화면 조건(CSS 픽셀) */

@@ -1,16 +1,20 @@
 import { useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { Html } from "@react-three/drei";
+import { Html, RoundedBox } from "@react-three/drei";
 import { CanvasLayerGuard } from "./canvasLayer";
-import { GUIDE_BUBBLE, GUIDE_FACE_RATE } from "@/config/guide";
+import { GUIDE_BUBBLE, GUIDE_FACE_RATE, GUIDE_FRESH } from "@/config/guide";
 import { plinthHeightAt } from "@/lib/tower";
 import { MathUtils, type Group } from "three";
 import { BUMP, GUIDE } from "@/config/escape";
 import { sidestep } from "@/lib/bump";
 import { NPC } from "@/config/npc";
 import { CHARACTER, INTERACTION } from "@/config/world";
-import { guideSpot } from "@/lib/escape";
+import { greetSpot, guideSpot, outsideTower } from "@/lib/escape";
+import { freshTalk, moreLines } from "@/lib/guide";
+import { towerReachAt } from "@/lib/morph";
 import { NOISE_START } from "@/lib/noise";
+import { MORPH_PLAN } from "./shiftPlan";
+import { FUTURE_START } from "@/lib/eraTower";
 import { INITIAL_NPC_STATE, sentinelLoad, stepNpc } from "@/lib/npc";
 import { selectMode, useGridStore } from "@/lib/store";
 import { flightEntrance } from "@/lib/tower";
@@ -23,7 +27,7 @@ import { npcSpot, sidePoint } from "./field";
 import { NpcFigure } from "./npcModel";
 import { playerBody } from "./playerBody";
 import { selectThumbnailsShown } from "./youtubeGate";
-import { CUT_POINT } from "./Player";
+import { CUT_POINT, guideTopicNow } from "./Player";
 import type { FigureGesture } from "./skinnedFigure";
 
 interface NpcProps {
@@ -44,11 +48,13 @@ const STAIRS = TOWER_FLIGHTS[0] ? flightEntrance(TOWER_FLIGHTS[0], TOWER_TIERS, 
 const groundAt = (x: number, z: number) => plinthHeightAt(TOWER_PLINTH, Math.hypot(x, z));
 /** 제자리. 받침이 제자리까지 덮으므로 그 단 위에 섬(전에는 y 0이라 받침에 묻혔음) */
 const HOME = { ...NPC.home, y: Math.max(NPC.home.y, groundAt(NPC.home.x, NPC.home.z)) };
+/** 2026에 캐릭터 곁에 설 때 탑에서 떨어질 거리(축에서, m). 자라난 탑이 캐릭터를 밀어 내는 거리(lib/morph의 pushFromTower)와 같습니다. */
+const TOWER_CLEAR = towerReachAt(MORPH_PLAN, 1) + CHARACTER.radius + 0.12;
 
 /**
  * 숨어 있는 NPC(안내자). 모습은 npcModel의 NpcFigure(군중 모형의 후드 차림, 사용자 캐릭터와 다른 모형)가 맡습니다.
  *
- * 안내 역할: 7b 노이즈가 시작되면 캐릭터 가까이(안테나로 오르는 길 쪽)로 걸어와 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
+ * 안내 역할: 2026(7a)에는 캐릭터 왼쪽 앞 곁에 서고, 7b 노이즈부터는 캐릭터 가까이(안테나로 오르는 길 쪽)에 서서 그 길을 바라보고, 말을 걸면(C) "화면을 깨" /
  * "안테나로" 같은 짧은 말을 HUD에 띄웁니다(lib/escape의 guideLine). 탈출 중에는 갇혀 있던 사람들 앞에서 밑동에서 걸어 나옵니다.
  * 부하로 사용자를 멈추거나 화면을 끄는 행동(워프)은 실제 부하에서만이고(노이즈만의 초과는 보지 않음, lib/npc의 npcLoad), 그동안은 안내보다 먼저입니다.
  *
@@ -59,6 +65,8 @@ const HOME = { ...NPC.home, y: Math.max(NPC.home.y, groundAt(NPC.home.x, NPC.hom
 export function Npc({ onStopUser }: NpcProps) {
   const figure = useRef<Group>(null);
   const marks = useRef<Group>(null);
+  /** 새로 할 말이 생겼을 때 머리 위의 "C"(lib/guide의 freshTalk) */
+  const fresh = useRef<Group>(null);
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
   /** 서 있는 자리. 워프할 때만 바뀝니다. */
   const pose = useRef<{ x: number; y: number; z: number; yaw: number }>({ ...HOME });
@@ -70,6 +78,7 @@ export function Npc({ onStopUser }: NpcProps) {
   /** 손짓(skinnedFigure가 읽음): 스토어의 마지막 말에서 */
   const gesture = useRef<FigureGesture | null>(null);
   const say = useGridStore((state) => state.guideSay);
+  const more = say ? moreLines(say.topic, say.index) : false;
   const focused = useGridStore((state) => state.focusedId !== null);
   const alert = useGridStore((state) => state.npc.alert);
   const at = useGridStore((state) => state.npc.at);
@@ -125,9 +134,11 @@ export function Npc({ onStopUser }: NpcProps) {
   }, [at]);
 
   useFrame(({ camera }, delta) => {
-    // 안내: 워프해 있지 않으면 7b에서는 캐릭터 옆(오르는 길 쪽)으로 걸어가고, 탈출 중에는 사람들을 이끔
+    // 안내: 워프해 있지 않으면 7a부터 캐릭터 옆(오르는 길 쪽)으로 걸어가고, 탈출 중에는 사람들을 이끔
     const store = useGridStore.getState();
-    const guiding = at === null && activeWorld.mode === "future" && store.era.progress >= NOISE_START;
+    // 2026(7a)부터 캐릭터 곁에 섬. 전에는 7b 노이즈부터라 7a 동안 탑 뒤 제자리에 가려 눈에 띄지 않았음(사용자 결정).
+    // 미래 전환 연출 중에는 제자리에 두고, 연출이 끝나면 캐릭터 곁에 바로 나타남(8m 넘게 떨어지면 걷지 않고 옮김).
+    const guiding = at === null && activeWorld.mode === "future" && store.era.progress >= FUTURE_START && store.shift === "idle";
     let walking = 0;
     let face: number | null = null;
     let hidden = false;
@@ -141,7 +152,14 @@ export function Npc({ onStopUser }: NpcProps) {
         aside.current.x = aside.current.z = 0;
         // 차단기 가리키기: 가리키는 줄을 말하는 동안은 걷지 않고 제자리에서 차단기(CutBox) 쪽으로 돌아 Point.
         // 앞장서 걷기(예전 leadRoute)는 느리고 따라가기 어려워 뺐고, 길은 차단기 위의 빛기둥과 화면 끝 화살표(GuideMarker)가 알림
-        goal = pointing ? { x: current.x, z: current.z, yaw: Math.atan2(CUT_POINT.x - current.x, CUT_POINT.z - current.z) } : guideSpot(playerBody, STAIRS);
+        // 탑에 올랐는지는 받침 윗면에서 잰 높이로 봅니다. 땅에서 재면 받침(약 0.75m) 위에 선 것만으로 오른 것으로 보여, 2026에 들어서자마자
+        // 계단 어귀(휴대폰 화면 밖)에서 기다렸습니다.
+        // 2026(노이즈 전)에는 캐릭터 왼쪽 앞 곁(탑 밖, lib/escape의 greetSpot), 노이즈부터는 오르는 길 쪽(guideSpot)
+        goal = pointing
+          ? { x: current.x, z: current.z, yaw: Math.atan2(CUT_POINT.x - current.x, CUT_POINT.z - current.z) }
+          : store.era.progress < NOISE_START
+            ? outsideTower(greetSpot(playerBody), TOWER_CLEAR)
+            : guideSpot({ x: playerBody.x, y: playerBody.y - groundAt(playerBody.x, playerBody.z), z: playerBody.z }, STAIRS);
         lift = groundAt(current.x, current.z);
       } else {
         // 탈출: 사람들과 같은 길 찾기(lib/escape의 leadPlan)로 더미의 틈에서 솟아 나와 낮은 곳으로 돌아 땅의 자리 앞까지.
@@ -182,7 +200,7 @@ export function Npc({ onStopUser }: NpcProps) {
       npcSpot.z = current.z;
       npcSpot.y = current.y + INTERACTION.eyeHeight;
     } else if (guided.current) {
-      // 안내가 끝나면(7b 앞으로, 또는 워프) 제자리나 그 TV 옆으로
+      // 안내가 끝나면(7a 앞으로, 미래 전환 연출, 또는 워프) 제자리나 그 TV 옆으로
       const tv = findTv(at);
       const next = tv ? sidePoint(tv, NPC.sideStep) : HOME;
       Object.assign(pose.current, next);
@@ -221,6 +239,17 @@ export function Npc({ onStopUser }: NpcProps) {
       signs.position.set(x, y + CHARACTER.height, z);
       signs.quaternion.copy(camera.quaternion);
     }
+    // 새로 할 말: 지금 상황의 대사 묶음을 아직 듣지 않았으면 C. 경고(!)·말하는 중·줌인 중에는 숨김
+    const cMark = fresh.current;
+    if (cMark) {
+      const store = useGridStore.getState();
+      const show = !store.npc.alert && !store.npcTalking && store.focusedId === null && freshTalk(store.guideProgress, guideTopicNow(store));
+      cMark.visible = show;
+      if (show) {
+        const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        cMark.position.y = GUIDE_FRESH.lift + (still ? 0 : Math.sin(performance.now() / 1000 * Math.PI * 2 * GUIDE_FRESH.hz) * GUIDE_FRESH.bob);
+      }
+    }
   });
 
   return (
@@ -245,13 +274,29 @@ export function Npc({ onStopUser }: NpcProps) {
             <meshBasicMaterial color={MARK_COLOR} toneMapped={false} />
           </mesh>
         </group>
+        {/* 새로 할 말: 말풍선의 C 키캡처럼 흰 정육면체에 검은 C(고리의 3/4, 틈이 오른쪽). 표식 묶음이 카메라를 마주 보므로 C는 늘 앞면에 보임 */}
+        <group ref={fresh} visible={false} position={[0, GUIDE_FRESH.lift, 0]}>
+          <RoundedBox args={[GUIDE_FRESH.size, GUIDE_FRESH.size, GUIDE_FRESH.size]} radius={GUIDE_FRESH.round} smoothness={3}>
+            <meshBasicMaterial color={GUIDE_FRESH.color} toneMapped={false} />
+          </RoundedBox>
+          <mesh position-z={GUIDE_FRESH.size / 2 + 0.002} rotation-z={Math.PI / 4}>
+            <torusGeometry args={[GUIDE_FRESH.radius, GUIDE_FRESH.tube, 6, 24, Math.PI * 1.5]} />
+            <meshBasicMaterial color={GUIDE_FRESH.ink} toneMapped={false} />
+          </mesh>
+        </group>
         {/* 대답: 말풍선(흰 판과 꼬리) 안에 점 세 개 */}
         {/* 말풍선: 캔버스 위 DOM. 줌인·Full·YouTube 플레이어가 떠 있을 때는 내리고(globals.css·PLAYER_GUARD), z-index는 캔버스(8,388,635) 위·암전 막(16,777,272) 아래 */}
         {talking && say && !focused && (
           <group position={[0, GUIDE_BUBBLE.height - CHARACTER.height, 0]}>
             <Html zIndexRange={[16777270, 16777260]} pointerEvents="none" wrapperClass="guide-bubble-anchor">
-              <p className="guide-bubble" role="presentation" aria-hidden="true" lang="ko">
+              <p className="guide-bubble" role="presentation" aria-hidden="true" lang="ko" data-more={more || undefined}>
                 {say.text}
+                {/* 계속 표시: 그 묶음에 할 말이 남았으면 구석에 "C ▼"(터치는 ▼만). 마지막 줄이면 없음(lib/guide의 moreLines) */}
+                {more && (
+                  <span className="guide-bubble-more">
+                    <kbd className="hud-fine-only">C</kbd>▼
+                  </span>
+                )}
               </p>
             </Html>
             {/* <Html>이 붙으며 비운 캔버스의 z-index를 되돌림. 없으면 화면 DOM이 탑 앞으로 올라옴(canvasLayer) */}

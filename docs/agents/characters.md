@@ -25,11 +25,18 @@
     - 빠르기로 Idle·Walk·Run·Sprint 중 이웃한 둘을 섞습니다. 걸음 클립은 하나의 정규화 위상을 따릅니다(클립마다 timeScale = 빠르기 / 클립 빠르기). Start·Stop·Land·Jump는 짧게 씁니다.
     - 기울기는 gltf.scene을 감싼 group에 주고 `Root` 관절은 건드리지 않습니다. three.js는 뼈 이름의 점을 지웁니다(`Shoulder.L` → `ShoulderL`).
     - 모형이 오기 전에는 예전의 단단한 모형이 대신합니다. 압축은 `--only=hero_skinned,guide_skinned`입니다(위치 양자화 없음, `JOINTS_0`·`WEIGHTS_0` 그대로).
+  - 얼굴(선 눈·입)
+    - 캐릭터·GUIDE·갇혀 있던 사람들의 얼굴은 코드로 그린 얇은 막대입니다(값 `config/face.ts`, 조각 `lib/face`, 지오메트리 `faceParts.ts`). 봇에는 없습니다.
+    - 캐릭터·GUIDE는 `skinnedFigure`가 `Head` 뼈의 자식으로 붙이고, 사람들은 `People`이 머리 부품의 인스턴스 행렬을 그대로 복사한 InstancedMesh 하나로 그립니다.
+    - 얼굴 정점이 머리 뼈만 따라가므로(가중치 1) 움직여도 어긋나지 않습니다. 모델을 다시 만들면 `node assets-src/face-measure.mjs`로 얼굴 높이에 섞인 가중치가 없는지와 앞면 자리를 다시 재고 `config/face.ts`를 맞춥니다.
+    - 사람들의 텍스처에 그려져 있던 점 눈은 웹용 GLB를 만들 때 지웁니다(`assets-src/build-web.mjs`의 `eraseCrowdEyes`). 텍스처 크기나 UV가 바뀌면 그 자리도 다시 잽니다.
+    - 캐릭터는 마스크가 입을 가려 눈만 둡니다.
   - GUIDE의 대사와 말풍선
     - GUIDE의 대사는 `config/guide.ts`(값만, 사용자가 다듬음)입니다.
     - 상황·줄 번호·앞장서기는 `lib/guide`, 스토어는 `guideSay`·`guideProgress`·`guideLead`입니다.
     - 말풍선은 drei `<Html>`(transform 없음)이고 z-index는 캔버스 위, 암전 막 아래(16,777,260~16,777,270)입니다.
     - 줌인 중에는 그리지 않고 YouTube 플레이어가 떠 있으면 숨깁니다(`PLAYER_GUARD`).
+    - 할 말이 남았으면 말풍선 구석에 `C ▼`(`moreLines`), 지금 상황의 묶음을 아직 듣지 않았으면 머리 위에 흰 정육면체의 검은 C(`freshTalk`)를 띄웁니다. 묶음을 고르는 판정은 C를 누를 때와 같은 `Player`의 `guideTopicNow`입니다.
   - 받침의 단
     - 받침의 단은 충돌체의 `step` 표시로 땅에 선 몸이 `CHARACTER.stepUp`(0.27m)까지 걸어 오릅니다.
     - 탑의 단·디딤돌에는 표시를 붙이지 않습니다(단 > 더블점프 불변식).

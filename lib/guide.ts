@@ -58,6 +58,31 @@ export function advanceTalk(
   return { progress: { ...progress, [topic]: index + 1 }, topic, index, line: list[index] };
 }
 
+/**
+ * 지금 상황에 새로 할 말이 생겼는지: 그 묶음을 아직 한 줄도 듣지 않았으면 true. GUIDE 머리 위에 "C" 표시를 띄웁니다
+ * (시기가 바뀌거나 화면을 깨거나 안테나 앞에 서서 묶음이 바뀌면 다시 뜨고, C로 한 줄 들으면 사라짐).
+ */
+export function freshTalk(
+  progress: TalkProgress,
+  topic: GuideTopic | null | undefined,
+  lines: Record<GuideTopic, readonly GuideLine[]> = GUIDE_LINES,
+): boolean {
+  return !!topic && lines[topic].length > 0 && (progress[topic] ?? 0) === 0;
+}
+
+/**
+ * 이 줄 뒤에 그 묶음의 할 말이 더 남았는지. 남았으면 말풍선 구석에 "C ▼"(계속) 표시를 띄웁니다(게임 대화창의 계속 표시).
+ * 마지막 줄(C를 다시 누르면 되풀이)이면 false라 표시가 사라져 할 말이 끝났음을 알립니다.
+ */
+export function moreLines(
+  topic: GuideTopic | null | undefined,
+  index: number,
+  lines: Record<GuideTopic, readonly GuideLine[]> = GUIDE_LINES,
+): boolean {
+  if (!topic || index < 0) return false;
+  return index < lines[topic].length - 1;
+}
+
 /** 말풍선이 떠 있는 시간(ms): 짧은 줄은 floor, 긴 줄은 글자 수만큼 더(GUIDE_BUBBLE). 줄이 없으면(말줄임표) floor */
 export function speechMs(text: string | null, floor: number, config = GUIDE_BUBBLE): number {
   if (!text) return floor;

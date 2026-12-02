@@ -21,6 +21,7 @@ import { antennaPoint, antennaYaw } from "@/lib/panels";
 import { type CharacterMotion } from "./Character";
 import { PlayerFigure } from "./playerModel";
 import { guideTopic } from "@/lib/guide";
+import type { GuideTopic } from "@/config/guide";
 import { NOISE_START, QUIET_START } from "@/lib/noise";
 import { activeWorld, refreshFallen } from "./activeWorld";
 import { eraLight } from "./eraSignals";
@@ -35,6 +36,26 @@ export const CUT_TARGET = (() => {
   return { x, y, z };
 })();
 export const CUT_POINT = { x: CUT_TARGET.x, z: CUT_TARGET.z };
+
+/**
+ * 지금 GUIDE에게 말을 걸면 들을 대사 묶음(lib/guide의 guideTopic): 시기·부하·깨기·안테나·점령·탈출.
+ * C를 누를 때(아래)와 머리 위 "C" 표시(Npc, 새로 할 말이 생겼는지)가 같은 판정을 씁니다.
+ */
+export function guideTopicNow(store: ReturnType<typeof useGridStore.getState>): GuideTopic | null {
+  const progress = store.era.progress;
+  const onTop = !escapeSignals.towerDown && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS, CUT_POINT);
+  return guideTopic({
+    future: activeWorld.mode === "future",
+    noise: activeWorld.mode === "future" && progress >= NOISE_START && progress < QUIET_START,
+    quiet: activeWorld.mode === "future" && progress >= QUIET_START,
+    escape: store.escape,
+    // 파수꾼 줄은 보이거나 재생되는 화면이 한도를 넘었을 때만. 7c·탈출에서는 부하가 늘 calm이라 나오지 않음
+    sentinel: store.npc.alert && sentinelLoad(store.load).over,
+    occupied: store.occupied,
+    broke: store.broke,
+    atAntenna: onTop,
+  });
+}
 /** 어둠 속 빛의 색(몸 재질의 emissive에도 같은 색) */
 const GLOW_COLOR = new Color(PLAYER_GLOW.color);
 
@@ -217,20 +238,7 @@ export function Player({ onInteract }: PlayerProps) {
         // NPC에게는 말을 걸고(TV 조작이 잠긴 동안에도 됩니다), TV는 줌인합니다.
         if (nearby === NPC_ID) {
           // GUIDE의 대사 묶음(lib/guide): 시기·부하·깨기·안테나·점령·탈출로 고르고 C마다 한 줄씩
-          const progress = store.era.progress;
-          const onTop = !escapeSignals.towerDown && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS, CUT_POINT);
-          const topic = guideTopic({
-            future: activeWorld.mode === "future",
-            noise: activeWorld.mode === "future" && progress >= NOISE_START && progress < QUIET_START,
-            quiet: activeWorld.mode === "future" && progress >= QUIET_START,
-            escape: store.escape,
-            // 파수꾼 줄은 보이거나 재생되는 화면이 한도를 넘었을 때만. 7c·탈출에서는 부하가 늘 calm이라 나오지 않음
-            sentinel: store.npc.alert && sentinelLoad(store.load).over,
-            occupied: store.occupied,
-            broke: store.broke,
-            atAntenna: onTop,
-          });
-          store.talkToNpc(topic);
+          store.talkToNpc(guideTopicNow(store));
         } else {
           const tv = findTv(nearby);
           if (tv) onInteract(tv);

@@ -14,6 +14,8 @@ import { escapeSignals, moverSignals } from "./escapeSignals";
 import { playerBody } from "./playerBody";
 import { NOISE_LEVEL, setInstances } from "./noiseSignals";
 import { accumulatePose, buildPeopleModel, TINT_SLOT, type FigureModel } from "./peopleModel";
+import { FACE_MATERIAL, faceGeometry } from "./faceParts";
+import { FACE } from "@/config/face";
 
 // 탈출 결말의 "갇혀 있던 사람들": Fable의 군중 모형(peopleModel)을 부품마다 InstancedMesh 하나로 그립니다(스키닝·사람별 Object3D 없음).
 // 자리·클립·클립 시각은 E만의 함수(lib/escape의 peoplePlans·personPose, 더미를 피하는 길은 lib/people)이고, 여기서는 그 값으로 부품 행렬을 씁니다.
@@ -45,6 +47,9 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
   const gl = useThree((state) => state.gl);
   const [model, setModel] = useState<FigureModel | null>(null);
   const meshes = useRef<Array<InstancedMesh | null>>([]);
+  /** 얼굴(선 눈·입): 머리 부품과 같은 인스턴스 행렬을 그대로 씀(사람 번호 = 인스턴스 자리) */
+  const face = useRef<InstancedMesh | null>(null);
+  const headPart = useMemo(() => model?.parts.findIndex((part) => part.node === "Head") ?? -1, [model]);
   /** 더미를 피하는 길까지 한 번만(데스크톱 40명 약 15ms) */
   const plans = useMemo(() => peoplePlans(COUNT, rubble, TOWER_TIERS), [rubble]);
   /** 부품마다 그 부품을 가진 사람의 번호(몸 부품은 모두, 머리 장식은 그 변형만) */
@@ -76,6 +81,7 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
       moverSignals.people.fill(0);
       // 불러오는 동안(첫 프레임 전)에는 셰이더를 미리 만들게 하나씩 둠(행렬이 0이라 보이지 않음)
       list.forEach((mesh) => setInstances(mesh, store.boot.marks.frame === undefined ? 1 : 0));
+      setInstances(face.current, store.boot.marks.frame === undefined ? 1 : 0);
       return;
     }
     const e = escapeSignals.elapsed;
@@ -105,6 +111,12 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
         else out.fill(0, at * 16, at * 16 + 16);
       });
     });
+    const head = list[headPart];
+    if (face.current && head) {
+      (face.current.instanceMatrix.array as Float32Array).set(head.instanceMatrix.array as Float32Array);
+      setInstances(face.current, owners[headPart]?.length ?? 0);
+      face.current.instanceMatrix.needsUpdate = true;
+    }
     list.forEach((mesh, k) => {
       if (!mesh) return;
       setInstances(mesh, owners[k]?.length ?? 0);
@@ -121,6 +133,7 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
         return (
           <instancedMesh
             key={k}
+            name={`people-${part.node}`}
             ref={(mesh) => {
               meshes.current[k] = mesh;
               if (mesh && !mesh.instanceColor) {
@@ -139,6 +152,19 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
           />
         );
       })}
+      {headPart >= 0 && (
+        <instancedMesh
+          ref={(mesh) => {
+            face.current = mesh;
+            if (mesh) mesh.instanceMatrix.array.fill(0);
+          }}
+          name="people-Face"
+          args={[faceGeometry(FACE.crowd), FACE_MATERIAL, COUNT]}
+          frustumCulled={false}
+          raycast={() => null}
+          dispose={null}
+        />
+      )}
     </group>
   );
 }
