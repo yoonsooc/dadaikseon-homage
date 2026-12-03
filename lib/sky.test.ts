@@ -14,6 +14,8 @@ import {
   skyBootScript,
   skyPatternLayout,
   skyScreenLayout,
+  skylineLayout,
+  skylineSink,
   type Vec3,
 } from "./sky.ts";
 
@@ -263,4 +265,48 @@ test("무늬 판은 방향이 섞이되, 걷는 영역 어디서 봐도 선 한 
   for (const pattern of patterns) {
     for (const eye of eyes) assert.ok(angleFrom(pattern, eye) < 75, `${eye.map(Math.round)}에서 ${angleFrom(pattern, eye).toFixed(1)}°`);
   }
+});
+
+test("하늘 무늬의 먼 겹은 가까운 겹보다 멀고 옅으며, 걷는 영역 끝의 카메라에서도 far(400m) 안이고 선처럼 눕지 않습니다", () => {
+  const near = skyPatternLayout();
+  const far = skyPatternLayout(SKY.farPatterns);
+  assert.equal(far.length, SKY.farPatterns.count);
+  const farthestNear = Math.max(...near.map((p) => Math.hypot(...p.position)));
+  for (const pattern of far) assert.ok(Math.hypot(...pattern.position) > farthestNear, "먼 겹이 가까운 겹과 겹침");
+  assert.ok(SKY.farPatterns.opacity < SKY.patterns.opacity);
+  assert.deepEqual(new Set(far.map((pattern) => pattern.motif)), new Set([0, 1, 2, 3]));
+  // 카메라가 걷는 영역 끝에서 9m 더 물러난 자리(높이 2m·40m)에서 판의 가장 먼 끝까지
+  const reach = WORLD.radius + 9;
+  for (const pattern of [...near, ...far]) {
+    for (const azimuth of [0, 45, 90, 135, 180, 225, 270, 315]) {
+      const a = (azimuth * Math.PI) / 180;
+      for (const height of [2, 40]) {
+        const eye: Vec3 = [Math.sin(a) * reach, height, Math.cos(a) * reach];
+        const d = Math.hypot(pattern.position[0] - eye[0], pattern.position[1] - eye[1], pattern.position[2] - eye[2]);
+        assert.ok(d + pattern.size / 2 < 400, `판 끝까지 ${(d + pattern.size / 2).toFixed(0)}m`);
+      }
+    }
+  }
+});
+
+test("먼 배경 기둥은 안개가 묻는 거리에서 무리와 틈을 이루고, 새벽에 차례로 다 묻힙니다", () => {
+  const boxes = skylineLayout();
+  assert.deepEqual(skylineLayout(), boxes, "시드가 같으면 같은 배치");
+  assert.ok(boxes.length >= 200 && boxes.length <= 420, `${boxes.length}개`);
+  for (const box of boxes) {
+    const distance = Math.hypot(box.x, box.z);
+    // 걷는 영역 끝(44m) + 카메라 물러남보다 훨씬 멀고, 안개 띠 원통(240m)보다 가까움
+    assert.ok(distance > 100 && distance + Math.hypot(box.width, box.depth) / 2 < SKY.haze.radius, `${distance.toFixed(0)}m`);
+    assert.ok(box.base + box.height <= box.top + 1e-9);
+  }
+  // 방위 30° 칸마다 센 기둥 수가 고르지 않음(무리와 틈)
+  const bins = Array.from({ length: 12 }, () => 0);
+  for (const box of boxes) if (box.base === 0) bins[Math.floor(((Math.atan2(box.x, box.z) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI / 6))]++;
+  assert.ok(Math.max(...bins) > Math.min(...bins) * 2, `칸별 ${bins.join(",")}`);
+  // 새벽: 0에서는 모두 그대로, 끝(sink.span[1])에서는 모두 묻힘, 가운데에서는 일부만
+  const { span } = SKY.skyline.sink;
+  assert.ok(boxes.every((box) => skylineSink(0, box.sinkAt) === 0));
+  assert.ok(boxes.every((box) => skylineSink(span[1], box.sinkAt) === 1));
+  const mid = boxes.filter((box) => skylineSink((span[0] + span[1]) / 2, box.sinkAt) >= 1).length;
+  assert.ok(mid > 0 && mid < boxes.length);
 });

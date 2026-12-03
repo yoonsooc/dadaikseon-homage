@@ -28,7 +28,7 @@ import { createTowerChannels } from "./towerChannels";
 // InstancedMesh.count를 그 수로 줄입니다(크기 0 행렬로 비워 두면 보이지 않는 칸도 정점 계산을 해서 삼각형이 두 배가 됨).
 // 보이는 수가 0인 묶음은 그리지 않으므로, 시기마다 실제 드로 콜은 그때 쓰는 묶음만큼입니다.
 // 채널은 대각선 줄로 미리 나눠 두었고(lib/originalTower), 같은 채널의 TV는 같은 텍스처를 씁니다(TV마다 DOM은 없음).
-// 터치 기기(또는 `?lod=1`)는 LOD1 지오메트리(삼각형 약 30%)를 씁니다(LCD는 LOD가 하나).
+// 터치 기기(또는 `?lod=1`)는 lite 모델 파일(LOD1 지오메트리, 삼각형 약 30%, 텍스처 절반)을 받습니다(models.ts의 MODEL_TIER, lib/modelTier).
 
 /** 켜진 화면 판은 유리 판보다 1.5mm 앞에 둡니다(같은 지오메트리, z 싸움 방지). */
 const SCREEN_LIFT = 0.0015;
@@ -195,11 +195,6 @@ export function OriginalTower({ atlas }: { atlas: GradientAtlas }) {
   const channels = useMemo(() => createTowerChannels(), []);
   /** 마지막으로 반영한 진행률. 바뀔 때만 행렬을 다시 씁니다(떼어 낸 TV가 물리로 움직이는 동안은 매 프레임). */
   const applied = useRef<number | null>(null);
-  const [lod] = useState<0 | 1>(() => {
-    const query = new URLSearchParams(window.location.search).get("lod");
-    if (query === "0" || query === "1") return Number(query) as 0 | 1;
-    return window.matchMedia("(pointer: coarse)").matches ? 1 : 0;
-  });
 
   useEffect(() => {
     let alive = true;
@@ -374,8 +369,8 @@ export function OriginalTower({ atlas }: { atlas: GradientAtlas }) {
       <TowerStructure bulb={bulb} />
       {batches.map((batch, b) => {
         const model = models.crt[batch.size];
-        const body = model.body[lod];
-        const screen = model.screen[lod];
+        const body = model.body;
+        const screen = model.screen;
         const n = batch.units.length;
         const ref = refs.current[b];
         const lcd = models.lcd && batch.lcdCount > 0 ? models.lcd[batch.size as LcdSize] : null;

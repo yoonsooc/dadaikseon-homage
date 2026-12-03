@@ -195,12 +195,22 @@ export const SKY = {
    */
   crtDepthScale: 0.6,
 
+  /**
+   * 지평선 안개 띠(components/canvas/Horizon의 HorizonHaze): 바닥은 안개 끝(최대 195m)에서 안개색이 되고 그 위는 CSS 하늘이라 둘이 만나는
+   * 지평선에 띠가 졌습니다. 세계 둘레에 반지름 radius(m), 높이 height(m)의 원통을 세워 아래(땅속 sink m부터)는 그때의 안개색 opacity,
+   * 위로 갈수록 (1 − 높이 몫)^power로 옅어지게 칠해 바닥이 하늘로 스며들게 합니다. 하늘 무늬(165~275m)는 그리는 차례로 이 띠 위에 얹힙니다. [추정]
+   */
+  haze: { radius: 240, height: 42, sink: 6, opacity: 0.94, power: 1.6 },
+
   // ---------- 사이버 무늬 ----------
   patterns: {
-    /** 하늘에 띄우는 판의 수. 네 가지 무늬(동심원, 톱니 바퀴, 구슬 고리, 굵은 호)를 번갈아 씁니다. */
-    count: 26,
-    /** 탑의 축에서 판까지의 거리(m) 범위. 거대 스크린(최대 약 125m)보다 멀리 둡니다. */
-    distance: [165, 250] as const,
+    /** 하늘에 띄우는 판의 수. 네 가지 무늬(동심원, 톱니 바퀴, 구슬 고리, 굵은 호)를 번갈아 씁니다. 먼 겹과 합쳐 32장(18b의 46장에서 70%로 줄임) */
+    count: 18,
+    /**
+     * 탑의 축에서 판까지의 거리(m) 범위. 거대 스크린(가장 먼 끝 약 140m)보다 멀리 둡니다. 더 먼 겹(farPatterns, 225~275m)과 사이를 띄워
+     * 캐릭터가 걸을 때 두 겹이 다르게 밀려 깊이가 읽히게 합니다.
+     */
+    distance: [165, 205] as const,
     /** 판의 지름(m) 범위 */
     size: [36, 120] as const,
     /** 수평선에서 올려다본 각(도) 범위 */
@@ -213,5 +223,46 @@ export const SKY = {
      */
     skew: [4, 60] as const,
     seed: 1121,
+    /** 판의 불투명도에 곱하는 값(palette.patternOpacity × opacity) */
+    opacity: 1,
+  },
+  /**
+   * 하늘 무늬의 먼 겹: 같은 무늬를 더 멀리(225~275m) 더 크게, 더 옅고 느리게 띄웁니다. 걷는 영역 끝(44m)에서 카메라가 물러난 자리(약 53m)에서도
+   * 판의 먼 끝이 카메라의 far(400m) 안에 들도록 거리 + 지름/2 ≤ 340m입니다(lib/sky.test.ts). 무늬마다 InstancedMesh 하나라 드로 콜 +4. [추정]
+   */
+  farPatterns: {
+    count: 14,
+    distance: [225, 275] as const,
+    size: [60, 130] as const,
+    elevation: [3, 62] as const,
+    spin: [0.004, 0.018] as const,
+    skew: [4, 55] as const,
+    seed: 1203,
+    opacity: 0.5,
+  },
+
+  /**
+   * 먼 배경 층(components/canvas/Horizon의 Skyline): 지평선 둘레에 선 데이터 기둥(가는 상자)과 계단식 탑 실루엣. 상자 하나를 InstancedMesh로
+   * 수백 번 그립니다(드로 콜 하나). 재질은 안개를 켠 단색이라 먼 줄(rows[1], 160~230m)은 안개 끝(150~195m) 너머에서 그때의 안개색으로 다 묻혀
+   * 하늘 위로 실루엣만 남고, 가까운 줄(rows[0], 118~150m)은 안개색에 tint를 곱한 색이 덜 묻혀 한 겹 진하게 보입니다(공기 원근). 모두 반투명(opacity)이라 뿌옇게 보입니다.
+   * 방위마다 무리와 빈 틈이 생기게 cluster(낮은 주파수 사인 둘의 곱)가 세울 확률과 높이를 바꿉니다.
+   * 탈출 결말의 새벽(0~1)이 sink 구간을 지나는 동안 기둥마다 조금씩 다른 때에 땅속으로 내려가 지평선이 트이고 새벽 해가 가리지 않습니다. [추정]
+   */
+  skyline: {
+    rows: [
+      { tries: 260, distance: [118, 150] as const, width: [1.2, 3.2], height: [5, 18] as const },
+      { tries: 440, distance: [162, 230] as const, width: [2, 5.5], height: [9, 34] as const },
+    ],
+    /** 계단식 탑(상자 tiers개를 위로 좁혀 쌓음): 수, 거리, 맨 아래 폭, 전체 높이, 단 수 */
+    towers: { count: 7, distance: [180, 225] as const, base: [7, 11] as const, height: [30, 48] as const, tiers: [3, 5] as const },
+    /** 무리: 방위의 사인 두 개(주파수)의 곱으로 세울 확률을 0.15~1에서, 높이를 0.6~1.2배에서 바꿈 */
+    cluster: [3, 7] as const,
+    /** 가까운 줄의 색 = 안개색 × tint(1에 가까울수록 안개에 묻혀 뿌옇게) */
+    tint: 0.84,
+    /** 불투명도: 반투명이라 뒤의 하늘 무늬가 비치고 겹친 기둥은 겹칠수록 짙음(깊이를 쓰지 않음, 지평선 안개 띠·무늬보다 나중에 그림) */
+    opacity: 0.6,
+    /** 새벽 구간 [시작, 끝]과 기둥 하나가 내려가는 동안(새벽 몫) */
+    sink: { span: [0.04, 0.7] as const, each: 0.22 },
+    seed: 1203,
   },
 } as const;

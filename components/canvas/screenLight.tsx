@@ -52,7 +52,7 @@ export const GLOW_GEOMETRY = (() => {
 })();
 
 /** 번짐 그림(한 번만 만듦). 흰색에 알파가 세기라 화면 위(알파 0)는 캔버스의 알파, 곧 줌인한 DOM 화면의 구멍을 건드리지 않습니다. */
-const GLOW_TEXTURE = (() => {
+export const GLOW_TEXTURE = (() => {
   const { pixels, width, height } = glowPixels(GLOW_SHAPE);
   const texture = new DataTexture(pixels, width, height, RGBAFormat, UnsignedByteType);
   texture.generateMipmaps = true;

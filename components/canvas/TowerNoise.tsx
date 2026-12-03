@@ -7,6 +7,7 @@ import { bubbleOrder, flickerColor, spreadCount } from "@/lib/noise";
 import type { Vec3 } from "@/lib/quat";
 import { useGridStore } from "@/lib/store";
 import { TOWER_TIERS, TOWER_TVS } from "@/lib/tvs";
+import { BreakFlash } from "./BreakFlash";
 import { createBrokenTextures } from "./brokenGlass";
 import { breakSignals, escapeSignals } from "./escapeSignals";
 import { noiseSignals, setInstances } from "./noiseSignals";
@@ -277,6 +278,7 @@ export function TowerNoise({ pictureOf, fallback }: TowerNoiseProps) {
   return (
     <>
       <ErrorLayer />
+      <BreakFlash />
       <instancedMesh ref={cracks} args={[SCREEN_GEOMETRY, undefined, COUNT]} frustumCulled={false} raycast={() => null} dispose={null} renderOrder={1}>
         <meshBasicMaterial map={crackTexture} color={CRACK_COLOR} toneMapped={false} polygonOffset polygonOffsetFactor={-4} polygonOffsetUnits={-16} />
       </instancedMesh>

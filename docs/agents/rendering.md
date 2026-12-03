@@ -17,6 +17,13 @@
     - 같은 까닭이 아니면 이 방식을 늘리지 않습니다.
     - 아틀라스는 512×1024입니다. 아래 반에는 먼 자리의 탑 전체 그림 셋(캔버스 2D로 그린 포스터, `drawPosters`)이 있습니다.
     - 그림 자리는 `lib/morph`의 `wholeUv`(카메라 쪽 평면 투영)입니다.
+- **안개가 덮는 먼 판**: 지평선 안개 띠(`components/canvas/Horizon`의 `HorizonHaze`)처럼 안개 끝(최대 195m)보다 먼 판은 재질의 안개를 켜 두면 색이 늘 그때의 안개색과 같고 두 렌더러의 안개 계산을 그대로 따릅니다. 색을 CPU에서 안개색에 맞추지 말고 이 길을 씁니다(가산 혼합 판은 안개를 끄는 것과 반대).
+  - 캔버스가 투명이라 하늘은 CSS입니다. 직접 렌더해 `toDataURL`로 뽑은 그림에서는 투명한 곳이 검게 보이므로 하늘·안개 띠는 CDP 스크린숏(`Page.captureScreenshot`)이나 `readPixels`의 알파로 봅니다.
+- **옅은 가산 빛은 렌더러마다 세기가 다름**: `WebGLRenderer`(`?renderer=webgl`)는 sRGB 화면에 바로 섞어 옅은 가산(`AdditiveBlending`) 빛도 또렷한데, `WebGPURenderer`는 선형 공간에서 섞은 뒤 sRGB로 바꿔 같은 값이 훨씬 옅습니다(18b의 천창 빛기둥은 WebGL2에서 보이고 WebGPU에서 거의 안 보였음. 흰색으로 꽉 찬 판은 두 렌더러가 같았음).
+  - 옅은 가산 판을 더하면 두 렌더러로 같은 장면을 보고, 필요하면 WebGPU 렌더러에서만 색에 배율을 곱합니다(`HallLight`의 `HALL_SHAFT.webgpuGain`, 렌더러는 `"isWebGPURenderer" in gl`로 가림). 투명도는 1을 넘길 수 없으니 색(톤 매핑 끔)에 곱합니다.
+  - 스러지는 모양은 캔버스 텍스처 대신 격자로 나눈 판의 정점 색으로 낼 수 있습니다(`HallLight`). 18a의 새벽 해 빛무리가 WebGPU에서 조금 옅은 것도 같은 까닭으로 보입니다(고치지 않음).
+- **흐르는 발광 점선**: 탑으로 모이는 케이블(`Cables`)은 불투명 MeshStandardMaterial 하나에 캔버스 점선 텍스처를 `emissiveMap`으로 걸고 `offset.x`만 움직입니다(관의 u를 길이 / 점선 주기로 바꿔 두어 점선 간격이 어디서나 같음). 가산 혼합이 아니라 두 렌더러에서 같게 보입니다. 맵의 offset은 `useMemo`로 만든 텍스처가 아니라 재질의 `emissiveMap`을 거쳐 바꿉니다(React 훅 규칙의 lint가 막음).
+- **먼 배경 층**: 지평선의 기둥(`Horizon`의 `Skyline`)은 상자 하나를 InstancedMesh로 수백 번 그리고 재질의 안개를 켜 둡니다. 색은 매 프레임 그때의 안개색 × tint로 맞추고, 행렬은 새벽 값이 바뀔 때만 다시 씁니다. 반투명(`SKY.skyline.opacity`)이고 깊이를 쓰지 않으므로, 지평선 안개 띠(renderOrder −3)와 하늘 무늬(−1.5·−1)보다 나중(0)에 그려지게 둡니다. 순서가 바뀌면 안개 띠가 기둥을 덮습니다.
 - **환경맵 반사**: 재질에 `envMap`을 붙이면 두 렌더러 모두 장면의 `environmentIntensity` 대신 재질의 `envMapIntensity`를 씁니다.
   - 반사를 더할 재질은 `components/canvas/envLight`의 `applyEnvReflection`·`useEnvReflection`(장면 세기 × gain을 매 프레임)으로 붙입니다. 그래야 시각·시기의 밝기 변화를 따릅니다.
 
@@ -49,5 +56,8 @@
 - **3D 모델**: GLB는 `assets-src/build-web.mjs`로만 만들고(KTX2 + meshopt), 앱은 `components/canvas/models.ts`의 로더(KTX2Loader + MeshoptDecoder)로 읽습니다.
   - KTX2 전사기는 `sharedLoader`가 한 번 만들어 페이지가 끝날 때까지 둡니다. 놓았다 다시 만들면 늦게 읽는 모델이 전사기를 다시 받고 컴파일하기 때문입니다.
   - 새 로더를 따로 만들지 않습니다.
+  - 모델마다 정밀도 단계 두 파일(`<이름>.glb` full, `<이름>.lite.glb` lite)이 있고, 앱은 `models.ts`의 `MODEL_TIER`(`lib/modelTier`, 터치 기기 또는 `?lod=1`이면 lite)에 맞는 하나만 받습니다. 모델 주소는 늘 `/models/<이름>.glb`로 적고 `models.ts`의 로더(`loadRigidGlb` 포함)가 단계 파일로 바꿉니다. 로더를 거치지 않고 주소를 직접 받지 않습니다.
+  - 두 파일의 노드 이름은 같습니다(lite에 LOD1을 넣을 때도 `_lod1`을 붙이지 않음). 새 모델을 더하면 `build-web.mjs`의 `both`로 두 단계를 함께 만듭니다.
+  - 대신 모형 GLB(단단한 캐릭터·GUIDE)는 `SkinnedFigure`의 `failed`에 두어 본 모형을 못 읽었을 때만 받습니다. `fallback`에 두면 늘 함께 받습니다.
   - KTX2·meshopt를 바꾸면 WebGPU와 WebGL2 둘 다에서 열어 봅니다.
   - 치수를 바꾸면 `assets-src/model-specs.json`과 `config/originalTower.ts`가 어긋나 테스트가 먼저 깨집니다.

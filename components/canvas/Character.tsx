@@ -9,6 +9,10 @@ export interface CharacterMotion {
   airborne: boolean;
   /** 몸이 바라보는 요(라디안). 스키닝 모형(skinnedFigure)이 도는 빠르기로 옆 기울기를 구할 때 씀. 없으면 기울지 않음 */
   yaw?: number;
+  /** 발 높이(m). 주면 높은 데서 떨어져 내려앉을 때 앞구르기(Roll)를 고름(lib/locomotion) */
+  y?: number;
+  /** 레버 당기기(Pull 클립)의 시각과 몫(lib/escape의 pullPose). 몫이 있으면 걸음 클립을 그만큼 덮음 */
+  pull?: { time: number; weight: number };
 }
 
 interface CharacterProps {

@@ -8,7 +8,7 @@ import { FOLLOW_CAMERA, FOLLOW_SMOOTH, INTRO, MOUSE_LOOK, TOUCH_LOOK } from "@/c
 import { FOLLOW_MIN_CLEAR, followRig, followTravelYaw, slideInside, stepClear, type ClearState, type Point3 } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
 import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
-import { escapeShot } from "@/lib/escape";
+import { breakKick, escapeShot } from "@/lib/escape";
 import { canControl, useGridStore } from "@/lib/store";
 import { introPose, introStart, type CameraAim } from "@/lib/intro";
 import { TOWER } from "@/config/tower";
@@ -20,7 +20,7 @@ import { restoreClearFraction } from "@/lib/restoration";
 import { IDLE_DRAG, dragJumped, endDrag, lookPerPixel, missedRelease, moveDrag, startDrag } from "@/lib/touchLook";
 import { activeWorld } from "./activeWorld";
 import { eraShift } from "./eraSignals";
-import { escapeSignals } from "./escapeSignals";
+import { breakSignals, escapeSignals } from "./escapeSignals";
 import { BREAK_AT } from "./shiftPlan";
 import { focusPose, focusView, followPullback, fullPose, viewFov, type CameraPose } from "./focus";
 import { cameraFlight, followView, playerBody, viewInput } from "./playerBody";
@@ -53,6 +53,8 @@ const desired = new Vector3();
 const lookMatrix = new Matrix4();
 const viewAxis = new Vector3();
 const rollQuat = new Quaternion();
+/** 지난 프레임에 카메라에 더한 깨기 반응(줌인 중에는 카메라를 다시 쓰지 않으므로 다음 프레임에 되돌림) */
+const kickApplied = { on: false, offset: new Vector3(), roll: 0 };
 
 /** 원작 홀 벽 안쪽에서 카메라가 설 수 있는 가장 바깥 반지름(벽 가림 판정의 여유보다 안) */
 const SLIDE_RADIUS = HALL.wallRadius - FOLLOW_SMOOTH.wall.inset;
@@ -411,6 +413,31 @@ export function CameraRig() {
       state.camera.position.copy(pose.position);
       state.camera.quaternion.copy(pose.quaternion);
     }
+    // 깬 순간의 반응(lib/escape의 breakKick, 깬 뒤의 시각만의 함수): 걷기·줌인 중에만 카메라를 짧게 흔들고 기울이며 시야각을 당깁니다.
+    // 줌인해 서 있는 동안(비행 없음)은 위에서 카메라를 다시 쓰지 않으므로 지난 프레임에 더한 만큼을 먼저 되돌립니다.
+    const rewritten = !!run || !!current || focusedId === null;
+    if (kickApplied.on && !rewritten) {
+      state.camera.position.sub(kickApplied.offset);
+      if (kickApplied.roll !== 0) {
+        viewAxis.set(0, 0, 1).applyQuaternion(state.camera.quaternion);
+        state.camera.quaternion.premultiply(rollQuat.setFromAxisAngle(viewAxis, -kickApplied.roll));
+      }
+    }
+    kickApplied.on = false;
+    const lastBreak = breakSignals.breaks.at(-1);
+    const calm = !run && eraShift.state.phase === "idle" && useGridStore.getState().escape !== "running";
+    const kick = lastBreak && calm ? breakKick(performance.now() / 1000 - lastBreak.at, reducedMotion()) : null;
+    if (kick && (kick.offset.some((v) => v !== 0) || kick.roll !== 0)) {
+      kickApplied.offset.set(...kick.offset);
+      kickApplied.roll = kick.roll;
+      kickApplied.on = true;
+      state.camera.position.add(kickApplied.offset);
+      if (kick.roll !== 0) {
+        viewAxis.set(0, 0, 1).applyQuaternion(state.camera.quaternion);
+        state.camera.quaternion.premultiply(rollQuat.setFromAxisAngle(viewAxis, kick.roll));
+      }
+    }
+    const kickFov = kick?.fov ?? 0;
     const phase = eraShift.state.phase;
     // 앞으로 가는 연출이 끝난 프레임(끝까지 봤거나 건너뜀): 끝 시선을 정하고, 지금 카메라(영웅 자세)에서 추적 자세로 settle.camera초 보간
     if (lastPhase.current === "forward" && phase === "idle" && focusedId === null && !run) {
@@ -429,9 +456,9 @@ export function CameraRig() {
     lastPhase.current = phase;
     const settling = flight.current?.fromFov;
     if (settling !== undefined && flight.current) {
-      setFov(state.camera as PerspectiveCamera, MathUtils.lerp(settling, fovNow, flight.current.progress.t));
+      setFov(state.camera as PerspectiveCamera, MathUtils.lerp(settling, fovNow, flight.current.progress.t) + kickFov);
     } else if (phase !== "forward" && phase !== "reverse" && useGridStore.getState().escape !== "running") {
-      setFov(state.camera as PerspectiveCamera, fovNow);
+      setFov(state.camera as PerspectiveCamera, fovNow + kickFov);
     }
     // 우선순위 -0.5: Player(-1)가 캐릭터를 옮긴 뒤, 화면 DOM(drei <Html>, 우선순위 0)이 자리를 계산하기 전에 실행합니다.
     // 같은 우선순위에서는 먼저 마운트된 쪽이 먼저 실행되므로, 0으로 두면 필드 TV의 DOM 화면이 한 프레임 전의 카메라로 놓여

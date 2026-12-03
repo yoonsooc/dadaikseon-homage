@@ -16,6 +16,21 @@ export const BREAK = {
   radius: 3.2,
   /** 버블의 근원(마지막으로 본 화면)을 깨면 더 멀리 번짐(m) */
   sourceRadius: 9,
+  /**
+   * 깬 순간의 반응(lib/escape의 breakKick, 깬 뒤의 시각만의 함수). 캐릭터 동작은 없고 카메라와 화면만 반응합니다.
+   * - 카메라: seconds 동안 amplitude(m)로 frequency(Hz) 떨리고 roll(rad)만큼 기울며, fovKick(°, 음수 = 당김)으로 순간 당겼다가 fovSeconds에 풀림
+   * - 깬 화면: 화면 면이 흰빛으로 번쩍이고(flash.peak에서 flash.seconds에 꺼짐) 둘레 번짐이 grow배까지 퍼짐(components/canvas/BreakFlash)
+   * 동작 줄이기에서는 흔들림·당김·퍼짐 없이 번쩍임만 합니다. [추정]
+   */
+  kick: {
+    seconds: 0.32,
+    amplitude: 0.035,
+    frequency: 24,
+    roll: 0.012,
+    fovKick: -1.8,
+    fovSeconds: 0.24,
+    flash: { seconds: 0.3, peak: 0.95, grow: 0.7 },
+  },
 } as const;
 
 /** 봇 점령 잠금: 봇이 캐릭터를 둘러싸면 이동·점프·깨기가 잠기고, 7b 앞(< 0.70)으로 스크롤해야 풀립니다 */
@@ -37,7 +52,17 @@ export const ESCAPE = {
    * 안테나의 차단기에 닿았다고 보는 자리: 맨 위 단의 턱 위(발 높이가 턱 − minDrop 이상)이고 차단기 기준점(CutPoint)에서 수평 reach(m) 안.
    * 안테나 충돌 원기둥(반지름 0.6) 옆에 선 캐릭터의 가운데는 축에서 0.84m, 차단기는 0.4m라 정면에서 0.44m, 45°에서 0.63m, 옆(90°)부터는 0.93m로 닿지 않습니다.
    */
-  antenna: { reach: 0.8, minDrop: 0.15 },
+  antenna: {
+    reach: 0.8,
+    minDrop: 0.15,
+    /**
+     * 레버 당기기(캐릭터 hero_skinned의 Pull, 1.4초): 누르는 동안 버팀 구간(0 ~ grip초)을 게이지대로 재생하고, 끊으면 grip ~ end초(잡아 내림과 반동)를
+     * E로 재생한 뒤 rest초 머물다 release초에 풀어 걸음 자세로 돌아갑니다. 게이지 앞 grab 몫에서 몫이 0 → 1로 오릅니다.
+     * 그동안 모습만 레버 끝(TOWER.antenna.leverGrip)에서 차단기의 바깥 방향으로 stand(m) 떨어진 곳에 서서 탑 축 쪽을 보게 옮깁니다(몸의 자리·충돌은 그대로).
+     * stand는 Pull 클립의 버팀 자세에서 발(원점)부터 두 손 가운데까지의 앞 거리로, 앱에서 레버 끝과 손을 재어 맞춘 값입니다.
+     */
+    pull: { grip: 1.0, end: 1.4, grab: 0.12, rest: 0.25, release: 0.35, stand: 0.2 },
+  },
   /** 전체 길이(s) */
   seconds: 15.5,
   /**
@@ -99,7 +124,7 @@ export const ESCAPE = {
     keyIntensity: 2.6,
     keyColor: "#ffd6aa",
     environment: 0.42,
-    fog: "#e6d2c6",
+    fog: "#ecd0bf",
     glass: { dark: 0.32, base: 0.72, glow: 1.35, glowShare: 0.16, fadeIn: 1.8 },
     structure: { dark: "#0c0c0e", dawn: "#56565e" },
     /** 주저앉은 턱 판의 새벽 색(어두울 때는 섀시 색) */
@@ -114,6 +139,22 @@ export const ESCAPE = {
      * 밝은 새벽 하늘에 두꺼운 검은 상자로 남지 않게(lib/escape의 skyScreensShown). 섀시가 불투명 재질이라 흐리지 않고 이 순간에 숨김
      */
     skyHide: 0.06,
+    /**
+     * 새벽의 해(components/canvas/Horizon의 DawnSun, 계산 lib/escape의 dawnSun). 캐릭터가 내려선 방위의 반대편, 곧 무너진 탑 너머에서
+     * 새벽이 rise 구간을 지나는 동안 지평선 아래 elevation[0]°에서 elevation[1]°까지 떠오릅니다(새벽만의 함수라 되감기·건너뛰기에서 맞음).
+     * size는 해 원반의 지름(m), halo는 둘레 빛무리 판이 원반의 몇 배인지, distance는 세계 가운데에서의 거리(m, 바닥 280m 안).
+     * rays는 해에서 뻗는 빛줄기(길이·폭 m, 가산 혼합의 세기, 도는 빠르기 rad/s, 동작 줄이기에서는 멈춤). [추정]
+     */
+    sun: {
+      rise: [0.12, 1] as const,
+      elevation: [-3, 6.5] as const,
+      distance: 255,
+      size: 22,
+      halo: 6,
+      color: "#fff6e2",
+      haloColor: "#ffb27a",
+      rays: { count: 9, length: 150, width: 9, opacity: 0.2, spin: 0.012 },
+    },
   },
   /** 끝나면 스크롤을 옮겨 놓는 진행률(7c 질문의 판이 보이는 자리). 연출 중 7c의 정적(화면 꺼짐·빨간 전구)은 cameraBack 시작부터 */
   settle: 0.935,
@@ -158,6 +199,14 @@ export const PEOPLE = {
   /** 클립이 바뀔 때 섞는 시간(s), 다 와서 더미 쪽으로 몸을 돌리는 시간(s) */
   blend: 0.25,
   turn: 0.8,
+  /**
+   * 다 와서 선 뒤(새벽): 사람마다 번호만의 함수로, stretch.share 몫이 delay초 쉬다 기지개(Stretch 2.8초, 한 번)를 켜고,
+   * 그 뒤(기지개를 안 하면 선 뒤) lookUp.share 몫이 delay초 뒤 하늘을 올려다봅니다(LookUp 4초, 되풀이). 나머지는 Idle. [추정]
+   */
+  after: {
+    stretch: { share: 0.55, delay: [0.8, 3.4] as const, duration: 2.8 },
+    lookUp: { share: 0.6, delay: [0.3, 2.4] as const, duration: 4 },
+  },
   /**
    * 더미를 피해 가는 길(lib/people): 격자 칸(m), 덮는 반 변(m), 상자를 부풀리는 사람의 반 폭(m), 높이 1m 위를 걷는 값과 1m 오르내리는 값,
    * 사람마다 자기 방위에서 벗어나도 되는 각(rad), 칸 길을 펴는 이웃 점 수, 길이 오를 수 있는 가장 높은 발 높이(m, 큰 판 위 3~5m로

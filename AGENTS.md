@@ -19,6 +19,7 @@ GRID SYSTEM: 걸어 다니는 3D 세계(Next.js 16.4 + React Three Fiber + three
 | 노이즈 장면, 질문 장면, 오류 화면과 봇, 봇 점령 잠금, 깨기, 탈출 결말 | [docs/agents/noise-and-escape.md](docs/agents/noise-and-escape.md) |
 | 갇혀 있던 사람들, NPC·GUIDE, 사용자 캐릭터 모형, 부딪힘 | [docs/agents/characters.md](docs/agents/characters.md) |
 | YouTube 썸네일·플레이어·영상 목록·로고 | [docs/agents/youtube.md](docs/agents/youtube.md) |
+| 검증·비교용 주소 인자(`?era=`·`?debug`·`?lod=` 등)와 `window.__grid` | [docs/agents/url-params.md](docs/agents/url-params.md) |
 
 ## 구조 요약
 
@@ -86,7 +87,7 @@ npm run build     # 정적 내보내기, out/ 생성
   - 불러오기가 끝났는지는 `<html data-boot="ready">`와 `.boot-screen[hidden]`으로 봅니다.
 - 숨긴 창이나 가려진 창은 프레임을 느리게 줘서 부하·성능 측정이 틀립니다.
   - 측정은 화면이 보이는 창에서 합니다.
-  - 검증용 인자는 README의 "주소 인자" 표를 씁니다.
+  - 검증용 인자는 [docs/agents/url-params.md](docs/agents/url-params.md)의 표를 씁니다.
 
 ## 보안
 
@@ -107,7 +108,7 @@ npm run build     # 정적 내보내기, out/ 생성
 | 문서 | 역할 | 규칙 |
 | --- | --- | --- |
 | `PRD.md` | 지금 사양 | 동작이 바뀌면 같이 갱신. 이전 사양은 git 기록 |
-| `README.md` | 처음 보는 사람용: 실행, 조작, 인자, 설정 | 설정값이나 인자가 바뀌면 갱신 |
+| `README.md` | 처음 보는 사람용: 실행, 조작, 설정 | 설정값이 바뀌면 갱신. 검증용 주소 인자는 `docs/agents/url-params.md`에 둠 |
 | `AGENTS.md` | 이 파일(인덱스: 원칙·검증·보안·문서 운영) | 규칙이 바뀌면 갱신 |
 | `docs/agents/*.md` | 영역별 에이전트 규칙(AGENTS.md의 표가 가리킴) | 규칙이 바뀌면 그 영역 문서를 갱신. 새 영역이면 문서를 더하고 AGENTS.md 표에 줄을 더함. 늘 지킬 원칙이 바뀌면 AGENTS.md의 "늘 지킬 원칙"도 함께 |
 | `docs/report/<MMDD>/PIVOT-<MMDD>.md` | **사용자의 변경 요청서**(예전 이름 `UPDATE-<MMDD>.md`, 그 날짜의 보고서 폴더에 둠) | **고치지 않습니다.** 해석과 결정은 작업 보고서에 |

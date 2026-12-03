@@ -131,3 +131,28 @@ test("기울기: 가속에 앞으로, 도는 쪽 안으로, 몇 도(상한 max) 
   assert.ok(Math.abs(huge.pitch) <= LOCOMOTION.lean.max && Math.abs(huge.roll) <= LOCOMOTION.lean.max);
   assert.ok(LOCOMOTION.lean.max <= (8 * Math.PI) / 180, "8도 아래");
 });
+
+test("높은 데서 움직이며 떨어져 내려앉으면 Roll, 낮거나 서 있거나 모형에 Roll이 없으면 Land", () => {
+  /** 발 높이 top에서 떠 ground로 내려앉음(공중 0.6초), 내려앉는 빠르기 speed */
+  const fall = (top: number, ground: number, speed: number, canRoll = true): GaitState => {
+    let s: GaitState = { ...GAIT_IDLE, airTop: top };
+    s = stepGait(s, { speed, airborne: false, y: top, canRoll }, 1 / 60);
+    for (let i = 0; i < 36; i++) s = stepGait(s, { speed, airborne: true, y: top - ((top - ground) * i) / 35, canRoll }, 1 / 60);
+    return stepGait(s, { speed, airborne: false, y: ground, canRoll }, 1 / 60);
+  };
+  const { minDrop, minSpeed } = LOCOMOTION.roll;
+  assert.equal(fall(minDrop + 0.5, 0, minSpeed + 1).oneShot, "Roll");
+  assert.equal(fall(minDrop - 0.5, 0, minSpeed + 1).oneShot, "Land");
+  assert.equal(fall(minDrop + 0.5, 0, minSpeed * 0.5).oneShot, "Land");
+  assert.equal(fall(minDrop + 0.5, 0, minSpeed + 1, false).oneShot, "Land");
+  // 높은 턱에서 뛰어올랐다가 같은 높이에 내려앉으면 떨어진 높이는 점프 높이뿐
+  assert.equal(fall(5.6, 5, minSpeed + 1).oneShot, "Land");
+  // Roll도 한 번 클립이라 몫이 짧게 오르내리고 합은 1
+  const rolled = fall(minDrop + 1, 0, minSpeed + 1);
+  const w = gaitWeights(rolled, minSpeed + 1);
+  assert.ok(Math.abs(sum(w) - 1) < 1e-9);
+  // 동작 줄이기에서는 하지 않음
+  let r: GaitState = { ...GAIT_IDLE, airTop: minDrop + 1, wasAirborne: true, airborneFor: 0.6 };
+  r = stepGait(r, { speed: 3, airborne: false, y: 0, canRoll: true, reduced: true }, 1 / 60);
+  assert.equal(r.oneShot, null);
+});

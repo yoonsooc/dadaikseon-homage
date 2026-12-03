@@ -402,8 +402,21 @@ const MOTIF_GEOMETRIES = Array.from({ length: MOTIF_COUNT }, (_, motif) => {
   return geometry;
 });
 
-const PATTERNS = skyPatternLayout(SKY.patterns);
-const BY_MOTIF = Array.from({ length: MOTIF_COUNT }, (_, motif) => PATTERNS.filter((pattern) => pattern.motif === motif));
+/**
+ * 무늬 두 겹: 가까운 겹(SKY.patterns, 165~205m)과 먼 겹(SKY.farPatterns, 225~275m, 더 옅고 느림). 걸을 때 두 겹이 다르게 밀려 깊이가 읽힙니다.
+ * 겹마다 무늬별로 나눈 판 목록(InstancedMesh 하나씩)과 불투명도 배율, 그리는 차례(먼 겹 먼저).
+ */
+const LAYERS = [
+  { config: SKY.farPatterns, renderOrder: -1.5 },
+  { config: SKY.patterns, renderOrder: -1 },
+].map(({ config, renderOrder }) => {
+  const patterns = skyPatternLayout(config);
+  return {
+    opacity: config.opacity,
+    renderOrder,
+    byMotif: Array.from({ length: MOTIF_COUNT }, (_, motif) => patterns.filter((pattern) => pattern.motif === motif)),
+  };
+});
 
 const turn = new Euler(0, 0, 0, "YXZ");
 const rotation = new Quaternion();
@@ -412,8 +425,8 @@ const scale = new Vector3();
 const matrix = new Matrix4();
 
 /**
- * 하늘의 사이버 무늬: 무늬 네 가지 × 판 여러 장. 무늬마다 InstancedMesh 하나(드로 콜 넷)이고,
- * 판은 제자리에서 천천히 돕니다(프레임마다 인스턴스 행렬 수십 개를 다시 씀). 동작 줄이기 설정에서는 멈춥니다.
+ * 하늘의 사이버 무늬: 무늬 네 가지 × 판 여러 장 × 두 겹. 겹·무늬마다 InstancedMesh 하나(드로 콜 여덟)이고,
+ * 판은 제자리에서 천천히 돕니다(프레임마다 인스턴스 행렬 마흔여섯 개를 다시 씀). 동작 줄이기 설정에서는 멈춥니다.
  */
 export function CyberSky({ palette }: { palette: SkyPalette }) {
   const art = useMemo(() => createCyberArt(), []);
@@ -432,45 +445,49 @@ export function CyberSky({ palette }: { palette: SkyPalette }) {
     if (root.current) root.current.visible = !noiseSignals.state.quiet || useGridStore.getState().boot.marks.frame === undefined;
     if (placed.current && motion.matches) return;
     const time = motion.matches ? 0 : clock.elapsedTime;
-    BY_MOTIF.forEach((patterns, motif) => {
-      const mesh = meshes.current[motif];
-      if (!mesh) return;
-      patterns.forEach((pattern, index) => {
-        turn.set(pattern.tilt, pattern.yaw, pattern.phase + pattern.spin * time);
-        matrix.compose(place.set(...pattern.position), rotation.setFromEuler(turn), scale.set(pattern.size, pattern.size, 1));
-        mesh.setMatrixAt(index, matrix);
-      });
-      mesh.instanceMatrix.needsUpdate = true;
-    });
+    LAYERS.forEach((layer, l) =>
+      layer.byMotif.forEach((patterns, motif) => {
+        const mesh = meshes.current[l * MOTIF_COUNT + motif];
+        if (!mesh) return;
+        patterns.forEach((pattern, index) => {
+          turn.set(pattern.tilt, pattern.yaw, pattern.phase + pattern.spin * time);
+          matrix.compose(place.set(...pattern.position), rotation.setFromEuler(turn), scale.set(pattern.size, pattern.size, 1));
+          mesh.setMatrixAt(index, matrix);
+        });
+        mesh.instanceMatrix.needsUpdate = true;
+      }),
+    );
     placed.current = true;
   });
 
   return (
     <group ref={root}>
-      {BY_MOTIF.map((patterns, motif) => (
-        <instancedMesh
-          key={motif}
-          ref={(mesh) => {
-            meshes.current[motif] = mesh;
-          }}
-          args={[MOTIF_GEOMETRIES[motif], undefined, patterns.length]}
-          // 판이 돌면 경계 구가 바뀌므로 절두체 컬링을 끕니다(판 26장, 드로 콜 넷).
-          frustumCulled={false}
-          renderOrder={-1}
-          raycast={NO_RAYCAST}
-          dispose={null}
-        >
-          <meshBasicMaterial
-            map={art.texture}
-            transparent
-            opacity={palette.patternOpacity}
-            depthWrite={false}
-            side={DoubleSide}
-            toneMapped={false}
-            fog={false}
-          />
-        </instancedMesh>
-      ))}
+      {LAYERS.flatMap((layer, l) =>
+        layer.byMotif.map((patterns, motif) => (
+          <instancedMesh
+            key={`${l}-${motif}`}
+            ref={(mesh) => {
+              meshes.current[l * MOTIF_COUNT + motif] = mesh;
+            }}
+            args={[MOTIF_GEOMETRIES[motif], undefined, patterns.length]}
+            // 판이 돌면 경계 구가 바뀌므로 절두체 컬링을 끕니다(판 46장, 드로 콜 여덟).
+            frustumCulled={false}
+            renderOrder={layer.renderOrder}
+            raycast={NO_RAYCAST}
+            dispose={null}
+          >
+            <meshBasicMaterial
+              map={art.texture}
+              transparent
+              opacity={palette.patternOpacity * layer.opacity}
+              depthWrite={false}
+              side={DoubleSide}
+              toneMapped={false}
+              fog={false}
+            />
+          </instancedMesh>
+        )),
+      )}
     </group>
   );
 }

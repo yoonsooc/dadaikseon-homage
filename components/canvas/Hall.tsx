@@ -23,8 +23,9 @@ import { hallPlaster, hallSurface } from "./hallSurface";
 import { tiled, useSurface, type SurfaceTextures } from "./surfaces";
 import { eraLight, eraShift, eraWarmup } from "./eraSignals";
 import { BREAK_AT, SHELL_HANDOVER } from "./shiftPlan";
+import { SkylightShaft } from "./HallLight";
 
-// 원작 시기의 공간: 원형 홀 벽(거친 연베이지), 갈색 마름모 타일 바닥, 천장과 정사각 천창, 둥근 조명. 나선 경사로는 번쩍임까지 서 있어 Ramp.tsx에 따로 있습니다.
+// 원작 시기의 공간: 원형 홀 벽(거친 연베이지), 갈색 마름모 타일 바닥, 천장과 정사각 천창(빛기둥과 먼지는 HallLight.tsx), 둥근 조명. 나선 경사로는 번쩍임까지 서 있어 Ramp.tsx에 따로 있습니다.
 // 조명이 어두워지는 시기(프롤로그, 2018 ~ 복원)에는 천창과 둥근 조명의 밝기도 eraLight.factor를 따라 줄어듭니다.
 // 미래 전환(eraShift.amount)에서 금이 가기 시작하면 매끈한 벽·천장·조명은 숨고 같은 자리의 조각(Collapse.tsx)이 무너집니다. 조명은 그 전에
 // 이미 꺼져 있고(연출 1.8초), 천창 유리와 틀은 충돌(BREAK_AT)까지 남았다가 유리 파편(Collapse)으로 터집니다.
@@ -172,6 +173,8 @@ export function Hall() {
         </instancedMesh>
       </group>
       <group ref={glass}>
+        {/* 천창에서 내려오는 빛기둥과 먼지(유리와 함께 충돌에 사라짐) */}
+        <SkylightShaft />
         <mesh rotation-x={Math.PI / 2} position-y={HALL.ceiling + 0.6}>
           <planeGeometry args={[HALL.skylight, HALL.skylight]} />
           <meshBasicMaterial ref={skylight} color={HALL_LOOK.skylight} toneMapped={false} side={DoubleSide} />

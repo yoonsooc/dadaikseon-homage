@@ -63,7 +63,7 @@ export function People({ rubble }: { rubble: readonly RubblePlan[] }) {
 
   useEffect(() => {
     let alive = true;
-    buildPeopleModel(gl, NOISE_LEVEL === "phone" ? 1 : 0)
+    buildPeopleModel(gl)
       .then((built) => alive && setModel(built))
       .catch(() => undefined);
     return () => {

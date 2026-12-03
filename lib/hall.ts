@@ -5,8 +5,9 @@
 // 비례해 오릅니다. 위에서 보면 한 자리(x, z) 위에 바퀴가 여러 겹(6m 간격) 겹치므로, 높이는 바퀴마다 하나씩 나옵니다.
 // 캐릭터가 설 바닥은 "발 높이(+ 턱)보다 낮거나 같은 면 가운데 가장 높은 것"이라 겹친 바퀴 중 바로 아래 바퀴가 골라집니다.
 
-import { ERA_SWITCH, HALL, RAMP } from "../config/hall.ts";
+import { ERA_SWITCH, HALL, HALL_SHAFT, RAMP } from "../config/hall.ts";
 import type { Collider, WalkArea } from "./character.ts";
+import { hash01 } from "./quat.ts";
 
 const TAU = Math.PI * 2;
 
@@ -192,4 +193,62 @@ export function onRamp(x: number, z: number, feet: number, tolerance = 0.15): bo
   const r = Math.hypot(x, z);
   if (r < RAMP.innerRadius || r > RAMP_OUTER) return false;
   return rampSweeps(x, z).some((sweep) => Math.abs(rampHeightAt(sweep) - feet) <= tolerance);
+}
+
+// ---------- 천창의 빛기둥 ----------
+
+/**
+ * 빛기둥 안의 한 점. s는 높이 몫(0 천창 = 천장 높이, 1 바닥), u·v는 가로 몫(−1 ~ 1, 천창의 x·z 변 방향).
+ * 단면은 늘 x·z에 나란한 정사각형이고, 가운데는 내려갈수록 azimuth 쪽으로 ceiling × tan(tilt)만큼 밀리며 폭은 천창에서 천창 × spread로 넓어집니다.
+ */
+export function shaftPoint(s: number, u: number, v: number, config = HALL_SHAFT, hall = HALL): [number, number, number] {
+  const shift = hall.ceiling * Math.tan((config.tilt * Math.PI) / 180) * s;
+  const half = (hall.skylight / 2) * (1 + (config.spread - 1) * s);
+  return [Math.sin(config.azimuth) * shift + u * half, hall.ceiling * (1 - s), Math.cos(config.azimuth) * shift + v * half];
+}
+
+/** 먼지 한 알의 고정 값(번호만의 함수) */
+export interface DustMote {
+  /** 처음 높이 몫(band 안), 가로 몫 */
+  s: number;
+  u: number;
+  v: number;
+  /** 맴도는 빠르기(rad/s)와 위상 둘, 지름(m) */
+  speed: number;
+  phase: number;
+  glint: number;
+  size: number;
+}
+
+export function dustMotes(config = HALL_SHAFT.dust): DustMote[] {
+  const pick = (i: number, k: number) => hash01(config.seed * 131 + i * 17 + k);
+  const between = ([a, b]: readonly [number, number], t: number) => a + (b - a) * t;
+  return Array.from({ length: config.count }, (_, i) => ({
+    s: between(config.band, pick(i, 1)),
+    u: between([-0.85, 0.85], pick(i, 2)),
+    v: between([-0.85, 0.85], pick(i, 3)),
+    speed: between(config.speed, pick(i, 4)),
+    phase: pick(i, 5) * Math.PI * 2,
+    glint: pick(i, 6) * Math.PI * 2,
+    size: between(config.size, pick(i, 7)),
+  }));
+}
+
+/**
+ * 시각 t(초)의 먼지 한 알: 높이 몫 s(천천히 가라앉다 band 아래 끝에서 위 끝으로 돌아감), 가로 몫 u·v(제자리에서 맴돎, ±0.95 안),
+ * 빛 glow(0~1: 반짝임 × band 끝에서 스러짐). 시각만의 함수라 동작 줄이기에서는 t = 0으로 멈춥니다.
+ */
+export function dustAt(mote: DustMote, t: number, config = HALL_SHAFT.dust, hall = HALL): { s: number; u: number; v: number; glow: number } {
+  const [b0, b1] = config.band;
+  const length = b1 - b0;
+  const fallen = (config.fall * t) / hall.ceiling;
+  const s = b0 + ((((mote.s - b0 + fallen) % length) + length) % length);
+  const half = hall.skylight / 2;
+  const swirl = config.drift / half;
+  const clampU = (n: number) => Math.max(-0.95, Math.min(0.95, n));
+  const u = clampU(mote.u + swirl * Math.sin(mote.speed * t + mote.phase));
+  const v = clampU(mote.v + swirl * Math.cos(mote.speed * 0.83 * t + mote.phase * 1.7));
+  const edge = Math.min(1, (s - b0) / 0.06, (b1 - s) / 0.06);
+  const twinkle = 1 - config.twinkle * (0.5 + 0.5 * Math.sin(mote.speed * 9 * t + mote.glint));
+  return { s, u, v, glow: Math.max(0, edge) * twinkle };
 }

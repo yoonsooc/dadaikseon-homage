@@ -45,7 +45,7 @@ export const CHARACTER = {
 export const PLAYER_FIGURE = {
   /** 모형이 오기 전의 대신 모형(단단한 노드 모형). 그리는 모형은 skinnedUrl */
   url: "/models/human_hidden.glb",
-  /** 스키닝 사용자 캐릭터(Fable의 hero_skinned, 뼈 22개, 클립 Idle·Walk·Run·Sprint·Start·Stop·Land·Jump, 걸음은 LOCOMOTION) */
+  /** 스키닝 사용자 캐릭터(Fable의 hero_skinned, 뼈 22개, 클립 Idle·Walk·Run·Sprint·Start·Stop·Land·Jump·Roll·Pull, 걸음은 LOCOMOTION) */
   skinnedUrl: "/models/hero_skinned.glb",
   scale: 1,
   walkFrom: 0.15,
@@ -64,7 +64,7 @@ export const PLAYER_FIGURE = {
  * - fade: 한 번만 하는 클립(Start·Stop·Land)과 공중 자세(Jump)로 섞는 시간(s)
  * - start: 쉬던(restFor초 이상, rest m/s 아래) 몸이 from(m/s)을 넘으면 Start
  * - stop: 최근 recent초 안에 from(m/s) 이상으로 달리다 below(m/s) 아래로 서면 Stop
- * - land: 공중에 minAir초 넘게 있다 내려앉으면 Land
+ * - land: 공중에 minAir초 넘게 있다 내려앉으면 Land(roll의 높이·빠르기를 넘으면 Roll). Pull(레버 당기기)은 걸음과 따로 Player가 정함(lib/escape의 pullPose)
  * - lean: 가속에 앞으로(pitch, 라디안/(m/s²)), 도는 데 옆으로(roll, 라디안/(m/s²), 구심 가속 = 빠르기 × 도는 빠르기), 상한 max(라디안), 따라가는 빠르기 rate(1/s)
  */
 export const LOCOMOTION = {
@@ -77,12 +77,16 @@ export const LOCOMOTION = {
     Stop: [0.4, 0],
     Land: [0.3, 0],
     Jump: [0.8, 0],
+    Roll: [0.8, 0],
+    Pull: [1.4, 0],
   },
   idleTo: 0.6,
   fade: 0.12,
   start: { rest: 0.2, restFor: 0.25, from: 0.6 },
   stop: { from: 2.4, below: 0.3, recent: 0.3 },
   land: { minAir: 0.18 },
+  /** 높은 데서 떨어져 내려앉으면 Land 대신 앞구르기(Roll): 공중에서 가장 높았던 발 높이에서 minDrop(m) 넘게 내려왔고 minSpeed(m/s) 넘게 움직일 때. [추정] */
+  roll: { minDrop: 2.0, minSpeed: 1.2 },
   lean: { pitch: 0.012, roll: 0.008, max: 0.1, rate: 8 },
 } as const;
 
@@ -317,4 +321,30 @@ export const SHADOW_BLOB = {
   minScale: 0.3,
   fade: 7,
   probe: 0.02,
+} as const;
+
+/**
+ * 탑으로 모이는 케이블(components/canvas/Cables, 배치 lib/cables): 바닥을 기어 탑 받침으로 모이는 굵은 케이블.
+ * 필드 TV마다 그 받침대 밑에서 하나, 지평선 쪽(안개 속 far.from m)에서 오는 긴 것 far.count개. 긴 것은 받침 가까이에서 bundles개의 다발로 모여
+ * 나란히(bundleGap m 간격) 들어갑니다. 필드 TV 묶음의 방위에서 far.clear(rad) 안으로는 지나가지 않습니다.
+ * 모양: 반지름 radius(m) 범위의 관을 flatten배로 눌러 바닥에 눕힘. 가운데 점들을 옆으로 wander(m)만큼 흔들어 굽이지게.
+ * 빛: 관을 따라 흐르는 하늘색 점선(발광 맵, dash m 주기에 duty 몫이 빛)이 초당 speed m로 탑 쪽으로 흐릅니다(동작 줄이기에서 멈춤).
+ * 탈출(안테나를 끊음)이 시작되면 E 0 ~ off초 동안 깜빡이며 꺼지고, 되감으면 다시 켜집니다(lib/cables의 cableGlow, E만의 함수).
+ * 걷는 충돌체가 아니라 그리기만 합니다(높이 약 0.1m라 발이 조금 묻힘). 지오메트리 하나(드로 콜 하나). [추정]
+ */
+export const CABLES = {
+  far: { count: 12, from: 105, clear: 0.28 },
+  bundles: 4,
+  bundleGap: 0.3,
+  /** 받침 맨 아래 단 바깥에서 이만큼(m) 들어간 곳에서 끝남(단 밑으로 묻힘) */
+  tuck: 0.25,
+  radius: [0.05, 0.09] as const,
+  flatten: 0.6,
+  wander: { points: 5, amount: [0.4, 2.4] as const },
+  /** 관을 나누는 길이(m)와 둘레 칸 수 */
+  segment: 0.8,
+  radial: 6,
+  color: "#202329",
+  glow: { color: "#5fe3ff", intensity: 1.4, dash: 2.2, duty: 0.22, speed: 2.6, off: 0.7, flicker: 18 },
+  seed: 2026,
 } as const;

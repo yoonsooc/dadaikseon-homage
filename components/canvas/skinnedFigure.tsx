@@ -28,10 +28,11 @@ import type { FaceLayout } from "@/config/face";
 // AnimationMixer는 자세를 섞어 쓰는 데만 쓰고 시각은 여기서 정합니다(모든 action의 timeScale 0, 매 프레임 action.time을 씀):
 // - 걸음: lib/locomotion이 실제 수평 빠르기로 Idle·Walk·Run·Sprint의 몫을 정하고, 걸음 클립은 하나의 정규화 위상(timeScale = 빠르기 / 클립 빠르기로
 //   가중 평균한 위상 빠르기)을 함께 써서 섞는 동안에도 왼발·오른발이 맞습니다.
-// - Start·Stop·Land(한 번)와 Jump(공중 자세)는 stepGait가 짧게 섞습니다.
+// - Start·Stop·Land·Roll(한 번)과 Jump(공중 자세)는 stepGait가 짧게 섞습니다. Roll은 모형에 있을 때만(캐릭터) 높은 데서 떨어질 때 Land 대신.
+// - 레버 당기기(캐릭터의 Pull): motion.pull의 몫만큼 다른 클립을 덮고 그 시각의 자세를 씀(시각·몫은 Player가 lib/escape의 pullPose로 정함).
 // - 손짓(GUIDE만): gesture가 오면 Wave·Point·Beckon은 한 번, Talk는 talking인 동안 되풀이. 걷는 만큼 손짓의 몫을 줄입니다.
 // - 기울기: 가속에 앞으로, 도는 데 안쪽으로 몇 도. 뿌리 묶음(발이 원점)을 기울입니다(gltf.scene을 감싼 group, Root 관절은 건드리지 않음).
-// 동작 줄이기: 기울지 않고 Start·Stop·Land를 하지 않습니다(걸음·손짓 클립은 그대로 돌되 짧은 덧붙임이 없음).
+// 동작 줄이기: 기울지 않고 Start·Stop·Land·Roll을 하지 않습니다(걸음·손짓·레버 클립은 그대로 돌되 짧은 덧붙임이 없음).
 // three.js는 이름의 점을 지웁니다(Shoulder.L → ShoulderL). 여기서는 뼈 이름을 쓰지 않습니다.
 
 export interface FigureGesture {
@@ -58,7 +59,10 @@ interface Loaded {
 interface SkinnedFigureProps {
   url: string;
   motion: RefObject<CharacterMotion>;
+  /** 받는 동안 그릴 모습 */
   fallback: ReactNode;
+  /** 받지 못했을 때 그릴 모습(없으면 fallback). 대신 모형 GLB는 여기 두어 실패할 때만 받게 합니다(평소에는 받지 않음) */
+  failed?: ReactNode;
   gesture?: RefObject<FigureGesture | null>;
   onMaterials?: (materials: MeshStandardMaterial[]) => void;
   /** 얼굴(선 눈·입)의 배치(config/face). 주면 Head 뼈의 자식으로 붙여 머리와 함께 움직입니다 */
@@ -72,10 +76,11 @@ function place(action: AnimationAction, time: number) {
   action.time = time;
 }
 
-export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials, face }: SkinnedFigureProps) {
+export function SkinnedFigure({ url, motion, fallback, failed, gesture, onMaterials, face }: SkinnedFigureProps) {
   const gl = useThree((state) => state.gl);
   const handle = useRef<Loaded | null>(null);
   const [scene, setScene] = useState<Object3D | null>(null);
+  const [broken, setBroken] = useState(false);
   const tilt = useRef<Group>(null);
   const onMaterialsRef = useRef(onMaterials);
   useEffect(() => {
@@ -122,7 +127,9 @@ export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials, fac
         handle.current = { scene: loaded, mixer, actions, materials };
         setScene(loaded);
       })
-      .catch(() => undefined);
+      .catch(() => {
+        if (alive) setBroken(true);
+      });
     return () => {
       alive = false;
     };
@@ -134,9 +141,9 @@ export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials, fac
     onMaterialsRef.current?.(loaded.materials);
     const dt = Math.min(delta, 0.1);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const { speed, airborne, yaw } = motion.current;
+    const { speed, airborne, yaw, y, pull } = motion.current;
     const g = gait.current;
-    g.state = stepGait(g.state, { speed, airborne, reduced }, dt);
+    g.state = stepGait(g.state, { speed, airborne, reduced, y, canRoll: loaded.actions.has("Roll") }, dt);
     const ground = airborne ? 0 : speed;
     const loco = locomotionWeights(ground);
     g.phase = advancePhase(g.phase, phaseRate(loco, ground), dt);
@@ -160,15 +167,19 @@ export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials, fac
         gestureWeight = envelope * clamp01(1 - ground / GESTURE_WALK_OFF) * (1 - g.state.air);
       }
     }
+    // 레버 당기기(캐릭터): 몫만큼 다른 클립을 모두 덮음
+    const pullWeight = pull && loaded.actions.has("Pull") ? clamp01(pull.weight) : 0;
     for (const [name, action] of loaded.actions) {
       let w = (weights[name] ?? 0) * (1 - gestureWeight);
       if (GESTURES.includes(name as GuideGesture)) w = name === gestureName ? gestureWeight : 0;
+      w = name === "Pull" ? pullWeight : w * (1 - pullWeight);
       action.setEffectiveWeight(w);
       if (w <= 0) continue;
       if (name === "Idle") place(action, g.idle);
       else if ((STRIDE_CLIPS as readonly string[]).includes(name)) place(action, strideTime(name as (typeof STRIDE_CLIPS)[number], g.phase));
       else if (name === "Jump") place(action, g.state.airTime);
       else if (name === gestureName) place(action, gestureTime);
+      else if (name === "Pull") place(action, Math.min(pull?.time ?? 0, action.getClip().duration - 1e-3));
       else if (name === g.state.oneShot) place(action, Math.min(g.state.oneShotTime, action.getClip().duration - 1e-3));
     }
     loaded.mixer.update(0);
@@ -192,7 +203,7 @@ export function SkinnedFigure({ url, motion, fallback, gesture, onMaterials, fac
     }
   });
 
-  if (!scene) return <>{fallback}</>;
+  if (!scene) return <>{broken && failed !== undefined ? failed : fallback}</>;
   return (
     <group ref={tilt}>
       <primitive object={scene} dispose={null} />

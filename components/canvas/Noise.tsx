@@ -236,7 +236,7 @@ function Bots() {
   useEffect(() => {
     let alive = true;
     const start = () => {
-      buildBotModel(gl, NOISE_LEVEL === "phone" ? 1 : 0)
+      buildBotModel(gl)
         .then((built) => {
           if (!alive) return;
           live.current = built;

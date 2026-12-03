@@ -2,11 +2,15 @@
 //   node assets-src/build-web.mjs            # 기본: KTX2(Basis) 텍스처 + meshopt 지오메트리
 //   node assets-src/build-web.mjs --webp     # KTX2 대신 WebP(텍스처를 화면에서 풀어 쓰는 대체 경로, 비교용)
 //
+// 모델마다 정밀도 단계 두 파일을 만듭니다. 앱은 기기에 맞는 하나만 받습니다(lib/modelTier: 터치 기기 또는 ?lod=1이면 lite).
+// - <이름>.glb(full, 데스크톱): LOD0 지오메트리, 원래 해상도 텍스처
+// - <이름>.lite.glb(lite, 터치 기기): LOD1 지오메트리(LOD1 원본이 있는 CRT·봇·군중), 텍스처 가로세로 절반(LITE_TEXTURE_SCALE, 최소 64)
+// 두 파일 모두 노드 이름에 _lod1이 없어(LOD1을 LOD0 이름으로 넣음) 앱은 같은 이름으로 꺼냅니다.
 // 크기마다 GLB 하나로 묶습니다(crt25.glb …). 원본은 크기마다 네 파일(검정·은색 × LOD0·LOD1)이고 파일마다 텍스처를 품고 있어
 // 같은 PNG가 여러 번 들어 있습니다. 묶을 때:
-// - 노드: Body(검정), Body_silver(같은 지오메트리, 은색 재질), Screen, Body_lod1, Body_silver_lod1, Screen_lod1
+// - 노드: Body(검정), Body_silver(같은 지오메트리, 은색 재질), Screen
 //   Body와 Body_silver는 정점 버퍼를 함께 씁니다(재질만 다름). 앱은 노드 이름으로 지오메트리와 재질을 꺼내 InstancedMesh로 그립니다.
-// - 텍스처: 검정·은색이 함께 쓰는 normal 한 장, 색별 baseColor·ORM 두 장씩. LOD1은 LOD0과 같은 텍스처를 씁니다(dedup).
+// - 텍스처: 검정·은색이 함께 쓰는 normal 한 장, 색별 baseColor·ORM 두 장씩(dedup).
 // - KTX2: baseColor는 ETC1S(sRGB), normal과 ORM은 UASTC(+ zstd). 은색 ORM의 플레이크 노이즈는 ETC1S로는 뭉개져 UASTC로 둡니다.
 // - meshopt: EXT_meshopt_compression(+ KHR_mesh_quantization). 앱은 MeshoptDecoder로 풉니다.
 // 인코더는 npm의 ktx2-encoder(Basis Universal의 WASM 빌드)라 toktx 같은 시스템 프로그램이 필요 없습니다.
@@ -25,11 +29,19 @@ const here = dirname(fileURLToPath(import.meta.url));
 const SOURCE = join(here, "build");
 const OUT = process.env.MODELS_OUT ?? join(here, "..", "public", "models");
 const WEBP = process.argv.includes("--webp");
-/** --only=screen2026,antenna2026처럼 주면 그 모델만 다시 만듭니다(나머지 public/models 파일과 model-specs.json은 그대로). */
+/** --only=screen2026,antenna2026처럼 주면 그 모델만 다시 만듭니다(나머지 public/models 파일과 model-specs.json은 그대로). 두 단계 파일을 함께 만듭니다. */
 const ONLY = process.argv.find((arg) => arg.startsWith("--only="))?.slice(7).split(",") ?? null;
 const wants = (name) => !ONLY || ONLY.includes(name);
 
 const CRT_SIZES = [25, 20, 14, 10, 6];
+/** lite 파일의 텍스처 배율(가로세로). 최소 LITE_TEXTURE_MIN 픽셀 */
+const LITE_TEXTURE_SCALE = 0.5;
+const LITE_TEXTURE_MIN = 64;
+/** 정밀도 단계: 파일 이름 뒤에 붙는 말과 LOD 원본의 접미사 */
+const TIERS = [
+  { name: "full", file: "", lod: "" },
+  { name: "lite", file: ".lite", lod: "_lod1" },
+];
 /** 7b 노이즈의 봇 「방울」(bot_human.py). 밝은 색 하나만 앱에 넣고, 색은 앱이 인스턴스 색으로 곱합니다. */
 const BOT_SOURCE = "bot_human_light";
 const LCD_SIZES = [10, 6];
@@ -63,31 +75,22 @@ function nodeByName(document, name) {
   return node;
 }
 
-/** 크기 하나의 CRT: 원본 세 파일(검정 LOD0, 검정 LOD1, 은색 LOD0, 은색 LOD1)을 한 문서로 합칩니다. */
-async function crtDocument(size) {
-  const document = await io.read(join(SOURCE, `crt${size}_black.glb`));
-  const parts = [
-    [`crt${size}_black_lod1.glb`, "_lod1"],
-    [`crt${size}_silver.glb`, "_silver"],
-    [`crt${size}_silver_lod1.glb`, "_silver_lod1"],
-  ];
-  for (const [file, suffix] of parts) {
-    const other = await io.read(join(SOURCE, file));
-    rename(other, 0, suffix);
-    mergeDocuments(document, other);
-  }
+/** 크기 하나의 CRT: 한 LOD(lod "" 또는 "_lod1")의 원본 두 파일(검정, 은색)을 한 문서로 합칩니다. 노드 이름에는 LOD 접미사를 붙이지 않습니다. */
+async function crtDocument(size, lod = "") {
+  const document = await io.read(join(SOURCE, `crt${size}_black${lod}.glb`));
+  const other = await io.read(join(SOURCE, `crt${size}_silver${lod}.glb`));
+  rename(other, 0, "_silver");
+  mergeDocuments(document, other);
   // 은색 노드는 검정의 지오메트리를 쓰고 재질만 은색으로 둡니다(정점 버퍼 하나를 두 재질이 함께 씀).
-  for (const lod of ["", "_lod1"]) {
-    const black = nodeByName(document, `Body${lod}`);
-    const silver = nodeByName(document, `Body_silver${lod}`);
-    const silverMaterial = silver.getMesh().listPrimitives()[0].getMaterial();
-    const mesh = document.createMesh(`Body_silver${lod}`);
-    for (const prim of black.getMesh().listPrimitives()) mesh.addPrimitive(prim.clone().setMaterial(silverMaterial));
-    silver.getMesh().dispose();
-    silver.setMesh(mesh);
-    // 은색 파일의 Screen은 검정과 같으므로 버립니다.
-    nodeByName(document, `Screen_silver${lod}`).dispose();
-  }
+  const black = nodeByName(document, "Body");
+  const silver = nodeByName(document, "Body_silver");
+  const silverMaterial = silver.getMesh().listPrimitives()[0].getMaterial();
+  const mesh = document.createMesh("Body_silver");
+  for (const prim of black.getMesh().listPrimitives()) mesh.addPrimitive(prim.clone().setMaterial(silverMaterial));
+  silver.getMesh().dispose();
+  silver.setMesh(mesh);
+  // 은색 파일의 Screen은 검정과 같으므로 버립니다.
+  nodeByName(document, "Screen_silver").dispose();
   // 장면을 하나로: 둘째 이후 장면의 노드를 첫 장면으로 옮깁니다.
   const [main, ...rest] = document.getRoot().listScenes();
   for (const scene of rest) {
@@ -97,32 +100,12 @@ async function crtDocument(size) {
   return document;
 }
 
-/** 노드 하나와 그 아래 모든 노드의 이름에 접미사를 붙입니다. */
-function renameTree(node, suffix) {
-  node.setName(`${node.getName()}${suffix}`);
-  for (const child of node.listChildren()) renameTree(child, suffix);
-}
-
 /**
- * 봇(과 사람 군중): LOD0(노드 열 개, 클립 Run·Tumble)과 LOD1(노드 이름에 _lod1)을 한 GLB로 합칩니다. 클립은 LOD0 노드만 가리키고(두 LOD의 관절 자리가 같음),
- * 앱은 LOD0으로 자세를 뽑아 같은 이름의 LOD1 부품에도 씁니다(components/canvas/botModel.ts). 텍스처는 LOD1이 LOD0 것을 함께 씁니다(dedup).
+ * 봇(과 사람 군중): 한 LOD의 원본 그대로입니다(LOD0 노드 열 개, 클립 Run·Tumble. LOD1 원본도 같은 노드 이름·같은 클립).
+ * 예전에는 두 LOD를 한 GLB로 합쳤으나(LOD1 노드에 _lod1) 기기마다 하나만 쓰므로 단계별 파일로 나눴습니다.
  */
-async function botDocument(source = BOT_SOURCE) {
-  const document = await io.read(join(SOURCE, `${source}.glb`));
-  const lod1 = await io.read(join(SOURCE, `${source}_lod1.glb`));
-  for (const animation of lod1.getRoot().listAnimations()) {
-    for (const channel of animation.listChannels()) channel.dispose();
-    for (const sampler of animation.listSamplers()) sampler.dispose();
-    animation.dispose();
-  }
-  for (const node of lod1.getRoot().listScenes()[0].listChildren()) renameTree(node, "_lod1");
-  mergeDocuments(document, lod1);
-  const [main, ...rest] = document.getRoot().listScenes();
-  for (const scene of rest) {
-    for (const node of scene.listChildren()) main.addChild(node);
-    scene.dispose();
-  }
-  return document;
+async function botDocument(source = BOT_SOURCE, lod = "") {
+  return io.read(join(SOURCE, `${source}${lod}.glb`));
 }
 
 /**
@@ -163,7 +146,7 @@ function textureRoles(document) {
   return roles;
 }
 
-async function compressTextures(document, { normalSize } = {}) {
+async function compressTextures(document, { normalSize, scale = 1 } = {}) {
   const roles = textureRoles(document);
   const report = [];
   for (const texture of document.getRoot().listTextures()) {
@@ -172,6 +155,13 @@ async function compressTextures(document, { normalSize } = {}) {
     const role = roles.get(texture) ?? "color";
     // 봇의 노멀 맵은 512에서 256으로 줄입니다(키 0.62m의 봇이라 차이가 거의 안 보이고, UASTC 노멀이 GLB의 절반을 차지함)
     if (role === "normal" && normalSize) image = new Uint8Array(await sharp(image).resize(normalSize, normalSize).png().toBuffer());
+    // lite: 가로세로 scale배(최소 LITE_TEXTURE_MIN)
+    if (scale !== 1) {
+      const { width, height } = await sharp(image).metadata();
+      const w = Math.max(LITE_TEXTURE_MIN, Math.round(width * scale));
+      const h = Math.max(LITE_TEXTURE_MIN, Math.round(height * scale));
+      if (w < width || h < height) image = new Uint8Array(await sharp(image).resize(w, h).png().toBuffer());
+    }
     const before = image.byteLength;
     if (WEBP) {
       const out = await sharp(image).webp(role === "color" ? { quality: 86 } : { quality: 92, smartSubsample: false }).toBuffer();
@@ -221,10 +211,10 @@ async function eraseCrowdEyes(document) {
   return document;
 }
 
-async function finish(document, name, { quantizePositions = true, normalSize } = {}) {
+async function finish(document, name, { quantizePositions = true, normalSize, tier = TIERS[0] } = {}) {
   // keepAttributes: Screen 재질에는 텍스처가 없어 prune이 화면의 UV(TEXCOORD_0)를 지우는데, 앱이 그 UV로 채널을 그립니다.
   await document.transform(dedup(), prune({ keepLeaves: true, keepAttributes: true }));
-  const report = await compressTextures(document, { normalSize });
+  const report = await compressTextures(document, { normalSize, scale: tier.name === "lite" ? LITE_TEXTURE_SCALE : 1 });
   await document.transform(
     reorder({ encoder: MeshoptEncoder }),
     // 봇은 노드 계층(관절)을 앱이 그대로 쓰므로 위치를 양자화하지 않습니다(양자화의 배율·이동이 노드 변환에 들어가 관절 자리가 바뀜).
@@ -234,35 +224,39 @@ async function finish(document, name, { quantizePositions = true, normalSize } =
   document.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({
     method: EXTMeshoptCompression.EncoderMethod.QUANTIZE,
   });
-  const file = join(OUT, `${name}.glb`);
+  const file = join(OUT, `${name}${tier.file}.glb`);
   await io.write(file, document);
   const { size } = await stat(file);
   const nodes = document.getRoot().listNodes().map((n) => n.getName()).join(",");
-  console.log(`[models] ${name}.glb ${size} bytes  nodes=${nodes}`);
+  console.log(`[models] ${name}${tier.file}.glb ${size} bytes  nodes=${nodes}`);
   for (const line of report) console.log(`  ${line}`);
   return size;
 }
 
 await mkdir(OUT, { recursive: true });
-let total = 0;
-for (const size of CRT_SIZES) if (wants(`crt${size}`)) total += await finish(await crtDocument(size), `crt${size}`);
-for (const size of LCD_SIZES) if (wants(`lcd${size}`)) total += await finish(await io.read(join(SOURCE, `lcd${size}.glb`)), `lcd${size}`);
-if (wants("bot")) total += await finish(await botDocument(), "bot", { quantizePositions: false, normalSize: 256 });
-if (wants("screen2026")) total += await finish(await screen2026Document(), "screen2026");
+const totals = { full: 0, lite: 0 };
+/** 한 모델의 두 단계 파일: make(tier)가 그 단계의 문서를 새로 만듭니다(finish가 문서를 바꾸므로 단계마다 새로 읽음) */
+async function both(name, make, options = {}) {
+  if (!wants(name)) return;
+  for (const tier of TIERS) totals[tier.name] += await finish(await make(tier), name, { ...options, tier });
+}
+for (const size of CRT_SIZES) await both(`crt${size}`, (tier) => crtDocument(size, tier.lod));
+for (const size of LCD_SIZES) await both(`lcd${size}`, () => io.read(join(SOURCE, `lcd${size}.glb`)));
+await both("bot", (tier) => botDocument(BOT_SOURCE, tier.lod), { quantizePositions: false, normalSize: 256 });
+await both("screen2026", () => screen2026Document());
 // 안테나(Fable의 antenna2026.py): 노드 계층(Lever·Signal의 축, 쓰러질 때의 마디)을 앱이 그대로 쓰므로 봇처럼 위치를 양자화하지 않습니다.
 // LOD1(1,596 삼각형)은 넣지 않습니다. 탑 꼭대기에 한 개뿐이라 LOD0(4,292)으로 충분합니다.
-if (wants("antenna2026")) total += await finish(await io.read(join(SOURCE, "antenna2026.glb")), "antenna2026", { quantizePositions: false });
+await both("antenna2026", () => io.read(join(SOURCE, "antenna2026.glb")), { quantizePositions: false });
 // 사람 가족(Fable의 human.py): 관절 노드 16개(Root > Pelvis > Torso > Head·팔 셋·다리 셋)의 단단한 노드 모형, 클립 Idle·Walk·Run·Stumble.
 // 군중(human_crowd)은 봇처럼 LOD1(_lod1)을 합치고 노멀 맵을 256으로 줄입니다(키 1m의 사람을 결말의 넓은 자리에서 봄).
 // 사용자 캐릭터(human_hidden)는 한 명뿐이라 LOD0만 넣고, 1024² 노멀 맵은 512로 줄입니다(가까이에서도 누빔 결이 남음). 둘 다 관절 자리를 지키려고 위치를 양자화하지 않습니다.
-if (wants("human_crowd")) total += await finish(await eraseCrowdEyes(await botDocument("human_crowd")), "human_crowd", { quantizePositions: false, normalSize: 256 });
-if (wants("human_hidden")) total += await finish(await io.read(join(SOURCE, "human_hidden.glb")), "human_hidden", { quantizePositions: false, normalSize: 512 });
+await both("human_crowd", async (tier) => eraseCrowdEyes(await botDocument("human_crowd", tier.lod)), { quantizePositions: false, normalSize: 256 });
+await both("human_hidden", () => io.read(join(SOURCE, "human_hidden.glb")), { quantizePositions: false, normalSize: 512 });
 // 스키닝 캐릭터(Fable의 skinned.py): 사용자 캐릭터(hero_skinned)와 GUIDE(guide_skinned), 뼈 22개·영향 최대 3개의 SkinnedMesh 하나씩.
 // 위치를 양자화하지 않습니다(양자화의 배율이 메시 노드 변환에 들어가면 뼈의 역바인드 행렬과 어긋남). 양자화 대상은 NORMAL·TANGENT·TEXCOORD뿐이라
 // JOINTS_0·WEIGHTS_0은 원본 그대로 남습니다. 노멀 맵은 human_hidden처럼 512로 줄입니다.
-for (const name of ["hero_skinned", "guide_skinned"])
-  if (wants(name)) total += await finish(await io.read(join(SOURCE, `${name}.glb`)), name, { quantizePositions: false, normalSize: 512 });
-console.log(`[models] 합계 ${total} bytes (${WEBP ? "WebP" : "KTX2"} + meshopt)`);
+for (const name of ["hero_skinned", "guide_skinned"]) await both(name, () => io.read(join(SOURCE, `${name}.glb`)), { quantizePositions: false, normalSize: 512 });
+console.log(`[models] 합계 full ${totals.full} bytes, lite ${totals.lite} bytes (${WEBP ? "WebP" : "KTX2"} + meshopt)`);
 
 if (ONLY) process.exit(0);
 // 앱이 쓰는 화면 사각형과 치수를 manifest.json에서 뽑아 둡니다(config/originalTower.ts의 값과 같은지 테스트가 봅니다).
