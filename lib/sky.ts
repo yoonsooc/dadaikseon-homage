@@ -230,7 +230,18 @@ export interface SkyPattern {
 export const PATTERN_MOTIFS = 4;
 
 /** 하늘 여러 곳에 크기·각도가 다른 무늬 판을 흩어 둡니다. 시드가 같으면 언제나 같은 배치입니다. */
-export function skyPatternLayout(config: SkyConfig["patterns"] = SKY.patterns): SkyPattern[] {
+/** 무늬 한 겹의 설정(SKY.patterns, SKY.farPatterns) */
+export interface PatternLayerConfig {
+  count: number;
+  distance: readonly [number, number];
+  size: readonly [number, number];
+  elevation: readonly [number, number];
+  spin: readonly [number, number];
+  skew: readonly [number, number];
+  seed: number;
+}
+
+export function skyPatternLayout(config: PatternLayerConfig = SKY.patterns): SkyPattern[] {
   const random = seededRandom(config.seed);
   const between = ([low, high]: readonly [number, number]) => low + (high - low) * random();
   return Array.from({ length: config.count }, (_, index) => {
@@ -292,4 +303,87 @@ export function inView(point: Vec3, eye: Vec3, target: Vec3, fovY: number, aspec
   if (depth <= 0) return false;
   const half = Math.tan(radians(fovY) / 2);
   return Math.abs(dot(v, up) / depth) <= half && Math.abs(dot(v, right) / depth) <= half * aspect;
+}
+
+// ---------- 먼 배경 층(지평선의 기둥과 탑 실루엣) ----------
+
+/** 상자 하나: 바닥 가운데 자리(y = 0), 폭(x)·깊이(z)·높이, 방위 회전, 새벽에 내려가기 시작하는 새벽 값 */
+export interface SkylineBox {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  height: number;
+  yaw: number;
+  /** 바닥이 y = 0이 아닌 단(계단식 탑의 위쪽 단)의 바닥 높이 */
+  base: number;
+  /** 이 상자가 속한 더미(계단식 탑이면 탑 전체)의 꼭대기 높이. 새벽에 이만큼 내려가면 다 묻힙니다. */
+  top: number;
+  /** 0 가까운 줄, 1 먼 줄(계단식 탑 포함) */
+  row: number;
+  /** 새벽이 이 값을 넘으면 내려가기 시작해 sink.each 뒤에 다 묻힙니다 */
+  sinkAt: number;
+}
+
+type SkylineConfig = SkyConfig["skyline"];
+
+/** 방위(라디안)의 무리 세기(0~1): 낮은 주파수 사인 둘의 곱. 위상은 시드에서. */
+function clusterAt(azimuth: number, [f1, f2]: readonly [number, number], phase1: number, phase2: number): number {
+  return (0.5 + 0.5 * Math.sin(f1 * azimuth + phase1)) * (0.55 + 0.45 * Math.sin(f2 * azimuth + phase2));
+}
+
+/**
+ * 지평선 둘레의 기둥과 계단식 탑. 시드가 같으면 언제나 같은 배치입니다. 기둥은 줄마다 tries번 방위·거리를 뽑아 무리 세기에 따른 확률로 세우고,
+ * 탑은 방위를 고르게 나눠 세운 뒤 단마다 상자 하나씩(위로 좁아짐) 냅니다. 새벽에 내려가는 때(sinkAt)는 상자마다 sink 구간 안에서 고릅니다
+ * (탑은 단이 함께 내려감).
+ */
+export function skylineLayout(config: SkylineConfig = SKY.skyline): SkylineBox[] {
+  const random = seededRandom(config.seed);
+  const between = ([low, high]: readonly [number, number]) => low + (high - low) * random();
+  const phase1 = random() * Math.PI * 2;
+  const phase2 = random() * Math.PI * 2;
+  const sinkAt = () => between([config.sink.span[0], config.sink.span[1] - config.sink.each]);
+  const boxes: SkylineBox[] = [];
+  config.rows.forEach((row, rowIndex) => {
+    for (let i = 0; i < row.tries; i++) {
+      const azimuth = random() * Math.PI * 2;
+      const distance = between(row.distance);
+      const cluster = clusterAt(azimuth, config.cluster, phase1, phase2);
+      const keep = random() < 0.15 + 0.85 * cluster;
+      const width = between(row.width);
+      const depth = width * between([0.6, 1.4]);
+      const height = between(row.height) * (0.6 + 0.6 * cluster);
+      const yaw = random() * Math.PI;
+      const at = sinkAt();
+      if (!keep) continue;
+      boxes.push({ x: Math.sin(azimuth) * distance, z: Math.cos(azimuth) * distance, width, depth, height, yaw, base: 0, top: height, row: rowIndex, sinkAt: at });
+    }
+  });
+  const { towers } = config;
+  for (let i = 0; i < towers.count; i++) {
+    const azimuth = ((i + 0.2 + random() * 0.6) / towers.count) * Math.PI * 2;
+    const distance = between(towers.distance);
+    const base = between(towers.base);
+    const height = between(towers.height);
+    const tiers = towers.tiers[0] + Math.floor(random() * (towers.tiers[1] - towers.tiers[0] + 1));
+    const yaw = random() * Math.PI;
+    const at = sinkAt();
+    const x = Math.sin(azimuth) * distance;
+    const z = Math.cos(azimuth) * distance;
+    // 단마다 폭은 아래에서 위로 1 → 0.35배, 높이는 고르게 나눔(맨 위 단만 조금 높게)
+    const step = height / (tiers + 0.5);
+    for (let k = 0; k < tiers; k++) {
+      const w = base * (1 - (0.65 * k) / Math.max(1, tiers - 1));
+      const h = k === tiers - 1 ? step * 1.5 : step;
+      boxes.push({ x, z, width: w, depth: w, height: h, yaw, base: step * k, top: step * (tiers + 0.5), row: 1, sinkAt: at });
+    }
+  }
+  return boxes;
+}
+
+/** 새벽(0~1)에 상자가 땅속으로 내려간 몫(0 그대로 ~ 1 다 묻힘) */
+export function skylineSink(dawn: number, sinkAt: number, each: number = SKY.skyline.sink.each): number {
+  if (!(dawn > sinkAt)) return 0;
+  const t = Math.min(1, (dawn - sinkAt) / each);
+  return t * t * (3 - 2 * t);
 }

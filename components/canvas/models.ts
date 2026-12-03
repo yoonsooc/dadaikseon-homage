@@ -9,12 +9,18 @@ import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { CRT_SIZES, LCD_SIZES, type CrtSize, type LcdSize } from "@/config/originalTower";
+import { modelTier, tieredModelUrl } from "@/lib/modelTier";
+
+/** 이 기기가 받는 모델 단계(lib/modelTier: 터치 기기 또는 ?lod=1이면 lite). 페이지가 열린 동안 바뀌지 않음 */
+export const MODEL_TIER = typeof window === "undefined" ? "full" : modelTier(window.location.search, window.matchMedia("(pointer: coarse)").matches);
+/** 모델 주소를 이 기기의 단계 파일로 */
+const modelUrl = (url: string) => tieredModelUrl(url, MODEL_TIER);
 
 export interface CrtModel {
-  /** 본체 지오메트리(LOD0, LOD1). 원점은 바닥 가운데, 정면 +Z입니다. 노드 변환(양자화의 배율)까지 구워 넣었습니다. */
-  body: [BufferGeometry, BufferGeometry];
-  /** 화면 지오메트리(LOD0, LOD1). UV 0~1이 보이는 화면입니다. */
-  screen: [BufferGeometry, BufferGeometry];
+  /** 본체 지오메트리(full 파일은 LOD0, lite 파일은 LOD1). 원점은 바닥 가운데, 정면 +Z입니다. 노드 변환(양자화의 배율)까지 구워 넣었습니다. */
+  body: BufferGeometry;
+  /** 화면 지오메트리. UV 0~1이 보이는 화면입니다. */
+  screen: BufferGeometry;
   /** 본체 재질: 검정(1988), 은색(2003) */
   black: MeshStandardMaterial;
   silver: MeshStandardMaterial;
@@ -115,7 +121,7 @@ export function loadLcdModels(renderer: object): Promise<LcdModels> {
   const { loader, release } = sharedLoader(renderer);
   pendingLcd = Promise.all(
     LCD_SIZES.map(async (size): Promise<[LcdSize, LcdModel]> => {
-      const gltf = await loader.loadAsync(`/models/lcd${size}.glb`);
+      const gltf = await loader.loadAsync(modelUrl(`/models/lcd${size}.glb`));
       const body = find(gltf.scene, "Body");
       const screen = find(gltf.scene, "Screen");
       return [size, { body: bake(body), screen: bake(screen), material: standard(body.material), glass: darkGlass(standard(screen.material)) }];
@@ -135,7 +141,7 @@ export function loadCrtModels(renderer: object): Promise<CrtModels> {
   const { loader, release } = sharedLoader(renderer);
   pending = Promise.all(
     CRT_SIZES.map(async (size): Promise<[CrtSize, CrtModel]> => {
-      const gltf = await loader.loadAsync(`/models/crt${size}.glb`);
+      const gltf = await loader.loadAsync(modelUrl(`/models/crt${size}.glb`));
       const root = gltf.scene;
       const body = find(root, "Body");
       const silverBody = find(root, "Body_silver");
@@ -143,8 +149,8 @@ export function loadCrtModels(renderer: object): Promise<CrtModels> {
       return [
         size,
         {
-          body: [bake(body), bake(find(root, "Body_lod1"))],
-          screen: [bake(screen), bake(find(root, "Screen_lod1"))],
+          body: bake(body),
+          screen: bake(screen),
           black: standard(body.material),
           silver: standard(silverBody.material),
           glass: darkGlass(standard(screen.material)),
@@ -170,7 +176,7 @@ export function loadBotModel(renderer: object): Promise<{ scene: Object3D; anima
   if (pendingBot) return pendingBot;
   const { loader, release } = sharedLoader(renderer);
   pendingBot = loader
-    .loadAsync("/models/bot.glb")
+    .loadAsync(modelUrl("/models/bot.glb"))
     .then((gltf) => ({ scene: gltf.scene, animations: gltf.animations }))
     .finally(release);
   pendingBot.catch(() => {
@@ -190,8 +196,9 @@ export function loadRigidGlb(renderer: object, url: string): Promise<{ scene: Ob
   const cached = pendingRigid.get(url);
   if (cached) return cached;
   const { loader, release } = sharedLoader(renderer);
+  // 받는 파일은 이 기기의 단계 파일(같은 주소 → 같은 파일이라 캐시 열쇠는 원래 주소)
   const pending = loader
-    .loadAsync(url)
+    .loadAsync(modelUrl(url))
     .then((gltf) => ({ scene: gltf.scene, animations: gltf.animations }))
     .finally(release);
   pending.catch(() => pendingRigid.delete(url));
@@ -225,7 +232,7 @@ export function loadPanelModels(renderer: object): Promise<PanelModels> {
   if (pendingPanels) return pendingPanels;
   const { loader, release } = sharedLoader(renderer);
   pendingPanels = loader
-    .loadAsync("/models/screen2026.glb")
+    .loadAsync(modelUrl("/models/screen2026.glb"))
     .then((gltf) => {
       const flat = find(gltf.scene, "Body_flat");
       const material = standard(flat.material);
@@ -264,7 +271,7 @@ export function loadAntennaModel(renderer: object): Promise<AntennaModel> {
   if (pendingAntenna) return pendingAntenna;
   const { loader, release } = sharedLoader(renderer);
   pendingAntenna = loader
-    .loadAsync("/models/antenna2026.glb")
+    .loadAsync(modelUrl("/models/antenna2026.glb"))
     .then((gltf) => {
       const root = gltf.scene;
       root.updateMatrixWorld(true);

@@ -132,9 +132,10 @@ test("사람들의 자세: 솟아 나와 비틀거림 → 걷기·뛰기 → 고
     assert.equal(personPose(plan, plan.at + 0.1).clip, "Stumble");
     assert.ok(personPose(plan, plan.at + 0.1).y < pathAt(plan.path, 0).y, "처음에는 틈 아래에서 솟아 나옴");
     if (plan.arrive > plan.at + stumble.duration + 0.1) assert.equal(personPose(plan, plan.at + stumble.duration + 0.05).clip, plan.gait);
-    // 동작 줄이기: E가 곧바로 seconds라 모두 끝 자세(Idle, 더미 쪽을 봄)
-    const end = personPose(plan, ESCAPE.seconds + 2);
-    assert.equal(end.clip, "Idle");
+    // 동작 줄이기: E가 곧바로 끝(600, components/canvas/Escape)이라 모두 끝 자세(기지개는 끝났고 Idle 또는 올려다보기, 더미 쪽을 봄)
+    const end = personPose(plan, 600);
+    assert.equal(end.clip, plan.lookAt === null ? "Idle" : "LookUp");
+    assert.equal(end.mix, 1);
     const facing = Math.atan2(-end.x, -end.z);
     assert.ok(Math.abs(Math.atan2(Math.sin(end.heading - facing), Math.cos(end.heading - facing))) < 1e-6, "더미 쪽을 돌아봄");
     // 한 프레임에 튀지 않고, 솟은 뒤에는 발이 지나는 자리의 높이 아래로 내려가지 않음

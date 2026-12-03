@@ -5,13 +5,16 @@
 // - 위상 맞추기(phaseRate, advancePhase): Walk·Run·Sprint는 왼발 0.0, 오른발 0.5에 딛도록 만들어져 있어, 하나의 정규화 위상 φ(0~1)를
 //   함께 쓰면 섞는 동안에도 발이 맞습니다. 클립마다 timeScale = 빠르기 / 클립 빠르기이고, 그 클립의 위상 빠르기는 timeScale / 길이입니다.
 //   φ는 섞인 몫으로 가중 평균한 위상 빠르기로 흐르고, 각 클립의 시각은 φ × 길이입니다.
-// - 한 번만 하는 클립(stepGait): 쉬다 출발하면 Start, 달리다 서면 Stop, 내려앉으면 Land, 공중에서는 Jump(공중 자세)로 짧게 섞습니다.
+// - 한 번만 하는 클립(stepGait): 쉬다 출발하면 Start, 달리다 서면 Stop, 내려앉으면 Land(높은 데서 움직이며 떨어졌으면 Roll), 공중에서는 Jump(공중 자세)로 짧게 섞습니다.
 // - 기울기(leanTarget): 가속에 앞으로, 도는 데(구심 가속) 안쪽으로 몇 도.
 
 import { LOCOMOTION } from "../config/world.ts";
 
 export type LocoClip = "Idle" | "Walk" | "Run" | "Sprint";
-export type OneShot = "Start" | "Stop" | "Land";
+export type OneShot = "Start" | "Stop" | "Land" | "Roll";
+
+/** 내려앉을 때의 한 번 클립(그동안 Start·Stop을 하지 않음) */
+const landing = (clip: OneShot | null) => clip === "Land" || clip === "Roll";
 export type LocoConfig = typeof LOCOMOTION;
 
 /** 걸음 클립(위상을 함께 쓰는 것)과 빠르기 순서 */
@@ -91,6 +94,8 @@ export interface GaitState {
   restFor: number;
   sinceFast: number;
   wasAirborne: boolean;
+  /** 땅에서는 발 높이, 공중에서는 이번에 떠 있는 동안 가장 높았던 발 높이(m). 내려앉을 때 떨어진 높이를 잼 */
+  airTop: number;
 }
 
 export const GAIT_IDLE: GaitState = {
@@ -102,13 +107,18 @@ export const GAIT_IDLE: GaitState = {
   restFor: 10,
   sinceFast: 10,
   wasAirborne: false,
+  airTop: 0,
 };
 
 export interface GaitInput {
   speed: number;
   airborne: boolean;
-  /** 동작 줄이기: Start·Stop·Land를 하지 않고 공중 자세는 바로 바뀜 */
+  /** 동작 줄이기: Start·Stop·Land·Roll을 하지 않고 공중 자세는 바로 바뀜 */
   reduced?: boolean;
+  /** 발 높이(m). 주면 높은 데서 떨어져 내려앉을 때 Roll을 고를 수 있음 */
+  y?: number;
+  /** 모형에 Roll 클립이 있는지(없으면 늘 Land) */
+  canRoll?: boolean;
 }
 
 /** 한 번 클립의 몫: 앞 fade초에 오르고 끝 fade초에 내림(짧은 교차 섞기) */
@@ -135,14 +145,20 @@ export function stepGait(state: GaitState, input: GaitInput, dt: number, config:
     next.oneShot = clip;
     next.oneShotTime = 0;
   };
+  const y = input.y ?? 0;
   if (input.airborne) {
     next.airborneFor += dt;
-    if (next.oneShot !== "Land") next.oneShot = null;
+    next.airTop = Math.max(state.airTop, y);
+    if (!landing(next.oneShot)) next.oneShot = null;
   } else {
-    // 내려앉음
-    if (state.wasAirborne && state.airborneFor >= config.land.minAir) start("Land");
+    // 내려앉음: 높은 데서(minDrop) 움직이며(minSpeed) 떨어졌으면 앞구르기, 아니면 Land
+    if (state.wasAirborne && state.airborneFor >= config.land.minAir) {
+      const high = input.y !== undefined && state.airTop - y >= config.roll.minDrop && speed >= config.roll.minSpeed;
+      start(high && input.canRoll ? "Roll" : "Land");
+    }
     next.airborneFor = 0;
-    if (next.oneShot !== "Land") {
+    next.airTop = y;
+    if (!landing(next.oneShot)) {
       // 쉬다가 출발
       if (speed >= config.start.from && state.restFor >= config.start.restFor && next.oneShot !== "Start") start("Start");
       // 달리다 섬
@@ -176,6 +192,7 @@ export function gaitWeights(state: GaitState, speed: number, config: LocoConfig 
     Start: 0,
     Stop: 0,
     Land: 0,
+    Roll: 0,
     Jump: state.air,
   };
   if (state.oneShot) out[state.oneShot] = ground * shot;

@@ -18,6 +18,41 @@ const GRAVITY = 9.81;
 
 // ---------- 깨기: 길게 누르기 ----------
 
+export interface BreakKick {
+  /** 카메라 자리 흔들림(m, 월드)과 시선 축 기울기(rad), 시야각 더하기(°) */
+  offset: Vec3;
+  roll: number;
+  fov: number;
+  /** 깬 화면의 번쩍임 세기(0~1)와 둘레 번짐의 배율(1부터) */
+  flash: number;
+  grow: number;
+}
+
+const NO_KICK: BreakKick = { offset: [0, 0, 0], roll: 0, fov: 0, flash: 0, grow: 1 };
+
+/**
+ * 깬 순간의 반응(BREAK.kick): 깬 뒤 age초만의 함수. 흔들림·기울기는 (1 − t/seconds)²로 줄고, 시야각은 순간 당겼다가 fovSeconds에 풀리며,
+ * 번쩍임은 바로 켜졌다가 flash.seconds에 꺼지고 둘레 번짐은 그동안 grow배까지 퍼집니다. 동작 줄이기(reduced)에서는 번쩍임만 합니다.
+ */
+export function breakKick(age: number, reduced: boolean, config = BREAK.kick): BreakKick {
+  const end = Math.max(config.seconds, config.fovSeconds, config.flash.seconds);
+  if (!(age >= 0) || age >= end) return NO_KICK;
+  const flashLeft = clamp01(1 - age / config.flash.seconds);
+  const flash = config.flash.peak * flashLeft ** 1.5;
+  if (reduced) return { ...NO_KICK, flash };
+  const left = clamp01(1 - age / config.seconds) ** 2;
+  const wave = (k: number, phase: number) => Math.sin(2 * Math.PI * config.frequency * k * age + phase);
+  const amp = config.amplitude * left;
+  const fovLeft = clamp01(1 - age / config.fovSeconds) ** 2;
+  return {
+    offset: [amp * wave(1, 0.3), amp * 0.7 * wave(1.13, 1.9), amp * 0.5 * wave(0.87, 2.7)],
+    roll: config.roll * left * wave(0.91, 0.8),
+    fov: config.fovKick * fovLeft,
+    flash,
+    grow: 1 + config.flash.grow * (1 - flashLeft * flashLeft),
+  };
+}
+
 export interface HoldState {
   /** 게이지(0~1) */
   value: number;
@@ -104,6 +139,50 @@ export function atAntenna(
   return y >= top.yMax - config.minDrop && Math.hypot(x - cut.x, z - cut.z) <= config.reach;
 }
 
+// ---------- 레버 당기기(캐릭터의 Pull 클립) ----------
+
+export interface PullPose {
+  /** Pull 클립의 시각(s)과 몫(0~1) */
+  time: number;
+  weight: number;
+}
+
+/**
+ * 차단기 레버를 당기는 동작. gauge는 누르는 게이지(0~1), since는 끊은 뒤 지난 시간(E, 끊기 전이면 null).
+ * 누르는 동안은 버팀 구간(0 ~ grip초)을 게이지대로, 끊은 뒤는 잡아 내림(grip ~ end초)을 E로 재생하고 rest초 머문 뒤 release초에 풉니다.
+ */
+export function pullPose(gauge: number, since: number | null, config = ESCAPE.antenna.pull): PullPose {
+  if (since !== null && since >= 0) {
+    const yank = config.end - config.grip;
+    return { time: Math.min(config.end, config.grip + since), weight: 1 - smooth(clamp01((since - yank - config.rest) / config.release)) };
+  }
+  if (gauge > 0) return { time: config.grip * clamp01(gauge), weight: smooth(clamp01(gauge / config.grab)) };
+  return { time: 0, weight: 0 };
+}
+
+/**
+ * 레버를 당기는 동안 모습이 설 자리와 요: 레버 끝(grip)에서 차단기의 바깥 방향(탑 축 → cut)으로 stand(m) 떨어진 곳에서 탑 축 쪽을 봄.
+ * 레버는 그 방향과 위를 잇는 면에서 돌므로 잡아 내리는 손이 레버를 따라갑니다. 몸의 자리(x, z, yaw)에서 weight만큼 그쪽으로 옮깁니다(몸의 자리·충돌은 그대로, 그리기만).
+ */
+export function pullStand(
+  body: { x: number; z: number; yaw: number },
+  grip: { x: number; z: number },
+  cut: { x: number; z: number },
+  weight: number,
+  config = ESCAPE.antenna.pull,
+): { x: number; z: number; yaw: number } {
+  if (!(weight > 0)) return { x: body.x, z: body.z, yaw: body.yaw };
+  const length = Math.hypot(cut.x, cut.z);
+  const [ox, oz] = length > 1e-6 ? [cut.x / length, cut.z / length] : [0, 1];
+  const face = Math.atan2(-ox, -oz);
+  const turn = Math.atan2(Math.sin(face - body.yaw), Math.cos(face - body.yaw));
+  return {
+    x: lerp(body.x, grip.x + ox * config.stand, weight),
+    z: lerp(body.z, grip.z + oz * config.stand, weight),
+    yaw: body.yaw + turn * weight,
+  };
+}
+
 // ---------- 시간표 ----------
 
 const window01 = (e: number, [a, b]: readonly [number, number]) => clamp01((e - a) / (b - a));
@@ -120,6 +199,27 @@ export function escapeShade(e: number, config = ESCAPE): number {
 /** 결말의 새벽(0~1): dawn.at 구간에 부드럽게 차고 그 뒤로는 1. 되감기·건너뛰기는 E만 보면 맞습니다 */
 export function escapeDawn(e: number, config = ESCAPE): number {
   return smooth(window01(e, config.dawn.at));
+}
+
+export interface DawnSun {
+  visible: boolean;
+  /** 해 원반 가운데의 월드 자리(m) */
+  position: Vec3;
+  /** 떠오른 몫(0 지평선 아래 → 1 다 뜸) */
+  lift: number;
+}
+
+/**
+ * 새벽의 해: 캐릭터가 내려선 방위(azimuth, lib/escape의 escapeGroundSpot과 같은 atan2(x, z))의 반대편, 곧 무너진 탑 너머에서
+ * 새벽이 sun.rise 구간을 지나는 동안 elevation[0]°(지평선 아래)에서 elevation[1]°까지 떠오릅니다. 새벽만의 함수입니다.
+ */
+export function dawnSun(dawn: number, azimuth: number, config = ESCAPE.dawn.sun): DawnSun {
+  if (!(dawn > 0)) return { visible: false, position: [0, 0, 0], lift: 0 };
+  const lift = smooth(window01(dawn, config.rise));
+  const elevation = (lerp(config.elevation[0], config.elevation[1], lift) * Math.PI) / 180;
+  const away = azimuth + Math.PI;
+  const flat = Math.cos(elevation) * config.distance;
+  return { visible: true, position: [Math.sin(away) * flat, Math.sin(elevation) * config.distance, Math.cos(away) * flat], lift };
 }
 
 /**
@@ -603,7 +703,7 @@ export function plateColliders(tiers: readonly TierLike[], config = ESCAPE): Col
 
 // ---------- 갇혀 있던 사람들 ----------
 
-export type PersonClip = "Idle" | "Walk" | "Run" | "Stumble";
+export type PersonClip = "Idle" | "Walk" | "Run" | "Stumble" | "Stretch" | "LookUp";
 
 export interface PersonPlan {
   /** 나오는 방위(rad) */
@@ -623,6 +723,9 @@ export interface PersonPlan {
   arrive: number;
   /** Idle 클립을 사람마다 어긋나게 시작하는 시각(s) */
   idleOffset: number;
+  /** 다 와서 선 뒤 기지개를 켜는 때와 하늘을 올려다보기 시작하는 때(선 뒤 초, 하지 않으면 null) */
+  stretchAt: number | null;
+  lookAt: number | null;
 }
 
 type RubbleBox = Extract<Collider, { kind: "box" }>;
@@ -797,8 +900,18 @@ export function peoplePlans(n: number, rubble: readonly RubblePlan[], tiers: rea
       speed,
       arrive: at + stumble.duration + rest / speed,
       idleOffset: hash01(j * 59 + 7) * people.idle.duration,
+      ...afterArrival(j, people),
     };
   });
+}
+
+/** 다 와서 선 뒤의 기지개·올려다보기 때(번호 j만의 함수) */
+function afterArrival(j: number, people = PEOPLE): Pick<PersonPlan, "stretchAt" | "lookAt"> {
+  const { stretch, lookUp } = people.after;
+  const stretchAt = hash01(j * 71 + 3) < stretch.share ? lerp(stretch.delay[0], stretch.delay[1], hash01(j * 73 + 5)) : null;
+  const free = stretchAt === null ? 0 : stretchAt + stretch.duration;
+  const lookAt = hash01(j * 79 + 11) < lookUp.share ? free + lerp(lookUp.delay[0], lookUp.delay[1], hash01(j * 83 + 13)) : null;
+  return { stretchAt, lookAt };
 }
 
 /** NPC가 사람들 맨 앞에서 나가는 길: 사람들과 같은 길 찾기(pileRouter, 높이 제한 포함)와 나오는 시각(at), 빠르기(m/s) */
@@ -881,6 +994,21 @@ export function personPose(plan: PersonPlan, e: number, people = PEOPLE): Person
   const face = Math.atan2(-end.x, -end.z);
   const turn = smooth((t - arrive) / people.turn);
   const heading = end.heading + Math.atan2(Math.sin(face - end.heading), Math.cos(face - end.heading)) * turn;
+  // 선 뒤의 차례: Idle → (기지개) → Idle 또는 올려다보기. 지금 칸과 그 앞 칸을 blend초에 섞음
+  const u = t - arrive;
+  const { stretch, lookUp } = people.after;
+  const steps: { clip: PersonClip; from: number }[] = [{ clip: "Idle", from: 0 }];
+  if (plan.stretchAt !== null) steps.push({ clip: "Stretch", from: plan.stretchAt }, { clip: "Idle", from: plan.stretchAt + stretch.duration });
+  if (plan.lookAt !== null) steps.push({ clip: "LookUp", from: plan.lookAt });
+  let k = 0;
+  while (k + 1 < steps.length && u >= steps[k + 1].from) k++;
+  const timeIn = (step: { clip: PersonClip; from: number }, at: number): number => {
+    if (step.clip === "Stretch") return Math.min(at - step.from, stretch.duration);
+    if (step.clip === "LookUp") return wrap(at - step.from, lookUp.duration);
+    return wrap(at + plan.idleOffset, people.idle.duration);
+  };
+  const step = steps[k];
+  const before = k > 0 ? steps[k - 1] : null;
   return {
     x: end.x,
     y: end.y,
@@ -888,11 +1016,11 @@ export function personPose(plan: PersonPlan, e: number, people = PEOPLE): Person
     heading,
     walking: false,
     visible: true,
-    clip: "Idle",
-    time: wrap(t - arrive + plan.idleOffset, people.idle.duration),
-    prev: plan.gait,
-    prevTime: gaitTime(plan.length),
-    mix: smooth((t - arrive) / blend),
+    clip: step.clip,
+    time: timeIn(step, u),
+    prev: before ? before.clip : plan.gait,
+    prevTime: before ? timeIn(before, step.from) : gaitTime(plan.length),
+    mix: smooth((u - step.from) / blend),
   };
 }
 

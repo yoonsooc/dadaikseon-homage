@@ -343,11 +343,6 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
   const screenMesh = useRef<Mesh>(null);
   const codes = useRef(new Int32Array(UNITS).fill(-99));
   const copied = useRef(false);
-  const [lod] = useState<0 | 1>(() => {
-    const query = new URLSearchParams(window.location.search).get("lod");
-    if (query === "0" || query === "1") return Number(query) as 0 | 1;
-    return window.matchMedia("(pointer: coarse)").matches ? 1 : 0;
-  });
 
   useEffect(() => {
     let alive = true;
@@ -565,7 +560,7 @@ export function MorphTower({ atlas }: { atlas: GradientAtlas }) {
           <instancedMesh
             key={size}
             ref={(mesh) => void crt.current.set(size, mesh)}
-            args={[models[size].body[lod], models[size].silver, Math.max(1, (CAPACITY.crt.get(size) ?? 0) + (lcdModels ? 0 : (CAPACITY.lcd.get(size as LcdSize) ?? 0)))]}
+            args={[models[size].body, models[size].silver, Math.max(1, (CAPACITY.crt.get(size) ?? 0) + (lcdModels ? 0 : (CAPACITY.lcd.get(size as LcdSize) ?? 0)))]}
             frustumCulled={false}
           />
         ))}

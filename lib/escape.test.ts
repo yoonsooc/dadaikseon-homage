@@ -10,6 +10,8 @@ import {
   HOLD_IDLE,
   OCCUPY_IDLE,
   antennaClear,
+  breakKick,
+  dawnSun,
   antennaFall,
   antennaGround,
   antennaPoseAt,
@@ -30,6 +32,8 @@ import {
   guideSpot,
   outsideTower,
   personPose,
+  pullPose,
+  pullStand,
   peoplePlans,
   groundAt,
   plateColliders,
@@ -646,4 +650,106 @@ test("무너질 때 안테나: 천천히 기울기 시작해 중력보다 빨리
   const end = antennaPoseAt(fall, ESCAPE.seconds);
   assert.ok(Math.abs(end.base - rest) < 1e-4 && end.tilt > Math.PI / 3, `${end.tilt}`);
   assert.deepEqual(antennaPoseAt(fall, ESCAPE.seconds - 2), end, "끝나기 2초 전에는 이미 멈춤");
+});
+
+test("breakKick: 깬 순간 흔들림·당김·번쩍임이 켜지고 시간이 지나면 모두 0, 동작 줄이기는 번쩍임만", () => {
+  const k = BREAK.kick;
+  const start = breakKick(0.01, false);
+  assert.ok(start.flash > 0.8 * k.flash.peak && start.fov < 0.8 * k.fovKick);
+  // 세 축 크기 1·0.7·0.5배라 합친 길이는 amplitude × √1.74 이하
+  assert.ok(Math.hypot(...start.offset) <= k.amplitude * Math.sqrt(1.74) + 1e-9 && Math.abs(start.roll) <= k.roll + 1e-9);
+  // 흔들림의 크기(포락선)는 줄어듦: 여러 시각의 최대 크기를 앞뒤 구간으로 비교
+  const peak = (a: number, b: number) => {
+    let m = 0;
+    for (let t = a; t < b; t += 0.002) m = Math.max(m, Math.hypot(...breakKick(t, false).offset));
+    return m;
+  };
+  assert.ok(peak(0, 0.08) > 2 * peak(0.22, 0.3));
+  const end = Math.max(k.seconds, k.fovSeconds, k.flash.seconds);
+  for (const age of [end, end + 1, -0.1, Number.NaN]) {
+    const none = breakKick(age, false);
+    assert.deepEqual([none.offset, none.roll, none.fov, none.flash, none.grow], [[0, 0, 0], 0, 0, 0, 1]);
+  }
+  const calm = breakKick(0.05, true);
+  assert.deepEqual([calm.offset, calm.roll, calm.fov, calm.grow], [[0, 0, 0], 0, 0, 1]);
+  assert.ok(calm.flash > 0);
+  // 둘레 번짐은 1에서 1 + grow까지 늘기만 함
+  let last = 1;
+  for (let t = 0; t < k.flash.seconds; t += 0.01) {
+    const g = breakKick(t, false).grow;
+    assert.ok(g >= last - 1e-9 && g <= 1 + k.flash.grow + 1e-9);
+    last = g;
+  }
+});
+
+test("dawnSun: 새벽 전에는 없고, 캐릭터 방위의 반대편 지평선 아래에서 떠올라 끝에는 elevation[1]°", () => {
+  const sun = ESCAPE.dawn.sun;
+  assert.equal(dawnSun(0, 0.4).visible, false);
+  const azimuth = 0.4; // 캐릭터가 선 방위(atan2(x, z))
+  const early = dawnSun(sun.rise[0] * 0.5, azimuth);
+  assert.ok(early.visible && early.position[1] < 0, "떠오르기 전에는 지평선 아래");
+  const full = dawnSun(1, azimuth);
+  const flat = Math.hypot(full.position[0], full.position[2]);
+  assert.ok(Math.abs((Math.atan2(full.position[1], flat) * 180) / Math.PI - sun.elevation[1]) < 1e-6);
+  assert.ok(Math.abs(Math.hypot(...full.position) - sun.distance) < 1e-6);
+  // 반대편: 캐릭터 방향 단위 벡터와의 내적이 −1
+  const dot = (full.position[0] * Math.sin(azimuth) + full.position[2] * Math.cos(azimuth)) / flat;
+  assert.ok(dot < -0.999);
+  // 새벽이 밝아질수록 높아지기만 함
+  let y = -Infinity;
+  for (let d = 0.01; d <= 1; d += 0.01) {
+    const p = dawnSun(d, azimuth).position[1];
+    assert.ok(p >= y - 1e-9);
+    y = p;
+  }
+});
+
+test("레버 당기기: 누르는 동안 버팀 구간을 게이지대로, 끊은 뒤 잡아 내림을 E로 재생하고 풀며, 모습은 차단기 앞에서 차단기를 봄", () => {
+  const pull = ESCAPE.antenna.pull;
+  assert.deepEqual(pullPose(0, null), { time: 0, weight: 0 });
+  assert.equal(pullPose(0.5, null).time, pull.grip * 0.5);
+  assert.ok(pullPose(pull.grab / 2, null).weight > 0 && pullPose(pull.grab / 2, null).weight < 1);
+  assert.equal(pullPose(1, null).weight, 1);
+  // 끊은 뒤: 0에서 grip, 잡아 내림이 끝나면 end, rest 동안 1, release 뒤 0
+  assert.equal(pullPose(1, 0).time, pull.grip);
+  assert.equal(pullPose(0, 10).time, pull.end);
+  assert.equal(pullPose(0, pull.end - pull.grip + pull.rest).weight, 1);
+  assert.equal(pullPose(0, pull.end - pull.grip + pull.rest + pull.release).weight, 0);
+  // 모습: 몫 0이면 몸 그대로, 1이면 레버 끝에서 차단기의 바깥 방향으로 stand만큼 떨어져 축 쪽을 봄(레버가 옆으로 비켜 있어도 방향은 차단기 것)
+  const cut = { x: 3, z: 4 };
+  const grip = { x: 3 + 0.8 * 0.2, z: 4 - 0.6 * 0.2 };
+  const body = { x: 3.5, z: 4.9, yaw: 1 };
+  assert.deepEqual(pullStand(body, grip, cut, 0), body);
+  const stood = pullStand(body, grip, cut, 1);
+  assert.ok(Math.abs(stood.x - (grip.x + 0.6 * pull.stand)) < 1e-9 && Math.abs(stood.z - (grip.z + 0.8 * pull.stand)) < 1e-9);
+  const facing = [Math.sin(stood.yaw), Math.cos(stood.yaw)];
+  assert.ok(Math.abs(facing[0] - -0.6) < 1e-9 && Math.abs(facing[1] - -0.8) < 1e-9);
+});
+
+test("다 와서 선 사람들은 일부가 기지개를 켜고, 일부가 그 뒤 하늘을 올려다보며, 클립이 바뀔 때 섞임", () => {
+  const plans = peoplePlans(PEOPLE.count.desktop, PLANS, tiers);
+  const stretchers = plans.filter((plan) => plan.stretchAt !== null);
+  const lookers = plans.filter((plan) => plan.lookAt !== null);
+  assert.ok(stretchers.length > plans.length * 0.3 && stretchers.length < plans.length * 0.8, `기지개 ${stretchers.length}`);
+  assert.ok(lookers.length > plans.length * 0.35 && lookers.length < plans.length * 0.85, `올려다보기 ${lookers.length}`);
+  const { stretch } = PEOPLE.after;
+  for (const plan of stretchers) {
+    const at = plan.arrive + plan.stretchAt!;
+    const mid = personPose(plan, at + 1);
+    assert.equal(mid.clip, "Stretch");
+    assert.ok(Math.abs(mid.time - 1) < 1e-9);
+    const begin = personPose(plan, at + 0.01);
+    assert.equal(begin.prev, "Idle");
+    assert.ok(begin.mix < 0.1);
+    if (plan.lookAt !== null) assert.ok(plan.lookAt >= plan.stretchAt! + stretch.duration);
+  }
+  for (const plan of lookers) {
+    const pose = personPose(plan, plan.arrive + plan.lookAt! + 5);
+    assert.equal(pose.clip, "LookUp");
+    assert.ok(pose.time >= 0 && pose.time < PEOPLE.after.lookUp.duration);
+    assert.equal(pose.mix, 1);
+  }
+  // 아무것도 안 하는 사람은 Idle에 머묾
+  const still = plans.find((plan) => plan.stretchAt === null && plan.lookAt === null);
+  if (still) assert.equal(personPose(still, still.arrive + 30).clip, "Idle");
 });

@@ -302,14 +302,15 @@ html[data-noise="quiet"] .studio-backdrop::after {
 
 /* 탈출 결말의 새벽: 신호를 끊고 탑이 무너지면 어두운 정적이 새벽빛으로 걷힙니다. 불투명도는 <html>의 --dawn(0~1,
    components/canvas/Noise가 E만의 함수 lib/escape의 escapeDawn으로 씀)이라 되감기·건너뛰기에서 맞고, 동작 줄이기에서는 끝 값으로 바로 섭니다.
-   위쪽이 열리는 빛(꼭대기의 밝은 자리)과 지평선의 따뜻한 띠. 색은 config/escape의 ESCAPE.dawn.fog와 어울리게 골랐습니다. */
+   위는 맑은 아침 하늘의 파랑, 아래로 갈수록 복숭아·주황빛이고 화면 가운데 조금 아래(시작 구도의 지평선 둘레)에 따뜻한 빛이 번집니다.
+   해 자체는 3D(components/canvas/Horizon의 DawnSun)라 시점을 돌려도 무너진 탑 너머에 있습니다. 색은 ESCAPE.dawn.fog와 어울리게 골랐습니다. */
 .escape-dawn {
   position: absolute;
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(70% 55% at 50% 8%, rgba(255, 250, 238, 0.95) 0%, rgba(255, 236, 214, 0.55) 45%, rgba(255, 228, 205, 0) 100%),
-    linear-gradient(180deg, #b9c4dc 0%, #e8d6d4 38%, #f7dcc2 62%, #e9c3a8 82%, #b79a94 100%);
+    radial-gradient(85% 40% at 50% 60%, rgba(255, 196, 150, 0.5) 0%, rgba(255, 206, 166, 0.2) 55%, rgba(255, 214, 178, 0) 100%),
+    linear-gradient(180deg, #7f9fd0 0%, #b7c2de 32%, #eed3d0 52%, #f8cfb4 66%, #f3bb98 84%, #dda489 100%);
   opacity: var(--dawn, 0);
   pointer-events: none;
 }

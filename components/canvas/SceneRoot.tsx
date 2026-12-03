@@ -35,6 +35,8 @@ import { CameraRig } from "./CameraRig";
 import { EraWorld } from "./EraWorld";
 import { shiftPhysics } from "./shiftPlan";
 import { eraLight, eraShift, eraWarmup } from "./eraSignals";
+import { Cables } from "./Cables";
+import { DawnSun, HorizonHaze, Skyline } from "./Horizon";
 import { createCrtOverlayTexture } from "./crtOverlay";
 import { npcSpot } from "./field";
 import { followPullback } from "./focus";
@@ -50,7 +52,7 @@ import { noisePhysics, noiseSignals } from "./noiseSignals";
 import { MonitorCluster } from "./MonitorCluster";
 import { Npc } from "./Npc";
 import { OriginalTower } from "./OriginalTower";
-import { Player } from "./Player";
+import { CUT_TARGET, Player } from "./Player";
 import { GuideMarker } from "./GuideMarker";
 import { guideSignals } from "./guideSignals";
 import { Ramp } from "./Ramp";
@@ -362,7 +364,8 @@ export function SceneRoot({ gradients, trends }: SceneData) {
         noise: { signals: noiseSignals, physics: noisePhysics, plan: NOISE_PLAN },
         // 탈출(signals: 시각 elapsed·towerDown·건너뛰기 skip), 깨기(breaks: 게이지 hold·깬 화면 breaks·금 간 cracked),
         // 쓰러진 것의 걷기 충돌체(fallen), 검증용 시작(start(azimuth)). 안테나에 세우려면 body를 맨 위 턱(y ≈ 34.39, 받침 0.75m 포함)에 둡니다.
-        escape: { signals: escapeSignals, breaks: breakSignals, fallen: fallenColliders, start: startEscape, movers: moverSignals },
+        // 차단기 상자의 월드 자리(cut, 레버 당기기 확인용)
+        escape: { signals: escapeSignals, breaks: breakSignals, fallen: fallenColliders, start: startEscape, movers: moverSignals, cut: CUT_TARGET },
         // 차단기 표시의 화살표 값(marker), 장면 조명 신호(light: factor·dawn·밝기 몫 level)
         marker: guideSignals,
         light: eraLight,
@@ -418,6 +421,12 @@ export function SceneRoot({ gradients, trends }: SceneData) {
           <>
             {skyOn && <CyberSky palette={sky.palette} />}
             <World palette={sky.palette} />
+            {/* 탑 받침으로 모이는 케이블(안테나를 끊으면 꺼짐) */}
+            <Cables />
+            {/* 지평선의 먼 기둥, 안개 띠, 탈출 결말의 새벽 해 */}
+            <Skyline />
+            <HorizonHaze />
+            <DawnSun />
           </>
         }
         extras={

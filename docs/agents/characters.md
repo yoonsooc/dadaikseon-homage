@@ -4,10 +4,12 @@
 
 - **사람·NPC·캐릭터 모형**:
   - 군중 모형
-    - 갇혀 있던 사람들의 모형은 Fable의 군중 `human_crowd.glb`입니다(관절 노드 16개 `Root > Pelvis > Torso > Head·UpperArm·Forearm·Hand, Pelvis > Thigh > Shin > Foot`, `Head` 아래 머리 장식 여섯, 클립 `Idle`·`Walk`·`Run`·`Stumble`, LOD1 `_lod1`).
+    - 갇혀 있던 사람들의 모형은 Fable의 군중 `human_crowd.glb`입니다(관절 노드 16개 `Root > Pelvis > Torso > Head·UpperArm·Forearm·Hand, Pelvis > Thigh > Shin > Foot`, `Head` 아래 머리 장식 여섯, 클립 `Idle`·`Walk`·`Run`·`Stumble`·`Stretch`·`LookUp`. 터치 기기는 LOD1 지오메트리의 `human_crowd.lite.glb`).
     - `peopleModel.ts`가 이 모형에서 부품·클립별 자세를 뽑습니다.
     - `People.tsx`는 부품마다 InstancedMesh 하나로 그립니다(스키닝·사람별 Object3D 없음, 색은 틴트 슬롯마다 인스턴스 색).
     - 자리와 클립, 클립 시각은 E만의 함수입니다(`lib/escape`의 `peoplePlans`·`personPose`).
+    - 고리에 다 와서 선 뒤에는 일부가 기지개(`Stretch`, 한 번)를 켜고 일부가 하늘을 올려다봅니다(`LookUp`, 되풀이). 누가 언제 하는지는 번호만의 해시(`afterArrival`, 값 `PEOPLE.after`)이고 클립이 바뀔 때 앞 클립과 섞습니다. 동작 줄이기의 끝 자세(E 600)는 Idle 또는 LookUp입니다.
+    - 새 클립은 `assets-src/add-clips.mjs`가 기존 GLB에 덧붙입니다(`Stretch`의 팔은 머리가 크고 팔이 짧은 비율이라 머리 앞을 지나지 않게 옆으로 V자로 올림).
   - 무너진 더미를 피하는 길
     - 무너진 더미를 피하는 길은 `lib/people`이 높이 마당 위의 최단 경로로 구합니다(발 높이 ≥ 지나는 자리의 높이, 발 높이 상한 `PEOPLE.route.maxHeight` 1.2m).
     - 사람들과 NPC가 `lib/escape`의 `pileRouter`를 함께 씁니다(NPC는 `leadPlan`·`leadPose`).
@@ -23,8 +25,10 @@
     - 한 명씩이라 인스턴싱하지 않습니다(군중은 그대로 단단한 인스턴스).
     - AnimationMixer는 섞기만 하고 시각은 `lib/locomotion`이 정합니다. 모든 action의 timeScale은 0이고 매 프레임 `action.time`을 정합니다.
     - 빠르기로 Idle·Walk·Run·Sprint 중 이웃한 둘을 섞습니다. 걸음 클립은 하나의 정규화 위상을 따릅니다(클립마다 timeScale = 빠르기 / 클립 빠르기). Start·Stop·Land·Jump는 짧게 씁니다.
+    - 캐릭터만의 클립: `Roll`(높은 데서 `LOCOMOTION.roll.minDrop` 이상 떨어지며 `minSpeed` 이상으로 움직이다 내려앉으면 Land 대신, 공중에서 가장 높았던 발 높이 `airTop`으로 잼)과 `Pull`(안테나 차단기 레버 당기기). 모형에 그 클립이 없으면(GUIDE) 하지 않습니다.
+    - `Pull`의 시각·몫은 `lib/escape`의 `pullPose`(누르는 동안 게이지대로 버팀 구간, 끊은 뒤 E로 잡아 내림)이고 Player가 `motion.pull`로 넘깁니다. 그동안 모습만 `pullStand`로 레버 끝(`TOWER.antenna.leverGrip`, 레버가 반쯤 내려간 때 앱에서 잰 안테나 좌표) 앞 `ESCAPE.antenna.pull.stand`에 서서 탑 축 쪽을 봅니다(몸의 자리·충돌은 그대로). 손을 떼면 0.15초에 풉니다. 안테나 모형이나 Pull 클립의 손 자리(`add-clips.mjs`의 앙각)를 바꾸면 레버 끝과 두 손의 월드 자리를 앱에서 다시 재어 둘을 맞춥니다.
     - 기울기는 gltf.scene을 감싼 group에 주고 `Root` 관절은 건드리지 않습니다. three.js는 뼈 이름의 점을 지웁니다(`Shoulder.L` → `ShoulderL`).
-    - 모형이 오기 전에는 예전의 단단한 모형이 대신합니다. 압축은 `--only=hero_skinned,guide_skinned`입니다(위치 양자화 없음, `JOINTS_0`·`WEIGHTS_0` 그대로).
+    - 모형이 오기 전에는 기본 도형 모형이고, 못 읽었을 때만 예전의 단단한 모형(`human_hidden`·`human_crowd`)을 받아 대신합니다(`SkinnedFigure`의 `failed`). 압축은 `--only=hero_skinned,guide_skinned`입니다(위치 양자화 없음, `JOINTS_0`·`WEIGHTS_0` 그대로).
   - 얼굴(선 눈·입)
     - 캐릭터·GUIDE·갇혀 있던 사람들의 얼굴은 코드로 그린 얇은 막대입니다(값 `config/face.ts`, 조각 `lib/face`, 지오메트리 `faceParts.ts`). 봇에는 없습니다.
     - 캐릭터·GUIDE는 `skinnedFigure`가 `Head` 뼈의 자식으로 붙이고, 사람들은 `People`이 머리 부품의 인스턴스 행렬을 그대로 복사한 InstancedMesh 하나로 그립니다.

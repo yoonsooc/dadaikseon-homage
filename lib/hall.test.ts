@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { HALL, RAMP } from "../config/hall.ts";
+import { HALL, HALL_SHAFT, RAMP } from "../config/hall.ts";
 import { CHARACTER, FOLLOW_CAMERA, FOLLOW_SMOOTH, WORLD } from "../config/world.ts";
 import { FOLLOW_MIN_CLEAR, followRig, followTravelYaw, slideInside, stepClear, type ClearState } from "./camera.ts";
 import { advanceCharacter, clearFraction, type CharacterState } from "./character.ts";
@@ -17,7 +17,10 @@ import {
   rampFloor,
   rampHeightAt,
   rampSweeps,
+  dustAt,
+  dustMotes,
   rescuePoint,
+  shaftPoint,
 } from "./hall.ts";
 import { buildOriginalTower, originalTowerColliders } from "./originalTower.ts";
 
@@ -251,3 +254,38 @@ function xz(p: { x: number; z: number }): [number, number] {
 function rampSolidsHit(p: { x: number; y: number; z: number }): boolean {
   return hallClearFraction(p, p, false, true, 0, 1) < 1;
 }
+
+test("천창의 빛기둥은 위가 천창 네 모서리에 맞고, 바닥에 닿는 자리는 홀 벽 안이며 탑 밑동에서 비껴 납니다", () => {
+  const half = HALL.skylight / 2;
+  for (const [u, v] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const top = shaftPoint(0, u, v);
+    assert.deepEqual(top.map((n) => Math.round(n * 1e9) / 1e9), [u * half, HALL.ceiling, v * half]);
+    const floor = shaftPoint(1, u, v);
+    assert.equal(floor[1], 0);
+    assert.ok(Math.hypot(floor[0], floor[2]) < HALL.wallRadius - 2, `바닥 모서리 ${floor.map(Math.round)}가 벽에 너무 가까움`);
+  }
+  const center = shaftPoint(1, 0, 0);
+  const shift = HALL.ceiling * Math.tan((HALL_SHAFT.tilt * Math.PI) / 180);
+  assert.ok(Math.abs(Math.hypot(center[0], center[2]) - shift) < 1e-9);
+  // 바닥의 빛 자리 가운데가 탑 기단(반지름 약 4.3m) 밖
+  assert.ok(Math.hypot(center[0], center[2]) > 4.3);
+});
+
+test("빛기둥의 먼지는 언제나 빛기둥 안(band 높이, 가로 ±0.95)에 있고, 빛은 0~1이며 band 끝에서 스러집니다", () => {
+  const motes = dustMotes();
+  assert.equal(motes.length, HALL_SHAFT.dust.count);
+  const [b0, b1] = HALL_SHAFT.dust.band;
+  for (const mote of motes) {
+    for (const t of [0, 1.7, 33, 250, 4000]) {
+      const { s, u, v, glow } = dustAt(mote, t);
+      assert.ok(s >= b0 - 1e-9 && s <= b1 + 1e-9, `s ${s}`);
+      assert.ok(Math.abs(u) <= 0.95 && Math.abs(v) <= 0.95);
+      assert.ok(glow >= 0 && glow <= 1);
+    }
+  }
+  // 가라앉음: band 아래 끝 바로 위에 있던 알은 조금 뒤 위 끝 근처로 돌아가 있고, 돌아가는 자리에서는 빛이 0
+  const low = { ...motes[0], s: b1 - 0.001 };
+  const later = dustAt(low, (0.01 * HALL.ceiling) / HALL_SHAFT.dust.fall);
+  assert.ok(later.s < b0 + 0.02, `${later.s}`);
+  assert.equal(dustAt({ ...motes[0], s: b0 }, 0).glow, 0);
+});

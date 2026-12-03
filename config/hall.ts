@@ -76,6 +76,48 @@ export const HALL_LOOK = {
 } as const;
 
 /**
+ * 천창의 빛기둥과 먼지(components/canvas/HallLight): 천창(한 변 7m, 높이 22m)에서 비스듬히 내려와 바닥에 닿는 가산 빛 상자 하나(옆면 넷,
+ * 안쪽 빛살 판 streaks장, 바닥의 빛 자리를 한 지오메트리로, 드로 콜 하나)와 그 안을 떠도는 먼지(InstancedMesh 하나, 판은 늘 카메라를 봄).
+ * 빛이 기운 각 tilt(도)와 내려가는 방위 azimuth(라디안, +z가 0, +x가 π/2)는 시작 화면(탑을 −z로 봄)의 오른쪽 앞 바닥에 빛이 닿게 고른 값입니다.
+ * 바닥에서의 폭은 천창 × spread. 세기는 천창 유리처럼 홀 조명(eraLight.factor)에 따라 0.35 + 0.65 × factor배로 줄고, 천창 유리와 함께
+ * 무너짐의 충돌(BREAK_AT)에 사라집니다(그 뒤의 빛기둥은 Collapse). 먼지는 동작 줄이기에서 멈춥니다. [추정]
+ */
+export const HALL_SHAFT = {
+  tilt: 24,
+  azimuth: 1.15,
+  spread: 1.04,
+  color: "#fff0d2",
+  opacity: 0.42,
+  /** 옆면이 바닥에서 남는 세기(천창 1 → 바닥 fade) */
+  fade: 0.3,
+  /**
+   * WebGPU 렌더러에서 빛기둥·먼지의 색에 곱하는 값. WebGLRenderer(`?renderer=webgl`)는 sRGB 화면에 바로 섞어 옅은 가산 빛도 또렷한데,
+   * WebGPURenderer는 선형 공간에서 섞은 뒤 sRGB로 바꿔 같은 값이 훨씬 옅습니다(18b에서 두 렌더러로 확인). 밝은 벽 위에서 두 렌더러가 비슷해 보이는 값. [추정]
+   */
+  webgpuGain: 2.6,
+  /** 바닥의 빛 자리: 빛기둥 바닥 단면 × scale, 바닥 위 lift(m), 세기 배율 */
+  floor: { scale: 1.08, lift: 0.015, gain: 1.3 },
+  /** 안쪽 빛살 판의 수와 폭(m) 범위, 세기 배율 */
+  streaks: { count: 5, width: [0.5, 1.6] as const, gain: 0.8 },
+  dust: {
+    count: 170,
+    /** 먼지 한 알의 지름(m) 범위 */
+    size: [0.035, 0.08] as const,
+    /** 제자리에서 맴도는 폭(m)과 빠르기(rad/s) */
+    drift: 0.35,
+    speed: [0.05, 0.16] as const,
+    /** 천천히 가라앉는 빠르기(m/s). 빛기둥 아래 끝에 닿으면 위로 돌아갑니다. */
+    fall: 0.03,
+    /** 반짝임: 세기가 1 − twinkle ~ 1 사이를 오감 */
+    twinkle: 0.65,
+    opacity: 0.9,
+    /** 빛기둥의 높이 몫(위 0 ~ 바닥 1) 중 먼지가 떠 있는 구간 */
+    band: [0.12, 0.96] as const,
+    seed: 1988,
+  },
+} as const;
+
+/**
  * 미래에서 홀로 되돌아올 때의 구출. 원작 탑 → 미래 세계의 전환 연출 자체는 config/transition.ts에 있습니다.
  */
 export const ERA_SWITCH = {

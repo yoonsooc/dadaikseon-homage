@@ -3,8 +3,9 @@
 // GLB(public/models/human_crowd.glb, assets-src/build-web.mjs가 KTX2 + meshopt로 압축)는 스키닝 없는 단단한 노드 모형입니다(human.json):
 // - 관절 노드 16개: Root > Pelvis > Torso > Head, Torso > UpperArm{L,R} > Forearm{L,R} > Hand{L,R}, Pelvis > Thigh{L,R} > Shin{L,R} > Foot{L,R}.
 //   Head 아래에 머리 장식 메시 여섯(Hair_Crop, Hair_Long, Hair_Bun, Hair_Pony, Cap, Hood). 변형마다 그 가운데 하나(모자는 짧은 머리와 둘)만 보입니다.
-// - LOD1: 같은 계층에 이름 끝 `_lod1`. 휴대폰은 LOD1
-// - 클립: Idle 6s, Walk 0.8s(1.0m/s), Run 0.52s(3.2m/s), Stumble 2.4s(한 번). 모두 제자리 클립이라 자리는 앱이 옮깁니다(lib/escape의 personPose)
+// - 터치 기기는 LOD1 지오메트리·절반 텍스처의 lite 파일을 받습니다(같은 노드 이름·같은 클립, models.ts의 MODEL_TIER)
+// - 클립: Idle 6s, Walk 0.8s(1.0m/s), Run 0.52s(3.2m/s), Stumble 2.4s(한 번), Stretch 2.8s(기지개, 한 번), LookUp 4s(하늘 올려다보기, 되풀이).
+//   모두 제자리 클립이라 자리는 앱이 옮깁니다(lib/escape의 personPose)
 // - 재질: Body 하나(색 없는 흰 천·살·머리카락에 음영만 그린 텍스처). 최종 색 = 텍스처 × 인스턴스 색(부품마다 틴트 슬롯 하나, TINT_SLOT)
 // 그리는 쪽(People.tsx)은 부품마다 InstancedMesh 하나를 쓰고, 클립을 미리 고르게 뽑아 둔 부품 행렬(Root 기준)을 읽습니다.
 
@@ -59,8 +60,11 @@ export const TINT_SLOT: Record<string, string> = {
   Hood: "gear",
 };
 
-/** 클립마다 뽑는 초당 장 수(Idle은 느려서 적게) */
-const FPS: Record<PersonClip, number> = { Idle: 8, Walk: 30, Run: 30, Stumble: 30 };
+/** 한 번만 하는 클립(끝 장까지 뽑아 다음 클립으로 이어짐). 나머지는 되풀이 */
+const ONE_SHOT: ReadonlySet<PersonClip> = new Set(["Stumble", "Stretch"]);
+
+/** 클립마다 뽑는 초당 장 수(Idle·LookUp은 느려서 적게) */
+const FPS: Record<PersonClip, number> = { Idle: 8, Walk: 30, Run: 30, Stumble: 30, Stretch: 30, LookUp: 15 };
 
 export interface FigurePart {
   node: string;
@@ -130,6 +134,8 @@ function placeholderModel(): FigureModel {
       Walk: { duration: 0.8, frames: cycle(24), loop: true },
       Run: { duration: 0.52, frames: cycle(16), loop: true },
       Stumble: { duration: 2.4, frames: cycle(24), loop: false },
+      Stretch: { duration: 2.8, frames: [rest[0], rest[0]], loop: false },
+      LookUp: { duration: 4, frames: rest, loop: true },
     },
     placeholder: true,
   };
@@ -137,7 +143,6 @@ function placeholderModel(): FigureModel {
 
 // ---------- GLB(Fable의 군중 모형) ----------
 
-const base = (name: string) => name.replace(/_lod1$/, "");
 const MESH_NODES = new Set<string>([...PEOPLE_NODES, ...PEOPLE_GEAR]);
 
 function findNode(root: Object3D, name: string): Object3D | undefined {
@@ -148,19 +153,18 @@ function findNode(root: Object3D, name: string): Object3D | undefined {
   return found;
 }
 
-/** 단단한 노드 GLB를 부품과 클립별 자세로 나눕니다(botModel.buildBotModel과 같은 방법). 클립은 LOD0 노드를 움직이고 같은 이름의 LOD1 부품에도 씁니다 */
-async function glbModel(renderer: object, url: string, lod: 0 | 1): Promise<FigureModel> {
+/** 단단한 노드 GLB를 부품과 클립별 자세로 나눕니다(botModel.buildBotModel과 같은 방법) */
+async function glbModel(renderer: object, url: string): Promise<FigureModel> {
   const { scene, animations } = await loadRigidGlb(renderer, url);
-  const root0 = findNode(scene, "Root");
-  const rootL = findNode(scene, lod === 1 ? "Root_lod1" : "Root") ?? root0;
-  if (!root0 || !rootL) throw new Error("사람 모형에 Root 노드가 없습니다");
+  const root = findNode(scene, "Root");
+  if (!root) throw new Error("사람 모형에 Root 노드가 없습니다");
   const meshes: Array<{ mesh: Mesh; owner: string }> = [];
-  rootL.traverse((object) => {
+  root.traverse((object) => {
     const mesh = object as Mesh;
     if (!mesh.isMesh) return;
     let owner: Object3D | null = mesh;
-    while (owner && !MESH_NODES.has(base(owner.name))) owner = owner.parent;
-    if (owner) meshes.push({ mesh, owner: base(owner.name) });
+    while (owner && !MESH_NODES.has(owner.name)) owner = owner.parent;
+    if (owner) meshes.push({ mesh, owner: owner.name });
   });
   const gear = new Set<string>(PEOPLE_GEAR);
   const parts: FigurePart[] = meshes.map(({ mesh, owner }) => ({
@@ -169,18 +173,18 @@ async function glbModel(renderer: object, url: string, lod: 0 | 1): Promise<Figu
     material: (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material) as MeshStandardMaterial,
     gear: gear.has(owner),
   }));
-  const nodes = meshes.map(({ owner }) => findNode(root0, owner));
+  const nodes = meshes.map(({ owner }) => findNode(root, owner));
   const rootInverse = new Matrix4();
   const local = new Matrix4();
   const m = new Matrix4();
   const sample = (): Float32Array => {
     scene.updateMatrixWorld(true);
-    rootInverse.copy(root0.matrixWorld).invert();
+    rootInverse.copy(root.matrixWorld).invert();
     const out = new Float32Array(parts.length * 16);
     meshes.forEach(({ mesh, owner }, k) => {
       const node = nodes[k];
       if (!node) throw new Error(`사람 모형에 ${owner} 노드가 없습니다`);
-      const own = base(mesh.name) === owner ? local.identity() : local.copy(mesh.matrix);
+      const own = mesh.name === owner ? local.identity() : local.copy(mesh.matrix);
       m.multiplyMatrices(rootInverse, node.matrixWorld).multiply(own).toArray(out, k * 16);
     });
     return out;
@@ -190,7 +194,7 @@ async function glbModel(renderer: object, url: string, lod: 0 | 1): Promise<Figu
   const clip = (name: PersonClip): FigureClip => {
     const found = animations.find((animation) => animation.name === name);
     if (!found) return { duration: 1, frames: [rest], loop: true };
-    const loop = name !== "Stumble";
+    const loop = !ONE_SHOT.has(name);
     // 한 번 도는 클립은 끝 장까지(다음 클립으로 이어지는 자세), 도는 클립은 끝 장을 빼고(처음과 같음)
     const count = Math.max(2, Math.round(found.duration * FPS[name]));
     const action = mixer.clipAction(found);
@@ -204,16 +208,23 @@ async function glbModel(renderer: object, url: string, lod: 0 | 1): Promise<Figu
     mixer.uncacheAction(found);
     return { duration: found.duration, frames, loop };
   };
-  const clips = { Idle: clip("Idle"), Walk: clip("Walk"), Run: clip("Run"), Stumble: clip("Stumble") };
+  const clips = {
+    Idle: clip("Idle"),
+    Walk: clip("Walk"),
+    Run: clip("Run"),
+    Stumble: clip("Stumble"),
+    Stretch: clip("Stretch"),
+    LookUp: clip("LookUp"),
+  };
   mixer.stopAllAction();
   return { parts, clips, placeholder: false };
 }
 
 /** 사람 모형: PEOPLE_MODEL_URL이 있으면 그 GLB(실패하면 자리표시), 없으면 자리표시 */
-export async function buildPeopleModel(renderer: object, lod: 0 | 1): Promise<FigureModel> {
+export async function buildPeopleModel(renderer: object): Promise<FigureModel> {
   if (!PEOPLE_MODEL_URL) return placeholderModel();
   try {
-    return await glbModel(renderer, PEOPLE_MODEL_URL, lod);
+    return await glbModel(renderer, PEOPLE_MODEL_URL);
   } catch {
     return placeholderModel();
   }

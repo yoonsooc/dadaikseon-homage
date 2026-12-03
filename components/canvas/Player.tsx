@@ -9,7 +9,7 @@ import { MAX_FRAME, advanceCharacter } from "@/lib/character";
 import { resolveMovers, type Mover } from "@/lib/bump";
 import { BUMP } from "@/config/escape";
 import { BOT } from "@/lib/crowd";
-import { HOLD_IDLE, atAntenna, escapeGroundSpot, holdSecondsFor, stepHold } from "@/lib/escape";
+import { HOLD_IDLE, atAntenna, escapeGroundSpot, holdSecondsFor, pullPose, pullStand, stepHold } from "@/lib/escape";
 import { attachKeyboard, consume, readHold, readLook, readMove, resetInput } from "@/lib/input";
 import { pickInteractable, splitTarget } from "@/lib/interaction";
 import { NPC_ID, sentinelLoad } from "@/lib/npc";
@@ -36,6 +36,13 @@ export const CUT_TARGET = (() => {
   return { x, y, z };
 })();
 export const CUT_POINT = { x: CUT_TARGET.x, z: CUT_TARGET.z };
+/** 레버 끝(반쯤 내려간 때)의 월드 자리. 레버를 당기는 모습이 이 앞에 섬 */
+const LEVER_GRIP = (() => {
+  const [x, , z] = antennaPoint(TOWER.antenna.leverGrip, antennaYaw(TOWER_FLIGHTS), TOWER_TIERS.at(-1)?.yMax ?? 0, TOWER.antenna.scale);
+  return { x, z };
+})();
+/** 레버를 당기다 손을 떼면 Pull 자세를 푸는 시간(s) */
+const PULL_LET_GO = 0.15;
 
 /**
  * 지금 GUIDE에게 말을 걸면 들을 대사 묶음(lib/guide의 guideTopic): 시기·부하·깨기·안테나·점령·탈출.
@@ -255,11 +262,24 @@ export function Player({ onInteract }: PlayerProps) {
     motion.current.speed = walking ? Math.hypot(playerBody.vx, playerBody.vz) : 0;
     motion.current.airborne = !playerBody.grounded;
     motion.current.yaw = playerBody.yaw;
+    motion.current.y = playerBody.y;
+    // 레버 당기기(lib/escape의 pullPose): 차단기 앞에서 누르는 동안 버팀, 끊은 뒤(E) 잡아 내림. 손을 떼면 0.15초에 풂(갑자기 튀지 않게)
+    const state = useGridStore.getState();
+    const gauge = walking && state.breakable === "antenna" ? breakSignals.hold.value : 0;
+    // 끊은 뒤의 잡아 내림은 차단기 앞에 서 있을 때만(검증용으로 다른 곳에서 연출을 시작하면 하지 않음)
+    const cutHere = walking && state.escape !== "idle" && atAntenna(playerBody.x, playerBody.y, playerBody.z, TOWER_TIERS, CUT_POINT);
+    const pulling = pullPose(gauge, cutHere ? escapeSignals.elapsed : null);
+    const pull = (motion.current.pull ??= { time: 0, weight: 0 });
+    if (pulling.weight >= pull.weight) Object.assign(pull, pulling);
+    else pull.weight = Math.max(pulling.weight, pull.weight - Math.min(delta, MAX_FRAME) / PULL_LET_GO);
+    if (pulling.weight > 0) pull.time = pulling.time;
+    // 그동안 모습만 레버 끝 앞에 서서 탑 축 쪽을 봄(몸의 자리·충돌은 그대로)
+    const stand = pullStand(playerBody, LEVER_GRIP, CUT_POINT, pull.weight);
 
     const body = figure.current;
     if (body) {
-      body.position.set(playerBody.x, playerBody.y, playerBody.z);
-      body.rotation.y = playerBody.yaw;
+      body.position.set(stand.x, playerBody.y, stand.z);
+      body.rotation.y = stand.yaw;
       // 줌인하면 화면 앞에 선 캐릭터가 시야를 가리므로 바로 숨기고, 돌아올 때는 커지며 나타납니다.
       body.scale.setScalar(walking ? MathUtils.damp(body.scale.x, 1, 8, delta) : 0.001);
       body.visible = body.scale.x > 0.02;
