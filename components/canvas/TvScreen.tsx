@@ -75,7 +75,7 @@ interface PlayerProps {
 }
 
 /** 플레이어 앞에 올 수 있는 HUD 묶음. 플레이어 사각형과 겹치면 플레이어가 떠 있는 동안 숨깁니다(RMF: 플레이어 앞에 아무것도 두지 않음). */
-const PLAYER_GUARD = ".hud-hint, .yt-notice, .era-progress, .hud-target, .hud-legal, .hud-status, .hud-alert, .hud-keys, .guide-bubble";
+const PLAYER_GUARD = ".hud-hint, .yt-notice, .era-progress, .hud-legal, .hud-status, .hud-alert, .hud-keys, .guide-bubble";
 const GUARD_EVERY_MS = 250;
 
 /**

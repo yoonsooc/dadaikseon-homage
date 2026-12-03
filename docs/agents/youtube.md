@@ -10,7 +10,7 @@
     - 탑 `TvTower`, 하늘 `SkyScreens`, 필드 `CrtMonitor`, DOM `TvScreen`이 모두 `components/canvas/youtubeGate`를 읽습니다.
     - 새 효과를 더하면 그 구간이 이 판정에 들어가는지 먼저 봅니다.
     - 필드 TV(`CrtMonitor`)만은 `fieldMayShowThumbnail`(게이트의 `useFieldThumbnailsShown`)을 따라 탈출 결말이 끝난 뒤 다시 YouTube를 보여 줍니다. 그 앞의 어두운 유리는 `lib/escape`의 `fieldScreensDark`로 함께 걷힙니다. 탈출 뒤 필드 TV 앞에 새 효과·물체를 두면 이 판정도 함께 고칩니다.
-    - HUD의 YouTube 로고는 `selectAnyThumbnailsShown`, 줌인 띠와 이름표는 TV 종류별 `selectTvThumbnailsShown`을 씁니다.
+    - HUD의 YouTube 로고는 `selectAnyThumbnailsShown`, 줌인 띠와 화면 낭독기용 이름표는 TV 종류별 `selectTvThumbnailsShown`을 씁니다.
   - 플레이어
     - **플레이어 앞에는 아무것도 두지 않습니다**(HUD·덮개·버튼 포함, Full 모드의 나가기 버튼은 플레이어 위 띠).
     - 플레이어는 `playbackAllowed`(줌인한 TV 하나, 아동용 여부 조회됨, 200×200px 이상)일 때만 띄웁니다.

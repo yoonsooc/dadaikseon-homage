@@ -174,17 +174,18 @@ function ReferencesBody() {
         ))}
       </ul>
       <h3>{ERA_CREDITS.sourcesTitle}</h3>
-      <ul>
+      {/* 출처마다 이름, 확인한 사실, 주소를 줄을 나눠 적습니다(한 줄로 이으면 긴 주소와 섞여 읽기 어려웠음). */}
+      <ul className="refs-sources">
         {ERA_CREDITS.sources.map((source) => (
           <li key={source.name}>
-            <span className="era-credit-name">{source.name}</span> — {source.facts}
+            <span className="era-credit-name">{source.name}</span>
+            <span className="refs-source-facts">{source.facts}</span>
             {source.url && (
-              <>
-                {" "}
+              <span className="refs-source-url">
                 <a href={source.url} target="_blank" rel="noopener noreferrer">
                   {source.url}
                 </a>
-              </>
+              </span>
             )}
           </li>
         ))}

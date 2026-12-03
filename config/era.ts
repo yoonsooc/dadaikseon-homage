@@ -305,3 +305,9 @@ export const ERA_CREDITS = {
  * 줄어드는 크기의 아래 한계(판 대비 몫, 0이면 사라져 보여 버튼 자리가 안 보임)는 minScale입니다(lib/eraFinal의 minimizeMotion).
  */
 export const ERA_FINAL_MOTION = { ms: 360, flashMs: 1200, minScale: 0.06 } as const;
+
+/**
+ * 판을 바깥 누르기로 닫기(출처 및 레퍼런스·개인정보처리방침 판의 어두운 바깥, 7c 질문 판 밖의 장면): 누른 자리에서 slop(CSS px) 안에서
+ * ms 안에 뗀 것만 "누르기"로 봅니다. 장면을 끌어 시점을 돌리거나 길게 누른 것은 판을 닫지 않습니다(lib/dismiss의 isTap).
+ */
+export const PANEL_DISMISS = { slop: 8, ms: 600 } as const;
