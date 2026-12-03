@@ -752,33 +752,6 @@ html[data-noise="quiet"] .studio-backdrop::after {
   }
 }
 
-/* 앞에 있는 TV·NPC의 이름. 대상이 없으면 비어 있어 숨깁니다. 데스크톱에서는 아래 가운데의 자막과 겹치지 않게 왼쪽 위에 둡니다. */
-.hud-target:empty {
-  display: none;
-}
-
-/* 터치 기기: 이름표는 화면 맨 아래 한 줄. 넘치는 화면 설명은 "…"으로 자릅니다(전에는 두 줄로 늘어 조이스틱 아래 띠를 채웠음). */
-@media (pointer: coarse) {
-  .hud-target {
-    max-width: calc(100vw - 2 * max(var(--hud-pad), env(safe-area-inset-left)));
-    overflow: hidden;
-    padding-block: 0.3rem;
-    font-size: 0.62rem;
-    letter-spacing: 0.1em;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-}
-
-@media not all and (pointer: coarse) {
-  .hud-target {
-    position: absolute;
-    top: max(var(--hud-pad), env(safe-area-inset-top));
-    left: max(var(--hud-pad), env(safe-area-inset-left));
-    max-width: min(32rem, calc(100vw - 22rem));
-  }
-}
-
 /* 조작 키 안내: 판 하나 위에 얇은 테두리의 키캡과 그 동작. 판은 상태 정보와 같은 어두운 판이라 하늘 톤과 상관없이 같습니다. */
 .hud-keys {
   max-width: min(44rem, calc(100vw - 3rem));
@@ -2706,6 +2679,31 @@ html[data-shift-act="open"] .shift-chip {
 
 .refs-body a {
   overflow-wrap: anywhere;
+}
+
+/* 출처 목록: 출처마다 이름 / 확인한 사실 / 주소를 줄로 나누고 출처 사이를 띄웁니다 */
+.refs-body ul.refs-sources {
+  gap: 0.9rem;
+}
+
+.refs-sources .era-credit-name,
+.refs-source-facts,
+.refs-source-url {
+  display: block;
+}
+
+.refs-source-facts {
+  margin-top: 0.15rem;
+}
+
+.refs-source-url {
+  margin-top: 0.15rem;
+  font-size: 0.92em;
+}
+
+/* 목록 바로 뒤의 글(출처 뒤의 오마주 알림, AI 모델 사용 뒤의 "모든 결과물…")을 위 항목과 띄웁니다 */
+.refs-body ul + p {
+  margin-top: 1.2rem;
 }
 
 .refs-body ul.refs-list {

@@ -10,7 +10,7 @@
     - 원작 홀의 천창 빛기둥과 먼지(`HallLight`)는 천창 유리 묶음 안에 붙어 유리와 함께 충돌(`BREAK_AT`)에 사라집니다. 세기는 홀 조명(`eraLight.factor`)을 따르고, 먼지 자리는 시각만의 함수(`lib/hall`의 `dustAt`)입니다. 홀이 숨은 동안에는 먼지 행렬을 다시 쓰지 않습니다.
     - 이동·충돌·C 대상·카메라 가림은 `activeWorld`의 값을 씁니다.
     - 탑이 무너진 뒤의 바탕은 `lib/tower`의 `collapsedColliders`(필드 TV + 받침)입니다.
-    - C 대상은 `lib/interaction`의 `pickInteractable`이 고르고, `priority`가 붙은 GUIDE(`npcSpot`)는 범위 안이면 더 가까운 TV보다 먼저입니다(이름표는 `lib/hint`의 `plateTarget`).
+    - C 대상은 `lib/interaction`의 `pickInteractable`이 고르고, `priority`가 붙은 GUIDE(`npcSpot`)는 범위 안이면 더 가까운 TV보다 먼저입니다(화면 낭독기용 이름표는 `lib/hint`의 `plateTarget`).
   - GUIDE와 화살표
     - GUIDE는 앞장서 걷지 않고(예전의 앞장서기 길 `leadRoute`를 뺌) 제자리에서 차단기를 가리킵니다.
     - 길은 차단기 위 빛기둥과 HUD 화면 끝 화살표가 알립니다.

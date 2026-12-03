@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore, type MouseEvent } from "react";
 import { ERA_FINAL_MOTION } from "@/config/era";
+import { dismissesPanel, type PointerMark } from "@/lib/dismiss";
 import { minimizeMotion } from "@/lib/eraFinal";
 
 /**
@@ -14,6 +15,8 @@ import { minimizeMotion } from "@/lib/eraFinal";
  * 상태는 <html data-era-final="off">로 적고 globals.css가 판을 숨깁니다. 기본은 켬이고, 새로 고침하면 다시 켜집니다.
  * 키보드로 누르면 포커스가 최소화 뒤에는 "질문 보기"로, 되살린 뒤에는 판 안의 최소화 버튼으로 옮겨 갑니다. 마우스·터치로 누르면
  * 포커스를 풀어 다음 스페이스(점프)가 버튼을 다시 누르지 않게 합니다.
+ * 버튼 말고도 판이 보이는 동안 Esc(HudOverlay의 "열린 것부터 한 단계씩 닫기" 끝, `dismissEraFinal`)와 판 밖 장면(캔버스를 담은 `.studio-backdrop`)의
+ * 짧은 누르기(끌어서 시점을 돌린 것은 아님, lib/dismiss)로 최소화합니다. 이때는 포커스를 "질문 보기"로 옮기지 않습니다(다음 스페이스가 판을 다시 열지 않게).
  */
 
 let open = true;
@@ -137,6 +140,61 @@ function restoreFrom(keyboard: boolean) {
   setOpen(true);
 }
 
+/** 판이 지금 화면에 떠 있는지: 켬 상태이고, 마지막 구간이 지금 구간이며(JS가 판을 고정한 뒤), 줌인 중이 아님(globals.css의 숨김과 같은 조건) */
+function finalPanelShown(): boolean {
+  const root = document.documentElement;
+  const panel = panelOf();
+  return open && panel !== null && root.dataset.eraCaption !== undefined && root.dataset.eraZoom === undefined && panel.closest(".era-section[data-current]") !== null;
+}
+
+/** 판 안에 포커스가 있으면 풂(숨긴 판 안에 포커스가 남지 않게) */
+function releaseFocus() {
+  const active = document.activeElement;
+  if (active instanceof HTMLElement && panelOf()?.contains(active)) active.blur();
+}
+
+/** Esc로 판을 최소화. 판이 떠 있지 않으면 false(HudOverlay가 다음 단계로 넘어감) */
+export function dismissEraFinal(): boolean {
+  if (!finalPanelShown()) return false;
+  releaseFocus();
+  minimize(false);
+  return true;
+}
+
+/**
+ * 판 밖 장면의 짧은 누르기로 최소화(누른 곳과 뗀 곳이 모두 장면일 때). 캔버스는 포인터를 받지 않고(pointer-events: none) R3F가 감싼 div가
+ * 받으므로, 장면은 캔버스를 담은 `.studio-backdrop` 안쪽이고 그 안의 단추·링크·대화상자는 뺍니다.
+ */
+function useOutsideTap() {
+  useEffect(() => {
+    let down: (PointerMark & { outside: boolean; id: number }) | null = null;
+    const onScene = (event: PointerEvent) =>
+      event.target instanceof Element && event.target.closest(".studio-backdrop") !== null && event.target.closest("a, button, input, textarea, select, [role='dialog']") === null;
+    const onDown = (event: PointerEvent) => {
+      down = event.isPrimary && event.button === 0 && finalPanelShown() ? { x: event.clientX, y: event.clientY, t: event.timeStamp, outside: onScene(event), id: event.pointerId } : null;
+    };
+    const onUp = (event: PointerEvent) => {
+      const start = down;
+      down = null;
+      if (!start || start.id !== event.pointerId || !finalPanelShown()) return;
+      if (!dismissesPanel(start, { x: event.clientX, y: event.clientY, t: event.timeStamp, outside: onScene(event) })) return;
+      releaseFocus();
+      minimize(false);
+    };
+    const onCancel = () => {
+      down = null;
+    };
+    window.addEventListener("pointerdown", onDown, { passive: true });
+    window.addEventListener("pointerup", onUp, { passive: true });
+    window.addEventListener("pointercancel", onCancel, { passive: true });
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+    };
+  }, []);
+}
+
 /** 판을 <html data-era-final>에 적음(두 버튼이 함께 씀). 판 안의 최소화 버튼이 맡습니다. */
 function useFinalAttribute(value: boolean) {
   useEffect(() => {
@@ -165,6 +223,7 @@ const keyboardPress = (event: MouseEvent<HTMLButtonElement>) => {
 export function EraFinalMinimize() {
   const shown = useOpen();
   useFinalAttribute(shown);
+  useOutsideTap();
   return (
     <button
       type="button"

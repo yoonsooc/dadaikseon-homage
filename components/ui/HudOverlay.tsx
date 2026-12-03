@@ -17,6 +17,7 @@ import { isTvLocked, selectLocked, selectMode, selectOver, useGridStore } from "
 import { FIELD_TVS, TOWER_TVS, describeScreen, findTv, towerEntrance } from "@/lib/tvs";
 import { useGridNavigation } from "@/lib/useGridNavigation";
 import { guideLine } from "@/lib/escape";
+import { dismissEraFinal } from "./EraFinalToggle";
 import { ContextHint, LockBanner, Onboarding, useGuideWords, useTouch } from "./HudHelp";
 import { TouchControls } from "./TouchControls";
 import { GuideArrow } from "./GuideArrow";
@@ -264,7 +265,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
     if (!focusedId && isScreenFullscreen()) void document.exitFullscreen();
   }, [focusedId]);
 
-  // ESC는 가장 위에 열린 것부터 한 단계씩 닫습니다: 대화상자 → 메뉴 → Full → 줌인.
+  // ESC는 가장 위에 열린 것부터 한 단계씩 닫습니다: 대화상자(출처·개인정보처리방침 판은 캡처 단계에서 먼저 받음) → 메뉴 → Full → 줌인 → 질문 판.
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
@@ -279,7 +280,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
         }
         if (performance.now() - fullscreenExitedAt.current < 400) return;
         if (menuOpen) setMenuOpen(false);
-        else stepBack();
+        // 질문 판은 줌인 중에 숨으므로, 판이 떠 있으면 줌인이 없음: 판을 최소화하고 아니면 줌인·Full을 한 단계 닫음
+        else if (!dismissEraFinal()) stepBack();
       } else if (event.code === "KeyF" && !event.repeat && !isTyping(event.target)) {
         if (!useGridStore.getState().focusedId) return;
         event.preventDefault();
@@ -413,7 +415,8 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               </li>
             </ul>
           )}
-          {/* 초과 사유, 조작 잠금, NPC의 대답. 상태 정보를 꺼도 늘 보입니다. 알림 영역은 늘 DOM에 두어, 내용이 생길 때 화면 낭독기가 읽게 합니다. */}
+          {/* 초과 사유, 조작 잠금, NPC의 대답. 상태 정보를 꺼도 늘 보입니다. 알림 영역은 늘 DOM에 두어, 내용이 생길 때 화면 낭독기가 읽게 합니다.
+              GUIDE의 대답은 머리 위 말풍선(aria-hidden)이 보여 주므로 여기서는 화면에 띄우지 않고 낭독기용으로만 둡니다(사용자 결정). */}
           <div role="status" className="flex flex-col items-end gap-2">
             {over && (
               <p className="hud-plate hud-alert" data-load="over">
@@ -434,7 +437,7 @@ export function HudOverlay({ trends }: HudOverlayProps) {
               </p>
             )}
             {npcTalking && (
-              <p className="hud-plate hud-alert" data-npc="talking">
+              <p className="sr-only" data-npc="talking">
                 {npcWords ? (
                   <>GUIDE — “{npcWords}”</>
                 ) : (
@@ -511,31 +514,15 @@ export function HudOverlay({ trends }: HudOverlayProps) {
         <FocusedYouTube titleOf={(videoId) => trends.find((item) => item.videoId === videoId)?.title} />
         {/* 지금 할 수 있는 일 한 줄(lib/hint). 터치 기기에서는 조작 버튼 위 가운데로 옮깁니다(globals.css). */}
         <ContextHint touch={touch} />
-        {/* 앞에 있는 TV·NPC의 이름. 대상이 없으면 비워 두고(CSS가 숨김) 알림 영역만 남깁니다. 데스크톱에서는 왼쪽 위로 올립니다(globals.css). */}
-        <p
-          aria-live="polite"
-          className="hud-plate hud-target border-l-2 border-l-(--accent) px-3 py-2"
-          style={
-            {
-              "--accent": target?.accentColor ?? (nearNpc ? NPC.color.accent : "rgb(255 255 255 / 0.4)"),
-            } as CSSProperties
-          }
-        >
+        {/* 앞에 있는 TV·NPC의 이름. 화면에는 띄우지 않고(가리키거나 다가갈 때 왼쪽 위에 뜨던 이름표를 뺌, 사용자 결정) 화면 낭독기용 알림으로만 둡니다. */}
+        <p aria-live="polite" className="sr-only">
           {target ? (
             <>
-              <span className="text-white">{target.codeName}</span>
-              <span className="ml-3 text-studio-300">{target.label}</span>
-              {targetScreen && (
-                <span className="ml-3 text-studio-300 normal-case" data-screen={targetScreen.kind}>
-                  [{describeScreen(targetScreen, trends, youtubeShown)}]
-                </span>
-              )}
+              {target.codeName} {target.label}
+              {targetScreen && <span data-screen={targetScreen.kind}> [{describeScreen(targetScreen, trends, youtubeShown)}]</span>}
             </>
           ) : nearNpc ? (
-            <>
-              <span className="text-white">NPC // GUIDE</span>
-              <span className="ml-3 text-studio-300">안내자{npcAlert ? " · 경고 중" : ""}</span>
-            </>
+            <>NPC // GUIDE 안내자{npcAlert ? " · 경고 중" : ""}</>
           ) : null}
         </p>
         {/* 걷는 동안의 조작 키. 넓은 화면에서만 보이고, 터치 기기에서는 TouchControls가 대신합니다(globals.css). K로 켜고 끕니다. */}

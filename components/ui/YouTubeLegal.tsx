@@ -6,6 +6,7 @@ import { FEATURES } from "@/config/features";
 import { REFERENCES_HASH, REFERENCES_TITLE } from "@/config/references";
 import { FUTURE_START } from "@/lib/eraTower";
 import { useGridStore } from "@/lib/store";
+import { usePanelDismiss } from "./panelDismiss";
 import { findTv } from "@/lib/tvs";
 import { feedCaption, type VideoFeed } from "@/lib/videoFeed";
 import {
@@ -208,16 +209,10 @@ export function PrivacyPanel({ feed }: { feed: FeedInfo }) {
     () => false,
   );
   usePlayerCover(open);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") closePanel();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open]);
+  // Esc, 판 바깥(어두운 가림막) 누르기, 닫기 버튼으로 닫음(출처 및 레퍼런스 판과 같은 길, panelDismiss)
+  const dismiss = usePanelDismiss(open, closePanel);
   return (
-    <section className="privacy-panel" role="dialog" aria-modal="false" aria-labelledby="privacy-title" hidden={!open} data-open={open}>
+    <section className="privacy-panel" role="dialog" aria-modal="false" aria-labelledby="privacy-title" hidden={!open} data-open={open} {...dismiss}>
       <div className="privacy-sheet">
         <header className="privacy-head">
           <h2 id="privacy-title">개인정보처리방침</h2>

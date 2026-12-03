@@ -20,51 +20,51 @@ export interface GuideLine {
 export const GUIDE_LINES = {
   /** 7a, 처음 만남 */
   first: [
-    { text: "…여긴 처음 오셨군요.", gesture: "Wave" },
-    { text: "온통 화면뿐이죠. 다들 볼거리라고 쏟아내요.", gesture: "Wave" },
-    { text: "가까이서 들여다보세요. 곧 아실 거예요.", gesture: "Wave" },
+    { text: "처음 오셨군요.", gesture: "Wave" },
+    { text: "여긴 켜져있는 화면이 많을수록 좋다고들 해요.", gesture: "Wave" },
+    { text: "한번 살펴보세요.", gesture: "Wave" },
   ],
   /** 화면을 너무 많이 켬(부하 초과, 파수꾼 역할) */
-  sentinel: [{ text: "화면을 너무 많이 켰어요. 몇 개는 끌게요.", gesture: "Point" }],
+  sentinel: [{ text: "화면이 너무 많아요. 몇 개는 제가 끌게요.", gesture: "Point" }],
   /** 7b 노이즈(화면에서 봇이 나오기 시작), 깨기 전. GUIDE는 따라가지 않으므로 꼭대기로 올라가 신호를 끊어 달라고 부탁합니다 */
   beforeBreak: [
-    { text: "보이세요? 화면마다 봇이 쏟아져 나와요.", gesture: "Talk" },
-    { text: "이 신호는 저 꼭대기 안테나에서 와요.", gesture: "Point", point: true },
-    { text: "안테나 밑 신호 차단기를 끊어 주세요.", gesture: "Point", point: true },
-    { text: "안테나 가까운 화면을 클릭하면 빨리 갈 수 있어요.", gesture: "Point", point: true },
-    { text: "길이 막히면 앞의 화면을 깨 보세요. X를 길게요.", gesture: "Talk" },
+    { text: "화면마다 봇이 나오고 있어요.", gesture: "Talk" },
+    { text: "신호는 저 꼭대기 안테나에서 와요.", gesture: "Point", point: true },
+    { text: "안테나 아래 차단기를 끊어 주세요.", gesture: "Point", point: true },
+    { text: "안테나 가까운 TV를 누르면 바로 갈 수 있어요.", gesture: "Point", point: true },
+    { text: "봇이 길을 막으면 X를 길게 눌러 화면을 깨세요.", gesture: "Talk" },
   ],
   /** 화면을 깬 뒤 */
   afterBreak: [
-    { text: "보셨죠. 깨야 비로소 멈춰요.", gesture: "Beckon" },
-    { text: "이 신호들은 저 꼭대기 안테나에서 와요.", gesture: "Point", point: true },
-    { text: "안테나 가까운 화면을 클릭하면 빨리 갈 수 있어요.", gesture: "Point", point: true },
-    { text: "저 꼭대기, 안테나 밑 차단기예요.", gesture: "Point", point: true },
+    { text: "화면을 깨니 봇이 멈췄네요.", gesture: "Beckon" },
+    { text: "신호는 저 꼭대기 안테나에서 와요.", gesture: "Point", point: true },
+    { text: "안테나 가까운 TV를 누르면 바로 갈 수 있어요.", gesture: "Point", point: true },
+    { text: "꼭대기 안테나 아래 차단기를 끊어 주세요.", gesture: "Point", point: true },
   ],
   /** 안테나 앞 */
   antenna: [
-    { text: "여기 차단기가 있어요.", gesture: "Point", point: true },
-    { text: "이제 이 신호를 끊어 주세요.", gesture: "Point", point: true },
+    { text: "안테나 아래 차단기예요.", gesture: "Point", point: true },
+    { text: "길게 눌러 신호를 끊어 주세요.", gesture: "Point", point: true },
   ],
   /** 봇에 둘러싸임 */
   occupied: [
-    { text: "발이 묶였어요. 봇이 너무 많아요.", gesture: "Talk" },
-    { text: "위로 스크롤해서 이전 시기로 돌아가세요.", gesture: "Talk" },
+    { text: "봇에 둘러싸였어요. 움직일 수가 없네요.", gesture: "Talk" },
+    { text: "이전 시기로 돌아가려면 위로 스크롤하세요.", gesture: "Talk" },
   ],
   /** 탈출 중 */
-  escape: [{ text: "나가요. 이쪽이에요.", gesture: "Beckon" }],
+  escape: [{ text: "이쪽으로 나가요!", gesture: "Beckon" }],
   /** 탈출 뒤 */
   done: [
-    { text: "…드디어 새벽이 밝네요.", gesture: "Wave" },
-    { text: "화면이 무너지고 나서야 사람들이 나왔어요.", gesture: "Wave" },
-    { text: "고마워요. 이제 화면 밖을 보세요.", gesture: "Wave" },
+    // { text: "…드디어 새벽이 밝네요.", gesture: "Wave" },
+    { text: "타워가 무너지자 사람들이 하나둘 모습을 드러냈어요.", gesture: "Wave" },
+    { text: "고마워요. 이제 화면 밖도 둘러보세요.", gesture: "Wave" },
   ],
   /** 7c, 탈출 없이 스크롤로 도착 */
   quiet: [
-    { text: "화면은 다 꺼졌어요. 꼭대기 붉은 불빛만 남았네요.", gesture: "Talk" },
-    { text: "신호는 아직 살아 있어요. 꼭대기로 올라가 주세요.", gesture: "Point", point: true },
-    { text: "안테나 밑 차단기에서 신호를 끊어 주세요.", gesture: "Point", point: true },
-    { text: "안테나 가까운 화면을 클릭하면 빨리 갈 수 있어요.", gesture: "Point", point: true },
+    { text: "화면은 다 꺼졌어요. 꼭대기 불빛은 아직 켜져 있네요.", gesture: "Talk" },
+    { text: "안테나 신호는 살아 있어요. 꼭대기로 올라가 주세요.", gesture: "Point", point: true },
+    { text: "안테나 아래 차단기에서 신호를 끊어 주세요.", gesture: "Point", point: true },
+    { text: "안테나 가까운 TV를 누르면 바로 갈 수 있어요.", gesture: "Point", point: true },
   ],
 } as const satisfies Record<string, readonly GuideLine[]>;
 

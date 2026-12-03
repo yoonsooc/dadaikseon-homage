@@ -61,6 +61,10 @@
     - 출처·크레딧·레퍼런스는 질문 장면의 판이 아니라 `#references` 판(`components/ui/ReferencesPanel`, 글은 `app/page.tsx`의 정적 HTML, 레퍼런스 값은 `config/references.ts`)입니다.
     - 판의 글은 방문자용이라 내부 이름(구간 번호·개발 단계 표기)을 쓰지 않고 "노이즈 장면", "2026 세계"처럼 적습니다.
     - 판 맨 아래의 "AI 모델 사용"은 `config/references.ts`의 `AI_MODELS`(`docs/model-use-cases.md`를 한 줄씩, 사용량 숫자 없음)입니다.
+    - "출처"는 출처마다 이름, 확인한 사실, 주소를 줄을 나눠 적습니다(`.refs-sources`). 목록 바로 뒤의 글(오마주 알림, "모든 결과물…")은 위 항목과 띄웁니다(`.refs-body ul + p`).
+    - 닫기: `Esc`, 판 바깥(어두운 가림막)의 짧은 누르기, 닫기 버튼(개인정보처리방침 판도 같음, `components/ui/panelDismiss`).
+      - 바깥 누르기는 누른 곳과 뗀 곳이 모두 가림막이고 짧게 눌렀을 때만입니다(`lib/dismiss`, 값 `config/era`의 `PANEL_DISMISS`). 판 안에서 글을 고르다 바깥에서 떼도 닫지 않습니다. 닫기는 `click`에서 합니다(`pointerup`에서 닫으면 터치 뒤의 `click`이 판이 사라진 자리의 장면에 떨어질 수 있음).
+      - `Esc`는 캡처 단계에서 먼저 받아 `preventDefault`합니다. 그래서 HUD의 한 단계씩 닫기(`HudOverlay`, `defaultPrevented`면 건너뜀)가 같은 `Esc`로 줌인이나 질문 판까지 함께 닫지 않습니다.
     - 이 해시와 같은 id의 요소를 두지 않습니다(브라우저가 그 자리로 스크롤하면 시기가 바뀜).
     - 레퍼런스의 YouTube 썸네일은 고치지 않고 i.ytimg.com에서 받아 영상 링크로만 쓰고, MMCA의 그림·로고, 원작 사진, 백남준의 영상, 디지몬의 공식 그림은 쓰지 않습니다.
     - 〈다다익선〉 칸의 그림은 이 사이트의 1988 장면 렌더(`public/references/tower-1988.jpg`, 120KB 아래)입니다.
@@ -69,6 +73,11 @@
     - 펼칠 때는 "질문 보기 ▲" 알약을 씁니다. 이 알약은 접은 동안만 보입니다(`components/ui/EraFinalToggle`).
     - 움직임은 `lib/eraFinal`의 `minimizeMotion`과 `ERA_FINAL_MOTION`입니다.
     - 동작 줄이기에서는 바로 숨기고 알약을 잠깐 밝힙니다.
+    - 판이 보이는 동안 `Esc`와 판 밖 장면의 짧은 누르기로도 최소화합니다(`dismissEraFinal`, `useOutsideTap`).
+      - `Esc`는 `HudOverlay`의 한 단계씩 닫기 끝에 있습니다(메뉴 → Full → 줌인 → 질문 판). 판은 줌인 중에 숨으므로 줌인과 함께 닫히는 일은 없습니다.
+      - 장면을 끌어 시점을 돌린 것, 길게 누른 것, HUD·터치 버튼을 누른 것은 닫지 않습니다(`lib/dismiss`의 `dismissesPanel`).
+      - 캔버스는 포인터를 받지 않고(`pointer-events: none`) R3F가 감싼 `div`가 받으므로, "장면"은 캔버스를 담은 `.studio-backdrop` 안쪽입니다. 그 안의 단추·링크·대화상자는 뺍니다.
+      - 이 두 길로 접을 때는 포커스를 "질문 보기"로 옮기지 않습니다(다음 스페이스·점프가 판을 다시 열지 않게). 판 안의 포커스는 풉니다.
     - 알약은 캐릭터(추적 카메라에서 늘 가로 가운데)를 피해 데스크톱은 오른쪽 아래, 터치는 왼쪽 조이스틱 바로 위입니다.
     - 조이스틱 크기·자리를 바꾸면 버튼 자리 식도 고칩니다.
 - **질문 장면의 판과 HUD**: 판(`#era-final`)은 HUD 머리말과 아래 묶음의 높이(`--hud-top`·`--hud-bottom`, `HudOverlay`가 잼) 사이에 서므로 데스크톱 HUD와 겹치지 않습니다.
@@ -88,14 +97,15 @@
     - YouTube 로고와 개인정보처리방침·YouTube 약관 링크는 어느 기기에서도 화면 띠에 늘 보입니다(`youtubeMark: "bar"`, `legal: "bar"`, 정책).
     - 이 링크는 판 없이 장면 위에 놓이므로, 탈출 결말의 새벽이 `ESCAPE.dawn.hudInk` 넘게 밝아지면 `Noise`가 `<html data-dawn="bright">`를 붙이고 CSS가 검은 글자로 뒤집습니다. 장면 위에 바로 놓이는 글자를 더하면 이 상태도 봅니다.
     - 터치의 손짓 안내 다시 보기는 링크 줄 끝의 `?`입니다.
+  - 화면에 띄우지 않는 것(사용자 결정): 앞에 있는(가리키거나 다가간) TV·NPC의 이름표와 GUIDE 대사 줄. 둘 다 `HudOverlay`에 화면 낭독기용(`sr-only`, `aria-live`·`role="status"`)으로만 남깁니다. 다시 화면에 띄우는 HUD를 더하지 않습니다.
   - 질문 장면 판
     - 질문 장면 판(`#era-final`)의 크기는 `--hud-top`·`--hud-bottom`·`--final-bottom`(터치 버튼 위 끝 재측정값)이 정합니다.
     - 그래서 HUD나 터치 버튼 크기를 바꾸면 판과의 겹침을 다시 잽니다.
   - 조작 버튼과 장면 탭
     - 조작 버튼의 흐려짐·안내 숨김·세로 시야각 값은 `config/world.ts`의 `TOUCH_HUD`입니다.
-    - 터치의 한 줄 안내(`.hud-hint`)는 화면 아래 `--touch-bottom` 띠(조이스틱·버튼 줄 아래), 한 줄로 줄인 이름표(`.hud-target`) 바로 위입니다. 화면 가운데 높이에 두지 않습니다(탑·캐릭터를 가림).
+    - 터치의 한 줄 안내(`.hud-hint`)는 화면 아래 `--touch-bottom` 띠(조이스틱·버튼 줄 아래)입니다. 화면 가운데 높이에 두지 않습니다(탑·캐릭터를 가림). 그 아래에 있던 한 줄 이름표(`.hud-target`)는 뺐으므로 맨 아래 약 2.4rem은 비어 있습니다.
     - `--touch-bottom`은 두 값입니다. 처음 방문 고지(`YouTubeNotice`)가 보이는 동안 `html[data-yt-notice]`가 붙어 고지 위(7.25rem)로 올리고 한 줄 안내를 숨깁니다(겹침). 고지가 없으면 한 줄 안내 바로 위(4.6rem)입니다.
-      - 아래 띠에 새 요소를 넣거나 이름표·안내·고지 높이를 바꾸면 두 값을 다시 잽니다.
+      - 아래 띠에 새 요소를 넣거나 안내·고지 높이를 바꾸면 두 값을 다시 잽니다.
       - 한 줄 안내는 `left: 50%`라 `width: max-content`를 두어야 한 줄로 섭니다(없으면 화면 폭의 반에서 접힘).
     - 페이지 스크롤이 시기 조작이라 `html`·`body`는 `overscroll-behavior-y: none`입니다(맨 위에서 당겨서 새로고침 방지). 풀지 않습니다.
     - 터치의 장면 탭도 마우스와 같이 각 TV의 R3F `onClick`이 받습니다(따로 광선을 쏘는 길을 두지 않음).

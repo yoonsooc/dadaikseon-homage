@@ -39,6 +39,7 @@
     - GUIDE의 대사는 `config/guide.ts`(값만, 사용자가 다듬음)입니다.
     - 상황·줄 번호·앞장서기는 `lib/guide`, 스토어는 `guideSay`·`guideProgress`·`guideLead`입니다.
     - 말풍선은 drei `<Html>`(transform 없음)이고 z-index는 캔버스 위, 암전 막 아래(16,777,260~16,777,270)입니다.
+    - 대사는 말풍선에만 보입니다. 말풍선은 화면 낭독기에서 숨으므로(`aria-hidden`) `HudOverlay`의 알림 영역(`role="status"`)에 같은 말을 `sr-only`로 둡니다. HUD 오른쪽 위에 대사를 다시 띄우지 않습니다(사용자 결정).
     - 줌인 중에는 그리지 않고 YouTube 플레이어가 떠 있으면 숨깁니다(`PLAYER_GUARD`).
     - TV 워프 따라오기: 줌인으로 캐릭터가 `NPC.follow.warp` 넘게 옮겨 가면 `Player`가 `field`의 `playerWarp`를 올리고, `Npc`가 GUIDE를 그 TV의 `sidePoint`로 옮겨 캐릭터가 `follow.leave` 안에 있는 동안 머물게 합니다(판정 `lib/guide`의 `warpMoved`·`besideWarp`).
     - 할 말이 남았으면 말풍선 구석에 `C ▼`(`moreLines`), 지금 상황의 묶음을 아직 듣지 않았으면 머리 위에 흰 정육면체의 검은 C(`freshTalk`)를 띄웁니다. 묶음을 고르는 판정은 C를 누를 때와 같은 `Player`의 `guideTopicNow`입니다.
