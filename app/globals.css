@@ -979,6 +979,24 @@ html[data-sky-tone="light"] .hud-rule {
 }
 
 /* ---------- 터치 조작 ---------- */
+/* 오른쪽 묶음(깨기·상호작용 줄, 점프, 방향 패드, 78%로 줄임)의 아래 끝과 위 끝. 화면 아래 안전 영역(홈 막대) 바로 위에 붙고,
+   묶음 밖의 요소(한 줄 안내, 진행 표시, 7c 판의 --final-bottom)가 이 값으로 자리를 잡습니다.
+   묶음 높이(줄이기 전) = 줄 4.5 + 사이 0.6 + 점프 5.25 + 사이 0.6 + 패드 10.6 = 21.55rem. 버튼·패드 크기를 바꾸면 이 식도 고칩니다.
+   390×844(안전 영역 0)에서 아래 끝 20px, 위 끝 약 289px입니다. */
+:root {
+  --touch-pad-bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 0.5rem);
+  --touch-pad-width: calc(10.6rem * 0.78);
+  --touch-pad-top: calc(var(--touch-pad-bottom) + 21.55rem * 0.78);
+  /* 왼쪽 조이스틱(8rem)의 아래 끝: 가운데 높이를 오른쪽 방향 패드(10.6rem)의 가운데에 맞춥니다(둘 다 78%로 줄임).
+     390×844에서 아래 끝 약 36px, 위 끝 약 136px. 한 줄 안내(.hud-hint)는 이 위에 섭니다. */
+  --touch-stick-bottom: calc(var(--touch-pad-bottom) + (10.6rem - 8rem) / 2 * 0.78);
+}
+
+/* 처음 한 번의 YouTube 고지(왼쪽 아래, 세 줄)가 떠 있는 동안에는 조이스틱이 그 위로 올라섭니다. */
+html[data-yt-notice] {
+  --touch-stick-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem);
+}
+
 /* 거친 포인터(손가락)가 주 입력인 기기에서만 보입니다. 마우스가 주 입력인 터치 노트북에서는 보이지 않습니다. */
 .touch-controls {
   display: none;
@@ -1020,6 +1038,7 @@ html[data-yt-notice] .touch-controls {
 }
 
 .touch-stick,
+.touch-dpad,
 .touch-button {
   pointer-events: auto;
   /* 끌어도 페이지가 스크롤·확대되지 않고, 길게 눌러도 선택이나 메뉴가 뜨지 않게 합니다. */
@@ -1033,7 +1052,7 @@ html[data-yt-notice] .touch-controls {
 .touch-stick {
   position: absolute;
   left: max(1rem, env(safe-area-inset-left));
-  bottom: var(--touch-bottom);
+  bottom: var(--touch-stick-bottom);
   display: grid;
   width: 8rem;
   height: 8rem;
@@ -1074,11 +1093,19 @@ html[data-yt-notice] .touch-controls {
   gap: 0.75rem;
 }
 
-/* 걷는 동안에는 오른쪽 가장자리에 세로로 쌓습니다(위: 상호작용, 아래: 점프).
-   옆으로 늘어놓으면 세로 화면에서 가운데 아래에 서 있는 캐릭터를 가립니다. */
+/* 걷는 동안에는 오른쪽 가장자리에 세로로 쌓습니다(위: 깨기·상호작용 줄, 가운데: 점프, 아래: 방향 패드).
+   옆으로 늘어놓으면 세로 화면에서 가운데 아래에 서 있는 캐릭터를 가립니다. 아래 끝은 조이스틱보다 낮은 안전 영역 바로 위입니다. */
 .touch-controls[data-mode="walk"] .touch-pad {
+  bottom: var(--touch-pad-bottom);
   flex-direction: column;
   align-items: center;
+  gap: 0.6rem;
+}
+
+.touch-pad-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
 }
 
 /* 복잡한 장면에 묻히지 않게 불투명한 판, 아이콘 + 글자, 56px 이상. 누를 수 없는 까닭은 버튼 안 작은 글자(.touch-note)로도 보입니다. */
@@ -1143,13 +1170,7 @@ html[data-yt-notice] .touch-controls {
   color: var(--color-studio-300);
 }
 
-/* 깨기 버튼: 위·아래 시점 버튼 위, 줌인 버튼 왼쪽. 둘레의 둥근 게이지(--gauge 0~1, HudHelp의 HoldGauge가 매 프레임 씀) */
-.touch-button-break {
-  position: absolute;
-  right: calc(max(1rem, env(safe-area-inset-right)) + 5.75rem);
-  bottom: calc(var(--touch-bottom) + 8.2rem);
-}
-
+/* 깨기 버튼: 오른쪽 묶음 맨 위 줄, 상호작용 버튼 왼쪽. 둘레의 둥근 게이지(--gauge 0~1, HudHelp의 HoldGauge가 매 프레임 씀) */
 .touch-button-break[data-state="ready"] {
   border-color: #ff6b5a;
   box-shadow:
@@ -1181,6 +1202,72 @@ html[data-yt-notice] .touch-controls {
 .touch-button-jump {
   min-width: 5.25rem;
   min-height: 5.25rem;
+  font-size: 1.1rem;
+  letter-spacing: 0.04em;
+}
+
+/* 시점 방향 패드: 위·아래·왼쪽·오른쪽 팔의 십자(삼각형만, 글자 없음). 팔 하나는 줄이기 전 3.53rem(78%로 약 44px)이고,
+   누르는 자리는 팔이 아니라 패드 전체(둥근 판)를 가운데에서의 방향으로 나눈 쐐기라 팔보다 넓습니다(lib/touchLook의 padDirection). */
+.touch-dpad {
+  position: relative;
+  display: grid;
+  grid-template: repeat(3, 1fr) / repeat(3, 1fr);
+  width: 10.6rem;
+  height: 10.6rem;
+  border-radius: 50%;
+  background: rgb(11 11 13 / 0.3);
+  --dpad-fill: rgb(14 14 17 / 0.94);
+  --dpad-line: 1.5px solid rgb(255 255 255 / 0.55);
+}
+
+.touch-dpad-arm,
+.touch-dpad-hub {
+  display: grid;
+  place-items: center;
+  background: var(--dpad-fill);
+  color: #fff;
+  font-size: 1.2rem;
+  line-height: 1;
+  transition: background-color 0.12s;
+}
+
+.touch-dpad-arm {
+  border: var(--dpad-line);
+}
+
+.touch-dpad-up {
+  grid-area: 1 / 2;
+  border-bottom: none;
+  border-radius: 0.7rem 0.7rem 0 0;
+}
+
+.touch-dpad-left {
+  grid-area: 2 / 1;
+  border-right: none;
+  border-radius: 0.7rem 0 0 0.7rem;
+}
+
+.touch-dpad-right {
+  grid-area: 2 / 3;
+  border-left: none;
+  border-radius: 0 0.7rem 0.7rem 0;
+}
+
+.touch-dpad-down {
+  grid-area: 3 / 2;
+  border-top: none;
+  border-radius: 0 0 0.7rem 0.7rem;
+}
+
+.touch-dpad-hub {
+  grid-area: 2 / 2;
+}
+
+.touch-dpad[data-dir="up"] .touch-dpad-up,
+.touch-dpad[data-dir="down"] .touch-dpad-down,
+.touch-dpad[data-dir="left"] .touch-dpad-left,
+.touch-dpad[data-dir="right"] .touch-dpad-right {
+  background: rgb(255 255 255 / 0.32);
 }
 
 /* 지금 누를 수 있는 대상이 있으면 그 대상의 강조색으로 켭니다(HUD의 [C] 안내와 같은 규칙). */
@@ -1206,7 +1293,8 @@ html[data-yt-notice] .touch-controls {
 @media (prefers-reduced-motion: reduce) {
   .touch-stick-knob,
   .touch-stick-knob[data-held="true"],
-  .touch-button {
+  .touch-button,
+  .touch-dpad-arm {
     transition: none;
   }
 
@@ -1366,19 +1454,44 @@ html[data-era-zoom] .era-section .era-caption {
 }
 
 /* 터치 기기: 오른쪽의 진행 표시 자리를 비워, 긴 자막이 눈금과 겹치지 않게 합니다. 자막은 남은 폭의 가운데에 섭니다.
-   휴대폰에서는 자막이 탑을 가리지 않게 글자를 줄입니다(본문 15px, 인용 13px. 전에는 17px·15px로 390×844에서 화면의 1/3을 넘게 덮었음).
-   진행 표시의 눈금 단추(왼쪽 끝이 화면 오른쪽에서 80px)와 겹치지 않는 만큼만 오른쪽을 비웁니다. */
+   휴대폰에서는 자막이 탑을 가리지 않게 글자를 전의 약 절반으로 줄입니다(본문 15 → 8px, 인용 13 → 7px, 머리글 연도 11.5 → 6.5px·제목 14.4 → 7.5px).
+   줄 간격은 몫(1.5)으로 두어 글자와 함께 줄고, 글자 뒤의 어두운 막(::before)도 글자 크기에 맞춰 좁힙니다(막과 흐림을 같은 비율로 줄여
+   글자 자리의 막 불투명도는 그대로). 진행 표시의 눈금 단추(왼쪽 끝이 화면 오른쪽에서 80px)와 겹치지 않는 만큼만 오른쪽을 비웁니다. */
 @media (pointer: coarse) {
   html[data-era-caption] .era-section:not([data-last]) .era-caption {
-    top: calc(var(--hud-top, 7rem) + 1.25rem);
+    top: calc(var(--hud-top, 7rem) + 0.75rem);
     right: calc(max(0.5rem, env(safe-area-inset-right)) + 4.75rem);
     bottom: auto;
-    font-size: 0.9375rem;
-    line-height: 1.45;
+    font-size: 0.5rem;
+    line-height: 1.5;
+  }
+
+  html[data-era-caption] .era-section:not([data-last]) .era-caption::before {
+    inset: -1.5rem -2rem;
+    filter: blur(10px);
+  }
+
+  html[data-era-caption] .era-section:not([data-last]) .era-kicker {
+    font-size: 0.40625rem;
+    letter-spacing: 0.16em;
+  }
+
+  html[data-era-caption] .era-section:not([data-last]) .era-title {
+    padding-left: 0.35rem;
+    font-size: 0.46875rem;
+  }
+
+  html[data-era-caption] .era-section:not([data-last]) .era-head {
+    gap: 0.05rem 0.35rem;
+  }
+
+  html[data-era-caption] .era-section:not([data-last]) .era-body {
+    margin-top: 0.15rem;
   }
 
   html[data-era-caption] .era-section:not([data-last]) .era-quote {
-    font-size: 0.8125rem;
+    margin-top: 0.2rem;
+    font-size: 0.4375rem;
     line-height: 1.5;
   }
 
@@ -1726,10 +1839,9 @@ html[data-era-zoom] .era-final-restore {
     --final-top: calc(var(--hud-top, 7rem) + 1rem);
     --final-fade-x: 1rem;
     --final-fade-y: 1.75rem;
-    /* 아래쪽 터치 조작의 가장 높은 버튼(7b·7c의 깨기 버튼) 바로 위에서 끝남. 버튼을 78%로 줄인 뒤
-       그 위 끝은 390×844에서 화면 아래로부터 291px(안전 영역 1rem 포함)이라, 1rem 여유를 두고 18.5rem 위에서 끝냅니다.
-       이전 값(+ 7.25 + 8.2 + 5 + 0.75rem)은 줄이기 전 버튼 높이라 판 아래와 버튼 사이가 64px 비었습니다. */
-    --final-bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 18.5rem);
+    /* 아래쪽 터치 조작의 가장 높은 줄(오른쪽 묶음 맨 위의 깨기·상호작용 줄, --touch-pad-top) 위 1rem에서 끝남.
+       390×844에서 묶음 위 끝은 화면 아래로부터 약 289px이라 판의 아래 끝은 약 305px입니다(전에는 깨기 버튼 291px + 1rem로 312px). */
+    --final-bottom: calc(var(--touch-pad-top) + 1rem);
     /* 오른쪽은 시기 진행 표시(폭 4.5rem)를 비웁니다. 판의 세로 범위가 진행 표시와 겹치기 때문입니다. */
     right: calc(max(0.5rem, env(safe-area-inset-right)) + 5.5rem);
     left: max(0.25rem, env(safe-area-inset-left));
@@ -1737,7 +1849,7 @@ html[data-era-zoom] .era-final-restore {
     padding: var(--final-fade-y) calc(var(--final-fade-x) + 0.4rem);
   }
 
-  /* 터치: 왼쪽 조이스틱(아래 여백 + 7.25rem 위, 8rem를 78%로) 바로 위 0.75rem. 7c 판의 아래 끝(--final-bottom 18.5rem)보다 낮고
+  /* 터치: 왼쪽 조이스틱(아래 여백 + 7.25rem 위, 8rem를 78%로) 바로 위 0.75rem. 7c 판의 아래 끝(--final-bottom, 약 305px)보다 낮고
      조이스틱 위 끝보다 높아 둘 다와 겹치지 않습니다. */
   html[data-era-caption] .era-final-restore {
     top: auto;
@@ -2019,27 +2131,6 @@ html[data-era-zoom] .era-final-restore {
   .era-hint[data-shown="true"] {
     transition: none;
   }
-}
-
-/* ---------- 터치: 위·아래 시점 버튼 ---------- */
-/* 걷는 동안 오른쪽 아래 점프·상호작용 버튼의 왼쪽에 세로로 둡니다. 세로 밀기는 페이지 스크롤이라 위아래 시점은 이 버튼이 맡습니다. */
-.touch-look {
-  position: absolute;
-  right: calc(max(1rem, env(safe-area-inset-right)) + 6.25rem);
-  bottom: var(--touch-bottom);
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-}
-
-.touch-button-look {
-  min-width: 3.5rem;
-  min-height: 3.5rem;
-  font-size: 0.72rem;
-}
-
-.touch-button-look .touch-icon {
-  font-size: 0.9rem;
 }
 
 /* ---------- 시기 전환의 암전과 번쩍임 ---------- */
@@ -2340,17 +2431,20 @@ html[data-shift-act="open"] .shift-chip {
   mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2.5px));
 }
 
-/* 터치 기기: 조이스틱·버튼 줄 아래(화면 아래 --touch-bottom 띠), 이름표 바로 위 가운데. 전에는 화면 가운데 높이(아래에서
-   약 380px)라 탑과 캐릭터 위를 덮었습니다. 캐릭터의 발(조이스틱 아래 끝 높이)보다 아래라 캐릭터도 가리지 않습니다. */
+/* 터치 기기: 왼쪽 조이스틱 바로 위(--touch-stick-bottom + 조이스틱 높이), 화면 왼쪽 끝 ~ 오른쪽 묶음 왼쪽 사이의 가운데.
+   조이스틱이 방향 패드와 가운데 높이를 맞춰 화면 아래까지 내려왔으므로 안내는 그 아래가 아니라 위에 섭니다.
+   화면 가운데 높이(아래에서 약 380px)에 두면 탑과 캐릭터 위를 덮습니다. 길면 두 줄로 접히고 위로 자랍니다.
+   7c 판이 최소화된 동안의 "질문 보기" 알약(아래에서 약 222px)보다 낮습니다. */
 @media (pointer: coarse) {
   .hud-hint {
     position: fixed;
-    left: 50%;
-    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 2.45rem);
-    /* left: 50%라 기본 폭은 화면의 반까지라 두 줄로 접혔습니다. 글 길이만큼 넓혀 한 줄로 둡니다. */
-    width: max-content;
-    max-width: calc(100vw - 2rem);
-    transform: translateX(-50%);
+    left: max(1rem, env(safe-area-inset-left));
+    right: calc(max(1rem, env(safe-area-inset-right)) + var(--touch-pad-width) + 0.5rem);
+    bottom: calc(var(--touch-stick-bottom) + 8rem * 0.78 + 0.5rem);
+    width: fit-content;
+    max-width: none;
+    margin-inline: auto;
+    transform: none;
     padding: 0.3rem 0.75rem;
     font-size: 0.72rem;
     text-align: center;
@@ -2765,6 +2859,42 @@ html[data-shift-act="open"] .shift-chip {
   }
 }
 
+/* 터치 기기: 개인정보처리방침·출처 및 레퍼런스 판의 글자를 2~3px 줄입니다(본문 13.6 → 11px, 제목도 같은 만큼). */
+@media (pointer: coarse) {
+  .privacy-sheet {
+    font-size: 0.6875rem;
+  }
+
+  .privacy-sheet h2 {
+    font-size: 0.875rem;
+  }
+
+  .privacy-sheet h3 {
+    font-size: 0.6875rem;
+  }
+
+  .refs-sheet .privacy-head h2 {
+    font-size: 1rem;
+  }
+
+  .refs-body h3 {
+    font-size: 0.875rem;
+  }
+
+  .refs-item h4 {
+    font-size: 0.8125rem;
+  }
+
+  .refs-byline,
+  .refs-url {
+    font-size: 0.625rem;
+  }
+
+  .refs-figure figcaption {
+    font-size: 0.625rem;
+  }
+}
+
 /* 줌인한 YouTube 플레이어가 떠 있는 동안(TvScreen이 <html data-yt-player="on">): 플레이어 앞에 올 수 있는 HUD를 숨깁니다(RMF).
    그 밖에 플레이어와 겹치는 HUD 묶음은 TvScreen의 감시가 data-yt-clear를 붙여 숨깁니다. */
 html[data-yt-player="on"] .hud-hint,
@@ -2950,27 +3080,36 @@ html[data-dawn="bright"] .hud-legal-links {
   text-shadow: 0 0 8px rgb(255 255 255 / 0.85);
 }
 
-/* 터치 기기의 약관·개인정보 링크: 메뉴 대신 YouTube 로고 아래 작은 글자로 늘 보이고, 손가락이 닿는 높이(44px)입니다. */
+/* 터치 기기의 약관·개인정보·출처 링크: 화면 왼쪽 위 모서리에 늘 보입니다. 글자는 자막의 작은 줄(.era-quote, 0.4375rem = 7px)과
+   같은 크기이고, 누르는 칸은 높이 24px(1.5rem)입니다. 머리말 흐름 밖(fixed)이라 --hud-top은 오른쪽 위의 ?와 YouTube 로고가 정합니다. */
 @media (pointer: coarse) {
   .hud-legal-links {
-    font-size: 0.75rem;
-    letter-spacing: 0.03em;
+    position: fixed;
+    top: max(0.25rem, env(safe-area-inset-top));
+    left: max(0.5rem, env(safe-area-inset-left));
+    margin: 0;
+    font-size: 0.4375rem;
+    letter-spacing: 0.02em;
     color: #f4f4f5;
   }
 
   .hud-legal-links a {
     display: inline-flex;
-    min-height: 2.75rem;
+    min-height: 1.5rem;
     align-items: center;
-    padding-inline: 0.2rem;
+    padding-inline: 0.15rem;
   }
 }
 
 @media (pointer: coarse) {
-  /* 사이트 이름은 작은 표식 하나(누르면 맨 위로) */
+  /* 사이트 이름(누르면 맨 위로)은 터치 기기에서 띄우지 않습니다. 맨 위 시기로는 진행 표시와 ▲▼ 단추로 갑니다. */
   .hud-wordmark {
-    font-size: 0.72rem;
-    text-shadow: none;
+    display: none;
+  }
+
+  /* 오른쪽 위 묶음: 약관·개인정보 링크 줄(과 ?)을 화면 맨 위에, YouTube 로고를 그 아래에 둡니다. */
+  .hud-legal {
+    flex-direction: column-reverse;
   }
 
   /* 조작 버튼: 78%로 줄이고(가장 작은 버튼도 56px), 반투명. 오른쪽 묶음은 화면 오른쪽 아래 모서리를 기준으로 함께 줄여 사이가 그대로입니다.
@@ -2985,25 +3124,18 @@ html[data-dawn="bright"] .hud-legal-links {
     transform-origin: left bottom;
   }
 
-  .touch-pad,
-  .touch-look,
-  .touch-button-break {
+  .touch-pad {
     transform: scale(0.78);
     transform-origin: right bottom;
-  }
-
-  .touch-look {
-    right: calc(max(1rem, env(safe-area-inset-right)) + 4.9rem);
-  }
-
-  .touch-button-break {
-    right: calc(max(1rem, env(safe-area-inset-right)) + 4.5rem);
-    bottom: calc(var(--touch-bottom) + 6.4rem);
   }
 
   .touch-button {
     background: rgb(14 14 17 / 0.72);
     box-shadow: none;
+  }
+
+  .touch-dpad {
+    --dpad-fill: rgb(14 14 17 / 0.72);
   }
 
   .touch-stick {
@@ -3020,8 +3152,9 @@ html[data-dawn="bright"] .hud-legal-links {
   }
 
   /* 시기 진행 표시: 캡슐에 지금 시기 글자만. 다른 시기는 점만 남고 눌러서 옮겨 갈 수 있습니다(누르는 칸 높이 44px 그대로). */
+  /* 오른쪽 터치 묶음(--touch-pad-top) 위 1rem */
   .era-progress {
-    bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 7.25rem + 8.2rem + 1rem);
+    bottom: calc(var(--touch-pad-top) + 1rem);
     width: 4.5rem;
     height: min(14rem, 30svh);
   }
@@ -3038,20 +3171,20 @@ html[data-dawn="bright"] .hud-legal-links {
     padding: 0.12rem 0.35rem;
   }
 
-  /* 스크롤 안내는 진행 표시 위의 ▲▼ 단추(.era-step) 위(아래는 오른쪽 터치 버튼). 자막은 이 열을 비웁니다. */
-  .era-hint {
-    top: auto;
-    bottom: calc(100% + 0.6rem + var(--era-step-h));
-    width: 4.5rem;
-    font-size: 0.64rem;
+  /* 스크롤 안내("밀어 올려 시기 이동" 그림)는 터치 기기에서 띄우지 않습니다. 세로 밀기와 ▲▼ 단추는 손짓 안내(?)가 알려 줍니다.
+     보일 때는 visibility: visible이라 display로 숨깁니다. */
+  .era-hint,
+  .era-hint[data-shown="true"] {
+    display: none;
   }
 
   /* 처음 한 번의 YouTube 고지: 글자와 판을 줄임(닫으면 사라짐) */
+  /* 오른쪽 터치 묶음이 화면 아래까지 내려와 있으므로 고지는 그 왼쪽 폭 안에 둡니다. */
   .yt-notice {
     gap: 0.3rem 0.6rem;
     padding: 0.35rem 0.55rem;
     font-size: 0.64rem;
-    max-width: min(18rem, calc(100vw - 2rem));
+    max-width: min(18rem, calc(100vw - 2.5rem - var(--touch-pad-width)));
   }
 
   .hud-legal-caption {
@@ -3073,39 +3206,39 @@ html[data-look-drag] * {
   -webkit-user-select: none;
 }
 
-/* 시기 ▲▼ 단추: 터치 기기에서만, 진행 표시 바로 위에 세로로 둘. 한 번 누르면 자막 하나만큼 앞뒤 시기로 옮깁니다
-   (components/ui/EraScroll의 step). 누르는 칸은 손가락 크기(44px)이고, 진행 표시와 함께 숨고(PLAYER_GUARD·연출 중)
+/* 시기 ▲▼ 단추: 터치 기기에서만, 진행 표시의 막대(캡슐) 바로 위에 세로로 둘. 한 번 누르면 자막 하나만큼 앞뒤 시기로 옮깁니다
+   (components/ui/EraScroll의 step). 보이는 단추는 막대와 같은 폭(14px, 같은 가운데 줄 right 4px)이고 막대 위 끝과 0.4rem 띄웁니다.
+   누르는 칸은 ::before로 넓혀 44×약 33px입니다(두 단추의 칸은 겹치지 않음). 진행 표시와 함께 숨고(PLAYER_GUARD·연출 중)
    잠깁니다(nav의 inert). 처음·끝에서는 흐리게 꺼집니다. */
 .era-step {
   display: none;
 }
 
 @media (pointer: coarse) {
-  .era-progress {
-    --era-step-h: 5.9rem;
-  }
-
   .era-step {
     position: absolute;
-    right: 0;
-    bottom: calc(100% + 0.35rem);
+    right: 4px;
+    /* 막대(.era-track)는 진행 표시 위 끝보다 0.6rem 더 올라가 있습니다. */
+    bottom: calc(100% + 0.6rem + 0.4rem);
     display: flex;
-    width: 4.5rem;
+    width: 14px;
     flex-direction: column;
-    align-items: flex-end;
-    gap: 0.2rem;
+    align-items: center;
+    gap: 0.3rem;
   }
 
   .era-step-button {
+    position: relative;
     display: grid;
-    width: 2.75rem;
-    height: 2.75rem;
+    width: 14px;
+    height: 1.75rem;
     place-items: center;
     border: 1px solid rgb(255 255 255 / 0.28);
     border-radius: 999px;
     background: rgb(14 14 17 / 0.72);
     color: #f4f4f5;
-    font-size: 0.78rem;
+    font-size: 0.45rem;
+    line-height: 1;
     pointer-events: auto;
     /* 누르고 있기: 길게 눌러도 페이지가 밀리거나 글 선택·문맥 메뉴가 뜨지 않음 */
     touch-action: none;
@@ -3113,6 +3246,13 @@ html[data-look-drag] * {
     -webkit-user-select: none;
     -webkit-touch-callout: none;
     -webkit-tap-highlight-color: transparent;
+  }
+
+  /* 보이는 단추보다 넓은 누르는 칸(가로 44px, 세로는 단추 사이 간격의 반씩만 넓혀 서로 겹치지 않음) */
+  .era-step-button::before {
+    content: "";
+    position: absolute;
+    inset: -0.15rem -15px;
   }
 
   .era-step-button:active:not(:disabled) {

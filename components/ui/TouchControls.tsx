@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { TOUCH_HUD } from "@/config/world";
+import { TOUCH_HUD, TOUCH_PAD } from "@/config/world";
 import { touchControlsOpacity } from "@/lib/touchHud";
 import { holdSecondsFor } from "@/lib/escape";
 import { NPC } from "@/config/npc";
-import { queue, setStick, setTouchBreak, setTouchTilt, stickVector } from "@/lib/input";
+import { queue, setStick, setTouchBreak, setTouchPad, stickVector } from "@/lib/input";
+import { PAD_IDLE, padDirection, type PadDirection } from "@/lib/touchLook";
 import { NOISE_START } from "@/lib/noise";
 import { NPC_ID } from "@/lib/npc";
 import { selectLocked, selectMode, useGridStore } from "@/lib/store";
@@ -106,10 +107,7 @@ function JumpButton({ pinned }: { pinned: boolean }) {
         if (performance.now() - touchedAt.current > CLICK_ECHO_MS) queue("jump");
       }}
     >
-      <span className="touch-icon" aria-hidden="true">
-        ⤒
-      </span>
-      <span className="touch-label">점프</span>
+      <span className="touch-label">Jump</span>
       {pinned ? <span className="touch-note">잠김</span> : <span className="sr-only"> — 공중에서 한 번 더 누르면 더블점프</span>}
     </button>
   );
@@ -173,45 +171,87 @@ function BreakButton({ target, pinned }: { target: "screen" | "antenna" | null; 
   );
 }
 
+/** 방향 패드의 팔: 방향 값과 화면의 이름(data-dir), 삼각형 */
+const PAD_ARMS = [
+  { dir: "up", turn: 0, tilt: 1, mark: "▲" },
+  { dir: "left", turn: -1, tilt: 0, mark: "◀" },
+  { dir: "right", turn: 1, tilt: 0, mark: "▶" },
+  { dir: "down", turn: 0, tilt: -1, mark: "▼" },
+] as const;
+
+function padName(direction: PadDirection): string {
+  return PAD_ARMS.find((arm) => arm.turn === direction.turn && arm.tilt === direction.tilt)?.dir ?? "";
+}
+
 /**
- * 위·아래 시점 버튼(키보드의 R·F). 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 이 버튼이 맡습니다.
- * 누르고 있는 동안 기울이고, 떼거나 손가락이 버튼 밖으로 나가 취소되면 멈춥니다.
+ * 시점 방향 패드(키보드의 Q·E·R·F). 위·아래·왼쪽·오른쪽 팔이 있는 십자이고, 누르고 있는 동안 그쪽으로 시점을 돌립니다.
+ * 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 이 패드가 맡고, 좌우는 화면 가로 밀기로도 됩니다.
+ * 패드 전체가 손가락 하나를 잡고 패드 가운데에서의 방향으로 팔을 고르므로(lib/touchLook의 padDirection) 팔마다 누르는 자리가
+ * 보이는 팔보다 넓고, 누른 채 굴리면 팔이 바뀝니다. 조이스틱을 잡은 다른 손가락과는 포인터 id로 나뉩니다.
+ * 좌우 빠르기는 Player가 화면에 맞춰 정합니다(padTurnRate). 고른 팔은 React를 거치지 않고 data-dir만 고칩니다.
  */
-function LookButtons() {
-  // 사라질 때(줌인, 메뉴 열기) 누르던 기울기가 남지 않게 합니다.
-  useEffect(() => () => setTouchTilt(0), []);
-  const hold = (tilt: number) => ({
-    onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
-      if (event.button !== 0) return;
-      try {
-        event.currentTarget.setPointerCapture(event.pointerId);
-      } catch {
-        // 이미 끝난 포인터면 잡을 수 없습니다.
-      }
-      setTouchTilt(tilt);
-    },
-    onPointerUp: () => setTouchTilt(0),
-    onPointerCancel: () => setTouchTilt(0),
-    onLostPointerCapture: () => setTouchTilt(0),
-    // 길게 눌렀을 때 뜨는 메뉴를 막습니다.
-    onContextMenu: (event: { preventDefault: () => void }) => event.preventDefault(),
-  });
+function LookPad() {
+  const finger = useRef<number | null>(null);
+  const pad = useRef<HTMLDivElement>(null);
+  const center = useRef({ x: 0, y: 0, r: 1 });
+
+  const show = useCallback((direction: PadDirection) => {
+    setTouchPad(direction.turn, direction.tilt);
+    if (pad.current) pad.current.dataset.dir = padName(direction);
+  }, []);
+
+  const release = useCallback(() => {
+    finger.current = null;
+    show(PAD_IDLE);
+  }, [show]);
+
+  // 사라질 때(줌인, 메뉴 열기) 누르던 방향이 남지 않게 합니다.
+  useEffect(() => release, [release]);
+
+  function follow(event: PointerEvent<HTMLDivElement>) {
+    show(padDirection(event.clientX - center.current.x, event.clientY - center.current.y, center.current.r, TOUCH_PAD));
+  }
+
+  function end(event: PointerEvent<HTMLDivElement>) {
+    if (event.pointerId === finger.current) release();
+  }
+
   return (
-    <div className="touch-look" role="group" aria-label="시점 위아래">
-      <button type="button" className="touch-button touch-button-look" {...hold(1)}>
-        <span className="touch-icon" aria-hidden="true">
-          ▲
+    <div
+      ref={pad}
+      className="touch-dpad"
+      role="group"
+      aria-roledescription="방향 패드"
+      aria-label="시점 방향 패드. 누르고 있는 동안 위, 아래, 왼쪽, 오른쪽으로 시점을 돌립니다"
+      data-dir=""
+      onPointerDown={(event) => {
+        if (finger.current !== null || event.button !== 0) return;
+        finger.current = event.pointerId;
+        try {
+          // 손가락이 패드 밖으로 굴러 나가도 이 요소가 계속 이벤트를 받습니다.
+          event.currentTarget.setPointerCapture(event.pointerId);
+        } catch {
+          // 이미 끝난 포인터면 잡을 수 없습니다.
+        }
+        const rect = event.currentTarget.getBoundingClientRect();
+        center.current = { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, r: Math.min(rect.width, rect.height) / 2 };
+        follow(event);
+      }}
+      onPointerMove={(event) => {
+        if (event.pointerId === finger.current) follow(event);
+      }}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      // 길게 눌렀을 때 뜨는 메뉴를 막습니다.
+      onContextMenu={(event) => event.preventDefault()}
+    >
+      {PAD_ARMS.map((arm) => (
+        <span key={arm.dir} className={`touch-dpad-arm touch-dpad-${arm.dir}`} aria-hidden="true">
+          {arm.mark}
         </span>
-        <span className="touch-label">위</span>
-        <span className="sr-only">시점 위로(누르고 있는 동안)</span>
-      </button>
-      <button type="button" className="touch-button touch-button-look" {...hold(-1)}>
-        <span className="touch-icon" aria-hidden="true">
-          ▼
-        </span>
-        <span className="touch-label">아래</span>
-        <span className="sr-only">시점 아래로(누르고 있는 동안)</span>
-      </button>
+      ))}
+      <span className="touch-dpad-hub" aria-hidden="true" />
     </div>
   );
 }
@@ -234,8 +274,8 @@ interface TouchControlsProps {
 
 /**
  * 터치 화면용 조작. 거친 포인터(손가락)가 주 입력인 기기에서만 보입니다(globals.css의 .touch-controls).
- * 걷는 동안에는 왼쪽 조이스틱과 오른쪽의 상호작용·점프 버튼·위아래 시점 버튼, 줌인한 동안에는 Full과 나가기 버튼입니다.
- * 나머지 영역을 가로로 끄는 것은 좌우 시점 회전(CameraRig), 세로로 미는 것은 페이지 스크롤(시기 바꾸기)입니다.
+ * 걷는 동안에는 왼쪽 조이스틱과 오른쪽의 상호작용·점프 버튼·시점 방향 패드, 줌인한 동안에는 Full과 나가기 버튼입니다.
+ * 나머지 영역을 가로로 끄는 것은 좌우 시점 회전(CameraRig, 방향 패드의 좌우와 같은 일), 세로로 미는 것은 페이지 스크롤(시기 바꾸기)입니다.
  *
  * 조이스틱과 버튼은 키보드와 같은 입력 상태에 쓰기만 합니다. 대상에 따른 분기(TV 줌인, NPC에게 말 걸기)와
  * 조작 잠금은 그 입력을 읽는 쪽(Player, activateTv)에 이미 있어 그대로 적용됩니다.
@@ -323,27 +363,30 @@ export function TouchControls({ onToggleFull, onExit }: TouchControlsProps) {
   return (
     <div className="touch-controls" role="group" aria-label="터치 조작" data-mode={mode} data-occupied={occupied ? "true" : undefined} style={fade}>
       <MoveStick />
-      <LookButtons />
-      {/* 깨기: 위·아래 시점 버튼 위(줌인 버튼의 왼쪽). 오른쪽 세로 줄을 더 늘리면 진행 표시를 가림 */}
-      {breakEra && <BreakButton target={breakable} pinned={occupied} />}
+      {/* 오른쪽 묶음(위에서 아래로): 깨기·상호작용 줄, 점프, 방향 패드. 화면 아래 안전 영역 가까이 붙고, 줄을 더 늘리면 진행 표시를 가림 */}
       <div className="touch-pad">
-        {/* 대상이 없거나 잠긴 동안에도 누를 수는 있습니다. 눌러도 아무 일이 없다는 것만 알립니다(까닭은 버튼 안의 작은 글자로도 보임). */}
-        <button
-          type="button"
-          className="touch-button touch-button-interact"
-          data-state={target}
-          aria-disabled={target === "locked" || target === "idle" || target === "broken"}
-          style={{ "--accent": nearNpc ? NPC.color.accent : tv?.accentColor } as CSSProperties}
-          onClick={() => queue("interact")}
-        >
-          <span className="touch-icon" aria-hidden="true">
-            {nearNpc ? "…" : "◎"}
-          </span>
-          <span className="touch-label">{INTERACT[target].label}</span>
-          {INTERACT[target].note && <span className="touch-note">{INTERACT[target].note}</span>}
-          <span className="sr-only"> — {detail}</span>
-        </button>
+        <div className="touch-pad-row">
+          {/* 깨기: 상호작용 버튼의 왼쪽. 미래 세계의 노이즈(7b·7c)에서만 */}
+          {breakEra && <BreakButton target={breakable} pinned={occupied} />}
+          {/* 대상이 없거나 잠긴 동안에도 누를 수는 있습니다. 눌러도 아무 일이 없다는 것만 알립니다(까닭은 버튼 안의 작은 글자로도 보임). */}
+          <button
+            type="button"
+            className="touch-button touch-button-interact"
+            data-state={target}
+            aria-disabled={target === "locked" || target === "idle" || target === "broken"}
+            style={{ "--accent": nearNpc ? NPC.color.accent : tv?.accentColor } as CSSProperties}
+            onClick={() => queue("interact")}
+          >
+            <span className="touch-icon" aria-hidden="true">
+              {nearNpc ? "…" : "◎"}
+            </span>
+            <span className="touch-label">{INTERACT[target].label}</span>
+            {INTERACT[target].note && <span className="touch-note">{INTERACT[target].note}</span>}
+            <span className="sr-only"> — {detail}</span>
+          </button>
+        </div>
         <JumpButton pinned={occupied} />
+        <LookPad />
       </div>
     </div>
   );

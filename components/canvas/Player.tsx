@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { Color, MathUtils, type Group, type Mesh, type MeshBasicMaterial, type MeshStandardMaterial, type PointLight } from "three";
-import { CHARACTER, FOLLOW_CAMERA, INTERACTION, PLAYER_GLOW, SHADOW_BLOB } from "@/config/world";
+import { CHARACTER, FOLLOW_CAMERA, INTERACTION, PLAYER_GLOW, SHADOW_BLOB, TOUCH_LOOK, TOUCH_PAD } from "@/config/world";
 import { glowTarget, stepGlow } from "@/lib/glow";
 import { groundBelow, shadowBlob } from "@/lib/shadow";
 import { turnView } from "@/lib/camera";
@@ -10,7 +10,8 @@ import { resolveMovers, type Mover } from "@/lib/bump";
 import { BUMP } from "@/config/escape";
 import { BOT } from "@/lib/crowd";
 import { HOLD_IDLE, atAntenna, escapeGroundSpot, holdSecondsFor, pullPose, pullStand, stepHold } from "@/lib/escape";
-import { attachKeyboard, consume, readHold, readLook, readMove, resetInput } from "@/lib/input";
+import { attachKeyboard, consume, readHold, readLook, readMove, readPadTurn, resetInput } from "@/lib/input";
+import { PAD_HOLD_IDLE, padTurnRate, stepPadHold } from "@/lib/touchLook";
 import { pickInteractable, splitTarget } from "@/lib/interaction";
 import { NPC_ID, sentinelLoad } from "@/lib/npc";
 import { isBroken } from "@/lib/screens";
@@ -29,6 +30,7 @@ import { breakScreen, breakSignals, buzz, escapeSignals, moverSignals, startEsca
 import { noiseSignals } from "./noiseSignals";
 import { playerWarp, standPoint } from "./field";
 import { followView, playerBody, viewInput } from "./playerBody";
+import { viewFov } from "./focus";
 
 /** 안테나 밑동의 차단기(CutPoint)의 월드 자리. 여기 앞에서 X를 길게 누르면 신호가 끊깁니다(lib/escape의 atAntenna). y는 차단기 상자의 높이(빛기둥·화살표) */
 export const CUT_TARGET = (() => {
@@ -128,6 +130,8 @@ export function Player({ onInteract }: PlayerProps) {
   const shadow = useRef<Mesh>(null);
   const shadowMaterial = useRef<MeshBasicMaterial>(null);
   const motion = useRef<CharacterMotion>({ speed: 0, airborne: false });
+  /** 터치 방향 패드의 좌우를 같은 방향으로 누르고 있는 시간(lib/touchLook의 stepPadHold) */
+  const padHold = useRef(PAD_HOLD_IDLE);
   /** 어둠 속 빛: 늘 붙어 있는 PointLight와 지금 세기(0~1). 몸 재질의 emissive도 이 값을 따름 */
   const glowLight = useRef<PointLight>(null);
   const glow = useRef(0);
@@ -181,7 +185,7 @@ export function Player({ onInteract }: PlayerProps) {
   }, [focusedId, setNearby, setBlocked]);
 
   // 카메라(우선순위 0)가 같은 프레임의 위치를 읽도록 먼저 실행합니다. 음수 우선순위는 자동 렌더를 끄지 않습니다.
-  useFrame((_, delta) => {
+  useFrame((frame, delta) => {
     const walking = focusedId === null;
 
     if (walking) {
@@ -194,9 +198,20 @@ export function Player({ onInteract }: PlayerProps) {
       // 멈췄다 돌아온 긴 프레임에 시점이 한꺼번에 돌지 않게 시간을 자릅니다.
       if (!locked) {
         const look = readLook();
-        // 키로 시점을 돌리면 경사로의 시점 따라 돌기를 잠시 멈춥니다(CameraRig, viewInput).
-        if (look.turn !== 0 || look.tilt !== 0) viewInput.lastTurn = performance.now() / 1000;
-        Object.assign(followView, turnView(followView, look, Math.min(delta, MAX_FRAME)));
+        const step = Math.min(delta, MAX_FRAME);
+        // 터치 방향 패드의 좌우: 천천히 미는 가로 끌기와 같은 빠르기로 시작해 오래 누르면 빨라집니다(lib/touchLook의 padTurnRate).
+        const padTurn = readPadTurn();
+        padHold.current = stepPadHold(padHold.current, padTurn, step);
+        // 키로(또는 패드로) 시점을 돌리면 경사로의 시점 따라 돌기를 잠시 멈춥니다(CameraRig, viewInput).
+        if (look.turn !== 0 || look.tilt !== 0 || padTurn !== 0) viewInput.lastTurn = performance.now() / 1000;
+        Object.assign(followView, turnView(followView, look, step));
+        if (padTurn !== 0) {
+          const { width, height } = frame.size;
+          const rate = padTurnRate(width, height, viewFov(frame.size), padHold.current.seconds, TOUCH_PAD, TOUCH_LOOK);
+          Object.assign(followView, turnView(followView, { turn: padTurn, tilt: 0 }, step, { ...FOLLOW_CAMERA, turnRate: rate }));
+        }
+      } else {
+        padHold.current = PAD_HOLD_IDLE;
       }
 
       // 카메라가 보는 방향 기준의 입력을 월드 좌표로 옮깁니다. 정면 (sin, cos), 오른쪽 (-cos, sin).

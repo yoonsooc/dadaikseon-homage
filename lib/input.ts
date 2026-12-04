@@ -32,10 +32,11 @@ const pressed = new Set<string>();
 /** 가상 조이스틱의 지금 값. 키보드의 이동 입력에 더해집니다. */
 const stick = { right: 0, forward: 0, run: false };
 /**
- * 터치 조작의 위·아래 시점 버튼을 누르고 있는 동안의 기울기(위 +1, 아래 −1, 뗌 0). 키보드의 R·F에 더해집니다.
- * 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 버튼으로 옮겼습니다.
+ * 터치 조작의 방향 패드를 누르고 있는 동안의 방향(turn 오른쪽 +1, tilt 위 +1, 뗌 0).
+ * 기울기는 키보드의 R·F에 더해지고(readLook), 좌우는 빠르기가 화면에 따라 달라 따로 읽습니다(readPadTurn).
+ * 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 위아래 시점은 패드가 맡습니다.
  */
-let touchTilt = 0;
+const touchPad = { turn: 0, tilt: 0 };
 /** 터치 조작의 "깨기" 버튼을 누르고 있는지. 키보드의 X에 더해집니다. */
 let touchBreak = false;
 /**
@@ -101,9 +102,15 @@ export function setStick(right: number, forward: number, run = false): void {
   stick.run = run;
 }
 
-/** 터치 조작의 위·아래 시점 버튼. 누르는 동안 1(위)이나 −1(아래), 손을 떼면 0을 넣습니다. */
-export function setTouchTilt(tilt: number): void {
-  touchTilt = Math.sign(tilt);
+/** 터치 조작의 방향 패드. 누르는 동안 고른 팔의 방향(lib/touchLook의 padDirection), 손을 떼면 0, 0을 넣습니다. */
+export function setTouchPad(turn: number, tilt: number): void {
+  touchPad.turn = Math.sign(turn);
+  touchPad.tilt = Math.sign(tilt);
+}
+
+/** 방향 패드의 좌우(오른쪽 +1). 빠르기는 화면 폭·시야각에 맞춰 읽는 쪽(Player)이 정합니다(lib/touchLook의 padTurnRate). */
+export function readPadTurn(): number {
+  return touchPad.turn;
 }
 
 /** 지금의 이동 의도. right/forward는 -1~1이고 카메라 기준입니다. 시점은 돌리지 않습니다(시점은 readLook). */
@@ -140,7 +147,7 @@ export function setTouchBreak(held: boolean): void {
   touchBreak = held;
 }
 
-/** 지금 눌린 키로 정한 시점 회전. turn은 오른쪽이 +1, tilt는 위가 +1입니다. */
+/** 지금 눌린 키(와 방향 패드의 위·아래)로 정한 시점 회전. turn은 오른쪽이 +1, tilt는 위가 +1입니다. */
 export function readLook(): { turn: number; tilt: number } {
   let turn = 0;
   let tilt = 0;
@@ -151,14 +158,14 @@ export function readLook(): { turn: number; tilt: number } {
       tilt += axis[1];
     }
   }
-  return { turn: Math.sign(turn), tilt: Math.sign(tilt + touchTilt) };
+  return { turn: Math.sign(turn), tilt: Math.sign(tilt + touchPad.tilt) };
 }
 
 /** 눌린 키, 조이스틱, 대기 중인 동작을 모두 비웁니다(모드가 바뀌거나 창이 포커스를 잃을 때). */
 export function resetInput(): void {
   pressed.clear();
   setStick(0, 0, false);
-  touchTilt = 0;
+  setTouchPad(0, 0);
   touchBreak = false;
   queued.jump = 0;
   queued.interact = 0;

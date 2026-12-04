@@ -1,8 +1,25 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { FOLLOW_CAMERA, MOUSE_LOOK, TOUCH_HUD, TOUCH_LOOK } from "../config/world.ts";
+import { FOLLOW_CAMERA, MOUSE_LOOK, TOUCH_HUD, TOUCH_LOOK, TOUCH_PAD } from "../config/world.ts";
 import { followFov } from "./camera.ts";
-import { IDLE_DRAG, dragJumped, endDrag, horizontalFov, lookPerPixel, missedRelease, moveDrag, startDrag, touchGain, touchYawPerPixel, type DragTrack } from "./touchLook.ts";
+import {
+  IDLE_DRAG,
+  PAD_HOLD_IDLE,
+  PAD_IDLE,
+  dragJumped,
+  endDrag,
+  horizontalFov,
+  lookPerPixel,
+  missedRelease,
+  moveDrag,
+  padDirection,
+  padTurnRate,
+  startDrag,
+  stepPadHold,
+  touchGain,
+  touchYawPerPixel,
+  type DragTrack,
+} from "./touchLook.ts";
 
 const PHONE = { width: 390, height: 844 };
 const PHONE_FOV = followFov(PHONE.width / PHONE.height, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
@@ -138,4 +155,72 @@ test("단추 없이 움직이는 마우스는 끌기를 끝내야 하고, 터치
   assert.equal(missedRelease("mouse", 1), false);
   assert.equal(missedRelease("touch", 0), false);
   assert.equal(missedRelease("pen", 0), false);
+});
+
+// ---------- 방향 패드 ----------
+
+const near = (actual: number, expected: number) => assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} ≠ ${expected}`);
+
+test("방향 패드: 가운데 쉬는 자리는 방향 없음, 그 밖은 더 벗어난 축의 팔 하나(화면 위 = 시점 위)", () => {
+  const r = 60;
+  assert.deepEqual(padDirection(0, 0, r, TOUCH_PAD), PAD_IDLE);
+  assert.deepEqual(padDirection(TOUCH_PAD.deadZone * r * 0.9, 0, r, TOUCH_PAD), PAD_IDLE);
+  assert.deepEqual(padDirection(0, -40, r, TOUCH_PAD), { turn: 0, tilt: 1 });
+  assert.deepEqual(padDirection(0, 40, r, TOUCH_PAD), { turn: 0, tilt: -1 });
+  assert.deepEqual(padDirection(-40, 0, r, TOUCH_PAD), { turn: -1, tilt: 0 });
+  assert.deepEqual(padDirection(40, 0, r, TOUCH_PAD), { turn: 1, tilt: 0 });
+  // 대각선 근처는 더 많이 벗어난 축 하나만
+  assert.deepEqual(padDirection(30, -35, r, TOUCH_PAD), { turn: 0, tilt: 1 });
+  assert.deepEqual(padDirection(-35, 30, r, TOUCH_PAD), { turn: -1, tilt: 0 });
+  // 패드 밖으로 굴려 나가도 방향은 그대로
+  assert.deepEqual(padDirection(200, 10, r, TOUCH_PAD), { turn: 1, tilt: 0 });
+  assert.deepEqual(padDirection(10, 10, 0, TOUCH_PAD), PAD_IDLE);
+});
+
+test("방향 패드: 팔마다 누르는 자리는 44px 정사각형 이상(132px 패드에서 사분면 쐐기)", () => {
+  const r = 66;
+  // 위 팔의 쐐기 안에 44px 정사각형(x −22~22, y −66~−22)이 다 들어감
+  for (let x = -22; x <= 22; x += 2) {
+    for (let y = -66; y <= -22; y += 2) {
+      if (Math.abs(x) === Math.abs(y)) continue; // 쐐기 경계(대각선 위)는 어느 쪽이어도 됨
+      assert.deepEqual(padDirection(x, y, r, TOUCH_PAD), { turn: 0, tilt: 1 }, `${x},${y}`);
+      assert.deepEqual(padDirection(-y, x, r, TOUCH_PAD), { turn: 1, tilt: 0 }, `${-y},${x}`);
+    }
+  }
+});
+
+test("방향 패드: 같은 방향으로 누른 시간을 세고, 떼거나 방향을 바꾸면 0부터", () => {
+  let hold = PAD_HOLD_IDLE;
+  hold = stepPadHold(hold, 1, 0.1);
+  assert.deepEqual(hold, { turn: 1, seconds: 0 });
+  hold = stepPadHold(hold, 1, 0.1);
+  hold = stepPadHold(hold, 1, 0.1);
+  near(hold.seconds, 0.2);
+  hold = stepPadHold(hold, -1, 0.1);
+  assert.deepEqual(hold, { turn: -1, seconds: 0 });
+  assert.deepEqual(stepPadHold(hold, 0, 0.1), PAD_HOLD_IDLE);
+});
+
+test("방향 패드: 좌우 빠르기는 천천히 미는 끌기와 같게 시작해 오래 누르면 boost배, 키보드 Q·E를 넘지 않음", () => {
+  const { width, height } = PHONE;
+  const slowSwipe = touchYawPerPixel(width, height, PHONE_FOV, 0, TOUCH_LOOK) * TOUCH_PAD.swipeSpeed;
+  const start = padTurnRate(width, height, PHONE_FOV, 0, TOUCH_PAD, TOUCH_LOOK);
+  near(start, slowSwipe);
+  // 세로 휴대폰: 약 0.48rad/s에서 시작(화면 폭을 1초 안쪽에)
+  assert.ok(start > 0.4 && start < 0.56, `${start}`);
+  near(padTurnRate(width, height, PHONE_FOV, TOUCH_PAD.rampDelay, TOUCH_PAD, TOUCH_LOOK), start);
+  const full = padTurnRate(width, height, PHONE_FOV, TOUCH_PAD.rampDelay + TOUCH_PAD.rampTime, TOUCH_PAD, TOUCH_LOOK);
+  near(full, start * TOUCH_PAD.boost);
+  near(padTurnRate(width, height, PHONE_FOV, 60, TOUCH_PAD, TOUCH_LOOK), full);
+  // 빨라지는 동안 줄지 않음
+  let last = 0;
+  for (let t = 0; t <= 2; t += 0.05) {
+    const rate = padTurnRate(width, height, PHONE_FOV, t, TOUCH_PAD, TOUCH_LOOK);
+    assert.ok(rate >= last - 1e-12);
+    last = rate;
+  }
+  // 넓은 가로 화면에서도 상한
+  const wide = followFov(2560 / 600, FOLLOW_CAMERA.fov, TOUCH_HUD.fov);
+  assert.ok(padTurnRate(2560, 600, wide, 60, TOUCH_PAD, TOUCH_LOOK) <= FOLLOW_CAMERA.turnRate + 1e-12);
+  assert.equal(padTurnRate(0, 844, PHONE_FOV, 0, TOUCH_PAD, TOUCH_LOOK), 0);
 });
