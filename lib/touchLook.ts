@@ -134,3 +134,75 @@ export function dragJumped(dx: number, dy: number, width: number, height: number
 export function missedRelease(pointerType: string, buttons: number): boolean {
   return pointerType === "mouse" && (buttons & 1) === 0;
 }
+
+/**
+ * 터치 방향 패드(시점 돌리기, components/ui/TouchControls의 LookPad).
+ * 패드 하나가 손가락 하나를 잡고, 패드 가운데에서 손가락까지의 방향으로 팔 하나(위·아래·왼쪽·오른쪽)를 고릅니다.
+ * 팔마다 자기 사분면(대각선 두 줄로 나눈 쐐기) 전체가 누르는 자리라 보이는 팔보다 넓게 받고, 누른 채 손가락을 굴리면 팔이 바뀝니다.
+ */
+export interface PadTuning {
+  /** 가운데의 쉬는 자리: 패드 반지름의 이 몫 안쪽은 어느 팔도 아님 */
+  deadZone: number;
+  /** 좌우 빠르기의 기준이 되는 손가락 빠르기(px/s). 천천히 미는 끌기(TOUCH_LOOK.slowSpeed 이하)와 같은 회전량이 되게 정합니다. */
+  swipeSpeed: number;
+  /** 같은 방향으로 이만큼(s) 누르고 있으면 빨라지기 시작 */
+  rampDelay: number;
+  /** 빨라지는 데 걸리는 시간(s) */
+  rampTime: number;
+  /** 다 빨라졌을 때 처음 빠르기의 배수 */
+  boost: number;
+  /** 좌우 빠르기의 상한(rad/s). 키보드 Q·E(FOLLOW_CAMERA.turnRate)보다 빠르지 않게 */
+  maxTurnRate: number;
+}
+
+/** 패드의 방향. turn은 오른쪽 +1, tilt는 위 +1(lib/camera의 LookInput과 같음). */
+export interface PadDirection {
+  turn: number;
+  tilt: number;
+}
+
+export const PAD_IDLE: PadDirection = { turn: 0, tilt: 0 };
+
+/**
+ * 패드 가운데에서 손가락까지(dx 오른쪽 +, dy 아래 +, px)와 패드 반지름(px)으로 고른 팔.
+ * 쉬는 자리 안이면 PAD_IDLE, 그 밖은 더 많이 벗어난 축의 팔 하나입니다(대각선은 없음: 탑을 겨눌 때 한 축만 움직이게).
+ * 패드 밖으로 굴려 나가도(손가락을 잡고 있으므로) 방향은 그대로 고릅니다.
+ */
+export function padDirection(dx: number, dy: number, radius: number, tuning: Pick<PadTuning, "deadZone">): PadDirection {
+  if (radius <= 0 || Math.hypot(dx, dy) < tuning.deadZone * radius) return PAD_IDLE;
+  if (Math.abs(dx) >= Math.abs(dy)) return { turn: Math.sign(dx), tilt: 0 };
+  return { turn: 0, tilt: -Math.sign(dy) };
+}
+
+/** 좌우 팔을 같은 방향으로 누르고 있는 시간. 떼거나 방향이 바뀌면 0부터 다시 셉니다. */
+export interface PadHold {
+  turn: number;
+  seconds: number;
+}
+
+export const PAD_HOLD_IDLE: PadHold = { turn: 0, seconds: 0 };
+
+export function stepPadHold(hold: PadHold, turn: number, dt: number): PadHold {
+  if (turn === 0) return PAD_HOLD_IDLE;
+  if (turn !== hold.turn) return { turn, seconds: 0 };
+  return { turn, seconds: hold.seconds + Math.max(0, dt) };
+}
+
+/**
+ * 좌우 팔을 seconds초 누르고 있을 때의 좌우 빠르기(rad/s).
+ * 처음에는 천천히 미는 끌기와 같은 빠르기(swipeSpeed px/s로 민 손가락의 회전량, lookPerPixel)라 짧게 누르면 조금만 돌아 겨누기 쉽고,
+ * rampDelay 뒤 rampTime 동안 boost배까지 부드럽게 빨라져 뒤돌아보기도 됩니다. 어느 화면에서도 maxTurnRate를 넘지 않습니다.
+ */
+export function padTurnRate(
+  width: number,
+  height: number,
+  verticalFovDeg: number,
+  seconds: number,
+  pad: PadTuning,
+  look: TouchLookTuning,
+): number {
+  const base = lookPerPixel(width, height, verticalFovDeg, Math.min(pad.swipeSpeed, look.slowSpeed), look).yaw * pad.swipeSpeed;
+  const u = Math.min(1, Math.max(0, (seconds - pad.rampDelay) / Math.max(1e-6, pad.rampTime)));
+  const s = u * u * (3 - 2 * u);
+  return Math.min(pad.maxTurnRate, base * (1 + (pad.boost - 1) * s));
+}

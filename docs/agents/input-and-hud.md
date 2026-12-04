@@ -18,8 +18,14 @@
     - 걷는 동안 방향키·스페이스의 기본 스크롤만 막습니다(`lib/input.ts`, 입력 칸에 포커스가 있으면 막지 않음).
   - 터치
     - 터치에서는 캔버스 자리가 `touch-action: pan-y`입니다.
-    - 그래서 세로 밀기는 브라우저의 페이지 스크롤이고 가로 밀기는 시점 좌우(`CameraRig`가 터치의 세로 이동을 버림)이며 위아래 시점은 `TouchControls`의 버튼이 맡습니다.
-    - 조이스틱과 버튼은 `touch-action: none`입니다.
+    - 그래서 세로 밀기는 브라우저의 페이지 스크롤이고, 터치의 시점(위아래·좌우)은 `TouchControls`의 방향 패드(`LookPad`) 하나가 맡습니다. `CameraRig`는 터치 포인터의 끌기를 받지 않습니다(가로 밀기 둘러보기를 뺌, 1205). 마우스·펜 끌기는 그대로 두 축입니다.
+    - 조이스틱·방향 패드·버튼은 `touch-action: none`입니다.
+  - 방향 패드(`LookPad`, `.touch-dpad`)
+    - 위·아래·왼쪽·오른쪽 팔의 십자이고 글자 없이 삼각형만 씁니다. 패드 하나가 손가락 하나(포인터 id)를 잡아 조이스틱 손가락과 섞이지 않습니다(동시에 누르기 됨).
+    - 팔은 패드 가운데에서 손가락까지의 방향으로 고릅니다(`lib/touchLook`의 `padDirection`, 가운데 쉬는 자리 `TOUCH_PAD.deadZone`, 대각선 없음). 그래서 팔마다 누르는 자리가 사분면 쐐기 전체라 보이는 팔(약 44px)보다 넓고, 누른 채 굴리면 팔이 바뀝니다. 고른 팔은 React를 거치지 않고 `data-dir`로만 칠합니다.
+    - 입력은 `lib/input`의 `setTouchPad`입니다. 위·아래는 `readLook`의 `tilt`에 더해져 키보드 `R`·`F`와 같은 `FOLLOW_CAMERA.tiltRate`로 돌고, 좌우는 `readPadTurn`으로 따로 읽어 `Player`가 화면에 맞춘 빠르기로 돌립니다.
+    - 좌우 빠르기는 `padTurnRate`(값 `config/world`의 `TOUCH_PAD`)입니다. 천천히 미는 가로 끌기(`TOUCH_LOOK.slowSpeed`로 민 손가락)와 같은 회전량에서 시작하고, 같은 방향으로 `rampDelay` 넘게 누르면 `rampTime` 동안 `boost`배까지 빨라지며, `maxTurnRate`(키보드 `Q`·`E`)를 넘지 않습니다. 누른 시간은 `stepPadHold`가 셉니다.
+    - 화면 가로 밀기로는 시점이 돌지 않습니다. 손짓 안내(`?`)의 둘째 장은 "방향 패드 = 둘러보기"입니다. `TOUCH_LOOK`은 패드 좌우 빠르기의 기준값으로만 남습니다.
   - 스크롤 잠금
     - 불러오는 동안과 인트로 중, 줌인·Full인 동안, 2026 전환 장면 중(스토어 `shift`)에는 `<html data-scroll="locked">`로 스크롤을 잠급니다.
   - 시기 값
@@ -53,10 +59,11 @@
     - 다만 보일 때는 `visibility: visible`이라 부모 숨김을 물려받지 않으므로 `globals.css`가 `.era-hint`를 따로 숨깁니다.
     - 진행 표시 둘레에 새 요소를 넣을 때도 같습니다.
     - 터치 기기의 ▲▼ 단추(`.era-step`)는 진행 표시(`nav`) 안, 레일 바로 위입니다. 그래서 진행 표시와 함께 숨고(`PLAYER_GUARD`·연출 중) 잠깁니다(`inert`).
+    - 보이는 단추는 막대와 같은 폭(14px)이고 막대 위 끝에서 0.4rem 띄웁니다. 누르는 칸은 `::before`로 44×약 33px입니다.
       - 포인터는 누르고 있는 동안에만 `requestAnimationFrame`으로 스크롤합니다(`startHold`, 빠르기 `lib/eraRail`의 `holdScrollSpeed`·값 `config/era`의 `ERA_HOLD`). 떼기·취소·포인터 놓침·잠금(`locked`)에서 멈춥니다. 한 번에 구간을 건너뛰지 않습니다.
       - 길게 눌러도 페이지가 밀리거나 문맥 메뉴가 뜨지 않게 단추는 `touch-action: none`이고 `contextmenu`를 막습니다.
       - 키보드로 누를 때(`click`의 `detail` 0)만 `lib/era`의 `stepSegment`(이웃 구간의 시작)로 한 칸 옮기고, 그 길은 눈금 누르기와 같은 `jump`입니다.
-      - 터치의 스크롤 안내(`.era-hint`)는 그 단추 위(`--era-step-h`)에 섭니다. 단추 높이를 바꾸면 이 값도 고칩니다.
+      - 스크롤 안내(`.era-hint`)는 터치 기기에서 띄우지 않습니다(데스크톱만, 마우스 휠 그림).
   - 출처 판
     - 출처·크레딧·레퍼런스는 질문 장면의 판이 아니라 `#references` 판(`components/ui/ReferencesPanel`, 글은 `app/page.tsx`의 정적 HTML, 레퍼런스 값은 `config/references.ts`)입니다.
     - 판의 글은 방문자용이라 내부 이름(구간 번호·개발 단계 표기)을 쓰지 않고 "노이즈 장면", "2026 세계"처럼 적습니다.
@@ -95,16 +102,23 @@
     - 목록(`nav`)은 3D 없이 TV에 닿는 길이라 늘 DOM에 둡니다.
   - 화면 띠
     - YouTube 로고와 개인정보처리방침·YouTube 약관 링크는 어느 기기에서도 화면 띠에 늘 보입니다(`youtubeMark: "bar"`, `legal: "bar"`, 정책).
+    - 터치에서 링크 줄(`.hud-legal-links`)은 10.5px 글자에 누르는 칸 높이 36px입니다(32px 아래로 줄이지 않음).
+    - 터치의 시기 자막(마지막 구간 밖)은 데스크톱보다 훨씬 작게(본문 8px, 인용 7px, 연도 6.5px, 제목 7.5px) HUD 머리말(`--hud-top`) 아래에 섭니다. 글자 뒤 막(`::before`)은 글자에 맞춰 좁혔습니다.
     - 이 링크는 판 없이 장면 위에 놓이므로, 탈출 결말의 새벽이 `ESCAPE.dawn.hudInk` 넘게 밝아지면 `Noise`가 `<html data-dawn="bright">`를 붙이고 CSS가 검은 글자로 뒤집습니다. 장면 위에 바로 놓이는 글자를 더하면 이 상태도 봅니다.
     - 터치의 손짓 안내 다시 보기는 링크 줄 끝의 `?`입니다.
+    - 터치 기기에서는 사이트 이름(맨 위로 버튼)을 띄우지 않고, 오른쪽 위 묶음(`.hud-legal`)을 `column-reverse`로 뒤집어 `?`를 오른쪽 맨 위, YouTube 로고를 그 아래에 둡니다. 링크 줄(`.hud-legal-links`)은 `position: fixed`로 화면 왼쪽 위 모서리에 두고 글자는 자막의 작은 줄(`.era-quote`, 7px)과 같게, 누르는 칸은 높이 24px입니다. 머리말 흐름 밖이라 `--hud-top`에 들지 않습니다.
+    - 개인정보처리방침·출처 및 레퍼런스 판은 터치 기기에서 글자를 2~3px 줄입니다(본문 11px).
   - 화면에 띄우지 않는 것(사용자 결정): 앞에 있는(가리키거나 다가간) TV·NPC의 이름표와 GUIDE 대사 줄. 둘 다 `HudOverlay`에 화면 낭독기용(`sr-only`, `aria-live`·`role="status"`)으로만 남깁니다. 다시 화면에 띄우는 HUD를 더하지 않습니다.
   - 질문 장면 판
     - 질문 장면 판(`#era-final`)의 크기는 `--hud-top`·`--hud-bottom`·`--final-bottom`(터치 버튼 위 끝 재측정값)이 정합니다.
     - 그래서 HUD나 터치 버튼 크기를 바꾸면 판과의 겹침을 다시 잽니다.
   - 조작 버튼과 장면 탭
     - 조작 버튼의 흐려짐·안내 숨김·세로 시야각 값은 `config/world.ts`의 `TOUCH_HUD`입니다.
-    - 터치의 한 줄 안내(`.hud-hint`)는 화면 아래 `--touch-bottom` 띠(조이스틱·버튼 줄 아래)입니다. 화면 가운데 높이에 두지 않습니다(탑·캐릭터를 가림). 그 아래에 있던 한 줄 이름표(`.hud-target`)는 뺐으므로 맨 아래 약 2.4rem은 비어 있습니다.
-    - `--touch-bottom`은 두 값입니다. 처음 방문 고지(`YouTubeNotice`)가 보이는 동안 `html[data-yt-notice]`가 붙어 고지 위(7.25rem)로 올리고 한 줄 안내를 숨깁니다(겹침). 고지가 없으면 한 줄 안내 바로 위(4.6rem)입니다.
+    - 오른쪽 묶음(`.touch-pad`, 위에서 아래로 깨기·상호작용 줄 `.touch-pad-row`, `Jump`, 방향 패드)은 78%로 줄이고 아래 끝이 안전 영역 바로 위(`--touch-pad-bottom`, 390×844에서 20px)입니다. 묶음의 폭과 위 끝은 `:root`의 `--touch-pad-width`·`--touch-pad-top`(묶음 높이 식, 약 289px)이고 한 줄 안내·진행 표시·7c 판(`--final-bottom`)·처음 방문 고지의 폭이 이 값을 씁니다. 버튼이나 패드 크기를 바꾸면 `--touch-pad-top`의 식(줄이기 전 21.55rem)도 고칩니다.
+    - 점프 버튼은 글자 `Jump`만 씁니다(화살표·"점프" 없음).
+    - 왼쪽 조이스틱은 `:root`의 `--touch-stick-bottom`에 섭니다. 가운데 높이가 오른쪽 방향 패드의 가운데와 같습니다(390×844에서 아래 끝 약 36px). 조이스틱이나 패드 크기를 바꾸면 이 식도 고칩니다.
+    - 터치의 한 줄 안내(`.hud-hint`)는 조이스틱 바로 위, 화면 왼쪽 끝과 오른쪽 묶음 사이의 가운데입니다. 길면 두 줄로 접혀 위로 자랍니다. 화면 가운데 높이에 두지 않습니다(탑·캐릭터를 가림).
+    - 처음 방문 고지(`YouTubeNotice`)가 보이는 동안 `html[data-yt-notice]`가 `--touch-stick-bottom`을 고지 위(7.25rem)로 올리고 한 줄 안내를 숨깁니다(겹침). 고지의 폭은 오른쪽 묶음을 비웁니다(`--touch-pad-width`). 줌인 중의 가로 버튼 줄은 `--touch-bottom`을 씁니다.
       - 아래 띠에 새 요소를 넣거나 안내·고지 높이를 바꾸면 두 값을 다시 잽니다.
       - 한 줄 안내는 `left: 50%`라 `width: max-content`를 두어야 한 줄로 섭니다(없으면 화면 폭의 반에서 접힘).
     - 페이지 스크롤이 시기 조작이라 `html`·`body`는 `overscroll-behavior-y: none`입니다(맨 위에서 당겨서 새로고침 방지). 풀지 않습니다.

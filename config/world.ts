@@ -288,6 +288,23 @@ export const MOUSE_LOOK = {
 } as const;
 
 /**
+ * 터치 방향 패드의 시점 돌리기(lib/touchLook의 padDirection·padTurnRate, components/ui/TouchControls의 LookPad).
+ * 위·아래는 키보드 R·F와 같은 FOLLOW_CAMERA.tiltRate(0.9rad/s)를 그대로 씁니다.
+ * 좌우는 천천히 미는 가로 끌기와 같은 회전량으로 시작합니다: 세로 휴대폰(390×844, 세로 시야각 55°)에서 300px/s로 민 손가락만큼,
+ * 약 0.48rad/s(27°/s, 화면 폭을 약 0.9초에). 같은 방향으로 0.5초 넘게 누르고 있으면 0.8초 동안 2.2배(약 1.06rad/s)까지 빨라집니다.
+ * - deadZone: 패드 가운데의 쉬는 자리(반지름의 몫)
+ * - maxTurnRate: 넓은 화면(가로 태블릿)에서도 키보드 Q·E보다 빠르지 않게
+ */
+export const TOUCH_PAD = {
+  deadZone: 0.2,
+  swipeSpeed: TOUCH_LOOK.slowSpeed,
+  rampDelay: 0.5,
+  rampTime: 0.8,
+  boost: 2.2,
+  maxTurnRate: FOLLOW_CAMERA.turnRate,
+} as const;
+
+/**
  * 어둠 속 캐릭터의 빛: 장면이 아주 어두우면(7c의 꺼진 조명, 빛이 아주 적은 밤) 캐릭터 몸이 은은하게 빛나 둘레를 밝힙니다.
  * 장면의 밝기 몫(lib/glow의 lightLevel: (하늘빛 + 키 라이트) × eraLight.factor, 새벽(eraLight.dawn)이면 새벽의 세기로 섞은 것 ÷ reference)이
  * full 이하면 다 켜지고 none 이상이면 꺼지며, 그 사이는 부드럽게 섞습니다. 켜고 끄기는 rate(1/s)로 천천히(튀지 않음).

@@ -67,7 +67,7 @@ function scrollBehavior(): ScrollBehavior {
  * - 오른쪽에 1988·2003·2018·2022·미래 눈금이 있는 진행 표시를 그립니다. 눈금을 누르면 그 시기로 스크롤합니다.
  *   방송 타임코드 모양: 어두운 유리 캡슐 안에서 지나온 쪽은 흰 선, 남은 쪽은 흐린 선이고, 지금 자리는 캡슐을 가로지르는 빨간
  *   재생선(.era-playhead)이 shown을 따라 눈금 사이에서도 이어서 움직입니다(lib/eraRail의 railState). 지나온 눈금에는 data-passed를 붙입니다.
- * - 스크롤 안내: 레일 옆의 작은 "스크롤 ↓ 시기 이동"(터치는 "밀어 올려 시기 이동"). 처음 온 방문자에게 보이고, 조금
+ * - 스크롤 안내: 레일 옆의 작은 "스크롤 ↓ 시기 이동"(데스크톱만). 처음 온 방문자에게 보이고, 조금
  *   스크롤하면 숨고 localStorage에 기억하며, 스크롤 없이 한동안 있으면 다시 보입니다(lib/eraRail의 stepScrollHint).
  */
 export function EraScroll() {
@@ -412,20 +412,15 @@ export function EraScroll() {
           <span aria-hidden="true">▼</span>
         </button>
       </div>
-      {/* 스크롤 안내. 데스크톱은 마우스 휠, 터치는 밀어 올리기 그림. 동작 줄이기에서는 움직이지 않습니다(globals.css). */}
+      {/* 스크롤 안내(데스크톱만, 마우스 휠 그림). 터치 기기에서는 띄우지 않습니다(globals.css). 동작 줄이기에서는 움직이지 않습니다. */}
       <p className="era-hint" data-shown={hint} aria-hidden={!hint}>
         <svg className="era-hint-icon hud-fine-only" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
           <rect x="6.5" y="2.5" width="11" height="17" rx="5.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
           <line className="era-hint-wheel" x1="12" y1="6" x2="12" y2="9" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
           <path d="M9 21.2 12 23l3-1.8" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
         </svg>
-        <svg className="era-hint-icon hud-coarse-only" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
-          <path className="era-hint-wheel" d="M12 3v9M8.5 6.5 12 3l3.5 3.5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="12" cy="17.5" r="3.6" fill="none" stroke="currentColor" strokeWidth="1.6" />
-        </svg>
         <span className="era-hint-text">
           <span className="hud-fine-only">스크롤 ↓</span>
-          <span className="hud-coarse-only">밀어 올려</span>
           <span>시기 이동</span>
         </span>
       </p>

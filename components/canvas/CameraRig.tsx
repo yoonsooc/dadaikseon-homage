@@ -4,7 +4,7 @@ import gsap from "gsap";
 import { MathUtils, Matrix4, Quaternion, Vector3, type PerspectiveCamera } from "three";
 import { CINEMA, SHIFT } from "@/config/transition";
 import { HALL } from "@/config/hall";
-import { FOLLOW_CAMERA, FOLLOW_SMOOTH, INTRO, MOUSE_LOOK, TOUCH_LOOK } from "@/config/world";
+import { FOLLOW_CAMERA, FOLLOW_SMOOTH, INTRO, MOUSE_LOOK } from "@/config/world";
 import { FOLLOW_MIN_CLEAR, followRig, followTravelYaw, slideInside, stepClear, type ClearState, type Point3 } from "@/lib/camera";
 import { clearFraction } from "@/lib/character";
 import { cameraShake, cinematicShot, rewindShot } from "@/lib/cinematic";
@@ -133,9 +133,10 @@ export function CameraRig() {
       const state = useGridStore.getState();
       // 인트로가 끝나기 전에는 시점을 돌리지 않습니다(누름은 인트로 건너뛰기로 쓰임, components/ui/BootScreen). 미래 전환 연출 중에도 받지 않습니다.
       if (event.button !== 0 || state.focusedId !== null || !canControl(state)) return;
-      // 시점을 잡은 손가락이 있으면 그 손가락만 따라갑니다(둘째 손가락이 장면에 닿아도 시점이 튀지 않습니다).
-      // 터치 조작의 조이스틱과 버튼은 다른 요소라 여기로 오지 않고, 포인터 id도 달라서
-      // 한 손가락으로 조이스틱을 미는 동안 다른 손가락으로 시점을 돌릴 수 있습니다.
+      // 손가락으로 장면을 밀어서는 시점을 돌리지 않습니다. 터치의 시점은 방향 패드(TouchControls의 LookPad) 하나가 맡고,
+      // 세로 밀기는 페이지 스크롤(시기 바꾸기)입니다. 가로 밀기 둘러보기와 위아래 버튼이 섞여 헷갈렸습니다.
+      if (event.pointerType === "touch") return;
+      // 시점을 잡은 포인터가 있으면 그 포인터만 따라갑니다.
       if (track.id !== null && track.id !== event.pointerId) return;
       track = startDrag(track, event.pointerId, event.clientX, event.clientY, event.timeStamp);
       viewInput.dragging = true;
@@ -149,7 +150,7 @@ export function CameraRig() {
         lockSelect(false);
         return;
       }
-      const tuning = event.pointerType === "touch" ? TOUCH_LOOK : MOUSE_LOOK;
+      const tuning = MOUSE_LOOK;
       const moved = moveDrag(track, event.pointerId, event.clientX, event.clientY, event.timeStamp, tuning);
       if (!moved) return;
       const { size } = get();
@@ -160,21 +161,12 @@ export function CameraRig() {
       }
       track = moved.track;
       const per = lookPerPixel(size.width, size.height, viewFov(size), track.speed, tuning);
-      // 손가락의 세로 밀기는 페이지 스크롤(시기 바꾸기)이라 시점은 가로(좌우 회전)만 받습니다. 캔버스 자리가
-      // touch-action: pan-y라서 세로로 밀면 브라우저가 스크롤을 맡고 이 포인터를 pointercancel로 끝냅니다.
-      // 위아래 시점은 터치 조작의 버튼(TouchControls)이 맡습니다. 마우스와 펜은 전처럼 두 축 다 받습니다.
-      if (event.pointerType === "touch") {
-        // 터치는 1px당 회전량을 화면의 가로 시야각에서 구합니다(lib/touchLook). 마우스의 고정값을 그대로 쓰면 세로 휴대폰에서
-        // 장면이 손가락보다 약 4.6배 빨리 움직여 탑 쪽으로 밀 때 탑을 지나쳤습니다. 천천히 밀면 손가락을 거의 따라옵니다.
-        followView.yaw -= moved.dx * per.yaw;
-      } else {
-        // 마우스·펜도 같은 까닭으로 화면 시야각에 맞춘 회전량을 씁니다(데스크톱에서 고정값은 커서보다 약 3.8배 빨랐음).
-        followView.yaw -= moved.dx * per.yaw;
-        followView.pitch = Math.min(
-          FOLLOW_CAMERA.maxPitch,
-          Math.max(FOLLOW_CAMERA.minPitch, followView.pitch + moved.dy * per.pitch),
-        );
-      }
+      // 마우스·펜: 화면 시야각에 맞춘 회전량을 씁니다(데스크톱에서 고정값은 커서보다 약 3.8배 빨랐음).
+      followView.yaw -= moved.dx * per.yaw;
+      followView.pitch = Math.min(
+        FOLLOW_CAMERA.maxPitch,
+        Math.max(FOLLOW_CAMERA.minPitch, followView.pitch + moved.dy * per.pitch),
+      );
       viewInput.lastTurn = performance.now() / 1000;
     }
     function onUp(event: PointerEvent) {

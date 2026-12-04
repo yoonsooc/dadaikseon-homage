@@ -10,7 +10,8 @@ import {
   readLook,
   readMove,
   resetInput,
-  setTouchTilt,
+  readPadTurn,
+  setTouchPad,
   setStick,
   stickVector,
 } from "./input.ts";
@@ -173,20 +174,36 @@ test("resetInput은 눌린 키, 조이스틱, 대기 동작을 모두 비운다"
   assert.equal(consume("interact"), false);
 });
 
-test("터치의 위·아래 시점 버튼은 R·F와 같은 기울기를 내고, 손을 떼거나 입력을 비우면 0", () => {
-  setTouchTilt(1);
+test("터치 방향 패드의 위·아래는 R·F와 같은 기울기를 내고, 손을 떼거나 입력을 비우면 0", () => {
+  setTouchPad(0, 1);
   assert.deepEqual(readLook(), { turn: 0, tilt: 1 });
-  setTouchTilt(-1);
+  setTouchPad(0, -1);
   assert.deepEqual(readLook(), { turn: 0, tilt: -1 });
   // 키보드와 함께 눌러도 한 방향이면 1을 넘지 않고, 반대로 누르면 서로 지움
   keyDown("KeyF");
   assert.deepEqual(readLook(), { turn: 0, tilt: -1 });
-  setTouchTilt(1);
+  setTouchPad(0, 1);
   assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
   keyUp("KeyF");
-  setTouchTilt(0);
+  setTouchPad(0, 0);
   assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
-  setTouchTilt(1);
+  setTouchPad(0, 1);
   resetInput();
   assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
+});
+
+test("터치 방향 패드의 좌우는 키의 turn에 섞이지 않고 readPadTurn으로만 읽으며(빠르기가 따로), 비우면 0", () => {
+  setTouchPad(1, 0);
+  assert.equal(readPadTurn(), 1);
+  assert.deepEqual(readLook(), { turn: 0, tilt: 0 });
+  setTouchPad(-3, 0);
+  assert.equal(readPadTurn(), -1);
+  keyDown("KeyE");
+  assert.deepEqual(readLook(), { turn: 1, tilt: 0 });
+  assert.equal(readPadTurn(), -1);
+  setTouchPad(0, 0);
+  assert.equal(readPadTurn(), 0);
+  setTouchPad(1, 0);
+  resetInput();
+  assert.equal(readPadTurn(), 0);
 });
