@@ -33,5 +33,5 @@ AGENTS.md의 "검증 규칙"이 정하는 항목(tsc, eslint, 테스트, 빌드,
 ### 메인 세션
 
 - 에이전트가 끝나면 모든 것을 다시 확인하지 않습니다. 보고를 읽고, `tsc`와 테스트를 한 번 돌리고, 핵심 스크린샷 2~3장만 봅니다.
-- 배포 전에 `out/`이 마지막 변경 뒤에 빌드됐는지 봅니다(`stat out/index.html`의 시각, 바뀐 값이 `out/_next/static`의 JS에 들어 있는지). 에이전트가 빌드했다고 보고해도 `out/`이 예전 빌드일 수 있습니다(17a에서 한 번 예전 빌드를 올렸음). 배포는 빈 임시 폴더에서 `npx wrangler pages deploy <저장소 경로>/out --project-name=dadaikseon-homage --branch=main`.
+- 배포 전에 `out/`이 마지막 변경 뒤에 빌드됐는지 봅니다(`stat out/index.html`의 시각, 바뀐 값이 `out/_next/static`의 JS에 들어 있는지). 에이전트가 빌드했다고 보고해도 `out/`이 예전 빌드일 수 있습니다(17a에서 한 번 예전 빌드를 올렸음). 배포는 저장소 루트에서 `REPO=$(pwd); cd "$(mktemp -d)" && npx wrangler pages deploy "$REPO/out" --project-name=dadaikseon-homage --branch=main`(wrangler는 빈 임시 폴더에서 돌림). 저장소 문서에는 개인 컴퓨터의 절대 경로를 적지 않습니다.
 - Phase마다 실제 토큰 사용량(도구 호출 수, 다시 읽은 양, 출력)을 집계해 보고합니다.
